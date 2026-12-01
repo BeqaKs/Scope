@@ -371,6 +371,15 @@ def verify_os_boundaries(
             )
         )
 
+    # D017 wrap rewriter probe (pure; does not require Cursor to honor updatedCommand).
+    try:
+        from scope.adapters.cursor.wrap_shell import probe_wrap_rewriter
+
+        ok_w, detail_w = probe_wrap_rewriter(workspace=ws)
+        outcomes.append(ProbeOutcome("wrap_shell_rewriter_active", ok_w, detail_w, backend))
+    except Exception as exc:  # noqa: BLE001
+        outcomes.append(ProbeOutcome("wrap_shell_rewriter_active", False, str(exc), backend))
+
     if include_network:
         if backend == "seatbelt":
             add(
