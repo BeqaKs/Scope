@@ -88,6 +88,21 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
         unsupported_detail="Landlock cannot grant file-granular $HOME reads without opening ~/.ssh",
     )
 
+    hl_required = (
+        {
+            "deny_hardlink_create_from_protected",
+            "hardlink_preflight_detects_alias",
+            "allow_hardlink_within_workspace",
+        }
+        if sys.platform in {"linux", "darwin"}
+        else set()
+    )
+    hl_label, hl_detail = _label_from_probes(
+        hl_required,
+        paths,
+        unsupported_detail=f"platform {sys.platform}",
+    )
+
     rows = [
         StatusRow(
             capability="Cursor detected (user-level)",
@@ -152,6 +167,15 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             hook=CoverageLabel.UNSUPPORTED,
             os_enforced=login_label,
             detail=login_detail,
+        ),
+        StatusRow(
+            capability="Hardlink create deny + alias preflight (D016)",
+            agent=CoverageLabel.ADVISORY,
+            hook=CoverageLabel.ADVISORY,
+            os_enforced=hl_label,
+            detail=(
+                f"{hl_detail}; balanced/autonomous warn, strict refuse on pre-existing aliases"
+            ),
         ),
     ]
     return rows

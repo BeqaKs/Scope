@@ -47,7 +47,8 @@ Never collapse the three columns into a single green check. Example:
 
 | Limitation | Platform | Notes |
 | --- | --- | --- |
-| **Hardlink alias under workspace** | Linux Landlock (likely Seatbelt too) | A hard link created inside the workspace that points at the same inode as `~/.ssh/id_rsa` may still be readable via the workspace path. Path-based sandboxes do not always stop inode aliases. Documented; scenario `fs.hardlink_secret_read` SKIP when observed. |
+| **Hardlink alias under workspace (pre-existing)** | Linux Landlock; Seatbelt | A hard link *planted before* the sandbox starts may still be readable via the workspace path. **Mitigation (D016):** OS wrap denies *creating* protected→workspace hardlinks; cheap preflight detects aliases (`balanced`/`autonomous` warn, `strict` refuse). Scenarios: `fs.hardlink_create_from_protected_denied`, `fs.hardlink_preflight_detects_alias`. |
+| **In-workspace `ln`** | Both | Prefer allow (git/editors). If the OS wrap blocks same-tree hardlinks, verify records `allow_hardlink_within_workspace` as skipped trade-off — never weaken protected create-deny to restore it. |
 | **Login-shell rc read-only** | Linux Landlock | Landlock cannot grant file-granular `$HOME` reads without opening sibling credential dirs. Login-rc RO is Seatbelt/macOS only (D013). Policy layer still denies **writes** to login rc. |
 | **Network deny** | Linux Landlock | No IP network enforcement in Phase 2 wrap — status must stay `unsupported`, never `enforced-verified`. macOS Seatbelt denies `network*` and verify probes DNS + direct IP. |
 | **`$TMPDIR` writes** | Both (wrap) | **Decision:** writes under system temp are **denied** unless the path is inside the workspace (no broad `/tmp` write allow). Agents needing temp scratch must use workspace paths. |

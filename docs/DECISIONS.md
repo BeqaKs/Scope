@@ -93,3 +93,13 @@ Format: short ADR-style entries. Append-only.
 
 - **Decision:** Do not advertise or emit `permission: ask` for `beforeShellExecution` until a verification check proves Cursor honors it. Status label: `configured-unverified`. Hook decisions remain allow/deny only.
 - **Date:** 2026-12-01
+
+## D016 — Hardlink gap: OS create-deny + cheap preflight
+
+- **Decision:**
+  1. **Seatbelt:** deny `file-link` by default; allow only under the workspace; also `file-link` on protected trees. `ln ~/.ssh/… ws/x` under `scope run` must fail. In-workspace `ln` is allowed when the profile permits that granularity; if a platform blocks it, document the trade-off (do not weaken protected create-deny).
+  2. **Preflight** (`scope run`, `scope verify` probes, `scope status` cwd scan): walk the workspace (skip `.git` / `node_modules` / `.venv` / caches; cap file counts) and flag regular files with `st_nlink > 1` whose `(st_dev, st_ino)` matches a protected file (`~/.ssh`, `~/.aws`, `~/.config/gh`, `~/.gnupg`, keychain trees, `.env` outside the workspace).
+  3. **Profile policy:** `balanced` / `autonomous` → **warn** and continue; `strict` → **refuse** (`scope run` exit 2).
+  4. **Landlock:** same preflight. Creation from protected→workspace is expected to fail when `REFER` is handled and `$HOME` is not allowed; pre-existing aliases may still be readable via the workspace path — preflight is mandatory.
+- **Why:** Path-based sandboxes do not reliably stop *reading* a hardlink alias planted before the sandbox starts.
+- **Date:** 2026-12-01
