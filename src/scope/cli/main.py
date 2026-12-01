@@ -1,4 +1,4 @@
-"""Typer CLI — setup | status | profile | rollback | uninstall."""
+"""Typer CLI — setup | status | profile | rollback | uninstall | run | verify."""
 
 from __future__ import annotations
 
@@ -81,10 +81,10 @@ def setup_cmd(
         typer.echo(f"Wrote:           {path}")
     if result.created_cursor_dir:
         typer.echo(f"Created:         {paths.cursor_user_dir}")
-    typer.echo("Next: scope status")
+    typer.echo("Next: scope status && scope verify")
     typer.secho(
-        "Note: Phase 1 configures Cursor hooks/sandbox only. "
-        "OS enforcement is separate (see scope status).",
+        "Note: hooks call the policy engine (fail-closed). "
+        "OS FS enforcement is via `scope run` / `scope verify` (Seatbelt/Landlock).",
         fg=typer.colors.YELLOW,
     )
 
@@ -164,9 +164,71 @@ def uninstall_cmd(
         typer.echo("No backup files to restore (or already clean).")
 
 
-# Typer 0.12+ uses the app object as the console script callable when
-# installed via [project.scripts] pointing at this module's `app`.
-# Provide a __call__-compatible run for `python -m scope.cli.main`.
+@app.command("run")
+def run_cmd(
+    command: list[str] = typer.Argument(..., help="Command and args to run under OS sandbox."),
+    workspace: Path = typer.Option(
+        Path.cwd(),
+        "--workspace",
+        "-w",
+        help="Workspace root allowed for writes.",
+    ),
+) -> None:
+    """Run a command under Seatbelt (macOS) or Landlock (Linux). Fail closed if unavailable."""
+    from scope.activity.recorder import ActivityRecorder
+    from scope.core.models import EvidenceKind
+    from scope.enforcement.wrap import run_sandboxed
+
+    paths = _paths()
+    if not command:
+        typer.secho("No command provided.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    try:
+        proc = run_sandboxed(list(command), workspace=workspace, home=paths.home)
+    except Exception as exc:  # noqa: BLE001
+        typer.secho(f"OS sandbox unavailable (fail closed): {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+        "os_run",
+        evidence=EvidenceKind.OBSERVED,
+        argv=list(command),
+        returncode=proc.returncode,
+        workspace=str(workspace),
+    )
+    if proc.stdout:
+        typer.echo(proc.stdout, nl=not proc.stdout.endswith("\n"))
+    if proc.stderr:
+        typer.echo(proc.stderr, nl=not proc.stderr.endswith("\n"), err=True)
+    raise typer.Exit(code=proc.returncode)
+
+
+@app.command("verify")
+def verify_cmd() -> None:
+    """Run safe OS boundary probes in a temp fixture (never real credentials)."""
+    from scope.activity.recorder import ActivityRecorder
+    from scope.core.models import EvidenceKind
+    from scope.enforcement.wrap import verify_os_boundaries
+
+    paths = _paths()
+    outcomes = verify_os_boundaries(home=None, workspace=None)
+    all_ok = True
+    for item in outcomes:
+        flag = "PASS" if item.ok else "FAIL"
+        typer.echo(f"{item.name}:{flag}:{item.backend}:{item.detail}")
+        all_ok = all_ok and item.ok
+        ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+            "os_verify",
+            evidence=EvidenceKind.OBSERVED,
+            name=item.name,
+            ok=item.ok,
+            backend=item.backend,
+            detail=item.detail,
+        )
+    if not all_ok:
+        raise typer.Exit(code=1)
+    typer.echo("OS boundary probes: all PASS")
+
+
 def main() -> None:
     app()
 

@@ -10,12 +10,20 @@ from pathlib import Path
 from scope.activity.recorder import ActivityRecorder
 from scope.adapters.backup import create_backup, restore_backup
 from scope.adapters.cursor.detect import CursorLayout, detect_cursor
-from scope.adapters.cursor.hooks_merge import merge_hooks, write_json as write_hooks
+from scope.adapters.cursor.hooks_merge import SCOPE_HOOK_EVENTS, merge_hooks, write_json as write_hooks
 from scope.adapters.cursor.permissions_merge import merge_permissions, write_json as write_perms
 from scope.adapters.cursor.sandbox_merge import merge_sandbox, write_json as write_sandbox
+from scope.config.manifest import (
+    clear_manifest,
+    record_hooks_events,
+    record_permissions_keys,
+    record_sandbox_keys,
+    strip_embedded_scope_markers,
+)
 from scope.config.paths import ScopePaths
 from scope.config.profiles import Profile, ProfileName, get_profile
 from scope.config.state import ScopeState, clear_state, load_state, save_state
+from scope.core.models import EvidenceKind
 
 
 @dataclass(frozen=True)
@@ -31,7 +39,6 @@ def _install_guard_script(paths: ScopePaths) -> Path:
     dest = paths.hooks_dir / "cursor_guard.py"
     src = Path(__file__).with_name("guard.py")
     shutil.copy2(src, dest)
-    # Marker file name used by hooks_merge detection
     marker = paths.hooks_dir / "scope-cursor-guard.marker"
     marker.write_text("scope-cursor-guard\n", encoding="utf-8")
     return dest
@@ -39,27 +46,55 @@ def _install_guard_script(paths: ScopePaths) -> Path:
 
 def _guard_command(paths: ScopePaths, profile: Profile) -> str:
     import shlex
+    import sys
 
     guard = paths.hooks_dir / "cursor_guard.py"
-    # Cursor runs hook commands via shell; export profile env then run python.
-    markers = json.dumps(profile.sensitive_markers)
-    destructive = "1" if profile.block_destructive_shell else "0"
-    prefer_ask = "1" if profile.prefer_ask_for_unknown_shell else "0"
+    # Use the interpreter that ran `scope setup` so `import scope` resolves.
     return (
-        f"SCOPE_PROFILE_MARKERS={shlex.quote(markers)} "
-        f"SCOPE_BLOCK_DESTRUCTIVE={destructive} "
-        f"SCOPE_PREFER_ASK={prefer_ask} "
-        f"python3 {shlex.quote(str(guard))}"
+        f"SCOPE_PROFILE={shlex.quote(profile.name.value)} "
+        f"SCOPE_HOME={shlex.quote(str(paths.scope_home))} "
+        f"{shlex.quote(sys.executable)} {shlex.quote(str(guard))}"
     )
 
 
 def _sources_for_backup(layout: CursorLayout) -> list[Path]:
-    sources = [
+    return [
         layout.user_dir / "hooks.json",
         layout.user_dir / "sandbox.json",
         layout.user_dir / "permissions.json",
     ]
-    return sources
+
+
+def _migrate_embedded_markers(layout: CursorLayout, paths: ScopePaths) -> list[str]:
+    """On setup/apply: strip legacy _scopeManaged* from Cursor files into side manifest."""
+    migrated: list[str] = []
+    sandbox_path = layout.user_dir / "sandbox.json"
+    if sandbox_path.is_file():
+        try:
+            doc = json.loads(sandbox_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            doc = None
+        if isinstance(doc, dict) and ("_scopeManaged" in doc or "_scopeManagedKeys" in doc):
+            cleaned, keys = strip_embedded_scope_markers(doc)
+            if cleaned is not None:
+                write_sandbox(sandbox_path, cleaned)
+                if keys:
+                    record_sandbox_keys(paths, keys)
+                migrated.append(str(sandbox_path))
+    perms_path = layout.user_dir / "permissions.json"
+    if perms_path.is_file():
+        try:
+            doc = json.loads(perms_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            doc = None
+        if isinstance(doc, dict) and ("_scopeManaged" in doc or "_scopeManagedKeys" in doc):
+            cleaned, keys = strip_embedded_scope_markers(doc)
+            if cleaned is not None:
+                write_perms(perms_path, cleaned)
+                if keys:
+                    record_permissions_keys(paths, keys)
+                migrated.append(str(perms_path))
+    return migrated
 
 
 def apply_profile(
@@ -81,16 +116,16 @@ def apply_profile(
         layout.user_dir.mkdir(parents=True, exist_ok=True)
         created = True
 
-    # ALWAYS backup before write — including empty/missing files snapshot via manifest.
     backup = create_backup(
         paths,
         _sources_for_backup(layout),
         meta={"profile": profile.name.value, "adapter": "cursor"},
     )
 
+    _migrate_embedded_markers(layout, paths)
+
     guard_path = _install_guard_script(paths)
     guard_cmd = _guard_command(paths, profile)
-
     wrote: list[str] = []
 
     hooks_path = layout.user_dir / "hooks.json"
@@ -103,47 +138,49 @@ def apply_profile(
         fail_closed=True,
     )
     write_hooks(hooks_path, merged_hooks)
+    record_hooks_events(paths, list(SCOPE_HOOK_EVENTS))
     wrote.append(str(hooks_path))
 
     sandbox_path = layout.user_dir / "sandbox.json"
     existing_sandbox = layout.read_json("sandbox.json")
     if existing_sandbox is not None and not isinstance(existing_sandbox, dict):
         raise ValueError("sandbox.json must be a JSON object")
-    merged_sandbox = merge_sandbox(
+    merged_sandbox, sandbox_keys = merge_sandbox(
         existing_sandbox if isinstance(existing_sandbox, dict) else None,
         profile.sandbox,
     )
     write_sandbox(sandbox_path, merged_sandbox)
+    record_sandbox_keys(paths, sandbox_keys)
     wrote.append(str(sandbox_path))
 
     perms_path = layout.user_dir / "permissions.json"
     existing_perms = layout.read_json("permissions.json")
     if existing_perms is not None and not isinstance(existing_perms, dict):
         raise ValueError("permissions.json must be a JSON object")
-    merged_perms = merge_permissions(
+    merged_perms, perm_keys = merge_permissions(
         existing_perms if isinstance(existing_perms, dict) else None,
         terminal_allowlist_extra=profile.terminal_allowlist_extra,
     )
     if merged_perms is not None:
         write_perms(perms_path, merged_perms)
+        if perm_keys:
+            record_permissions_keys(paths, perm_keys)
         wrote.append(str(perms_path))
 
     prior = load_state(paths)
     original_id = (
-        prior.original_backup_id
-        if prior and prior.original_backup_id
-        else backup.backup_id
+        prior.original_backup_id if prior and prior.original_backup_id else backup.backup_id
     )
     state = ScopeState(
         adapter="cursor",
         profile=profile.name,
         backup_id=backup.backup_id,
         original_backup_id=original_id,
-        project_cursor_dir=str(layout.project_dir) if layout.project_dir else None,
+        project_cursor_dir=None,  # D011: user-level only
         notes=[
-            "Phase 1 configures Cursor hooks/sandbox only.",
-            "OS enforcement remains separate (PoC Seatbelt/Landlock).",
-            "Login-shell rc files may be denied under Seatbelt wraps (see ~/.profile note).",
+            "Phase 2: hook→policy fail-closed; OS wrap via `scope run` / `scope verify`.",
+            "Managed Cursor keys tracked in ~/.scope/managed/ (no _scopeManaged in Cursor files).",
+            "Strict beforeShellExecution ask is configured-unverified (D015).",
         ],
     )
     state.touch_installed()
@@ -151,6 +188,7 @@ def apply_profile(
 
     ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
         "apply_profile",
+        evidence=EvidenceKind.OBSERVED,
         profile=profile.name.value,
         backup_id=backup.backup_id,
         wrote=wrote,
@@ -165,7 +203,6 @@ def apply_profile(
 
 
 def _cleanup_files_created_after_backup(paths: ScopePaths, backup_dir: Path) -> list[str]:
-    """Remove Cursor files Scope created that were absent from the backup snapshot."""
     import json
 
     manifest = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
@@ -181,7 +218,6 @@ def _cleanup_files_created_after_backup(paths: ScopePaths, backup_dir: Path) -> 
 
 
 def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
-    """Restore the original pre-Scope backup when available; clear Scope state."""
     state = load_state(paths)
     restored: list[str] = []
     if restore and state:
@@ -191,9 +227,13 @@ def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
             if backup_dir.is_dir():
                 restored = restore_backup(backup_dir)
                 restored.extend(_cleanup_files_created_after_backup(paths, backup_dir))
+                # Migrate any restored legacy markers out of Cursor files.
+                _migrate_embedded_markers(detect_cursor(paths), paths)
+    clear_manifest(paths)
     clear_state(paths)
     ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
         "uninstall",
+        evidence=EvidenceKind.OBSERVED,
         restored=restored,
         restore=restore,
     )
@@ -201,7 +241,6 @@ def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
 
 
 def rollback_to_original(paths: ScopePaths) -> list[str]:
-    """Restore original Cursor config from the first Scope backup."""
     state = load_state(paths)
     if not state:
         raise FileNotFoundError("No Scope install state; nothing to roll back.")
@@ -213,9 +252,12 @@ def rollback_to_original(paths: ScopePaths) -> list[str]:
         raise FileNotFoundError(f"Backup not found: {backup_dir}")
     restored = restore_backup(backup_dir)
     restored.extend(_cleanup_files_created_after_backup(paths, backup_dir))
+    _migrate_embedded_markers(detect_cursor(paths), paths)
+    clear_manifest(paths)
     clear_state(paths)
     ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
         "rollback",
+        evidence=EvidenceKind.OBSERVED,
         backup_id=bid,
         restored=restored,
     )
