@@ -1,0 +1,83 @@
+"""Merge Scope hooks into Cursor hooks.json without destroying unrelated hooks."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+SCOPE_HOOK_MARKER = "scope-cursor-guard"
+SCOPE_HOOK_EVENTS = (
+    "beforeShellExecution",
+    "beforeReadFile",
+    "beforeMCPExecution",
+)
+
+
+def is_scope_hook_entry(entry: Any) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    command = str(entry.get("command") or "")
+    return SCOPE_HOOK_MARKER in command or "scope/hooks/cursor_guard" in command.replace("\\", "/")
+
+
+def merge_hooks(
+    existing: dict[str, Any] | None,
+    *,
+    guard_command: str,
+    fail_closed: bool = True,
+) -> dict[str, Any]:
+    """Return a hooks.json document with Scope entries added/replaced idempotently."""
+    doc: dict[str, Any]
+    if existing is None:
+        doc = {"version": 1, "hooks": {}}
+    else:
+        doc = json.loads(json.dumps(existing))  # deep copy via JSON
+
+    if "version" not in doc:
+        doc["version"] = 1
+    hooks = doc.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        raise ValueError("hooks.json: 'hooks' must be an object")
+
+    scope_entry = {
+        "command": guard_command,
+        "failClosed": fail_closed,
+    }
+
+    for event in SCOPE_HOOK_EVENTS:
+        current = hooks.get(event)
+        if current is None:
+            hooks[event] = [scope_entry]
+            continue
+        if not isinstance(current, list):
+            raise ValueError(f"hooks.json: hooks.{event} must be a list")
+        kept = [e for e in current if not is_scope_hook_entry(e)]
+        kept.append(dict(scope_entry))
+        hooks[event] = kept
+
+    return doc
+
+
+def strip_scope_hooks(existing: dict[str, Any] | None) -> dict[str, Any] | None:
+    if existing is None:
+        return None
+    doc = json.loads(json.dumps(existing))
+    hooks = doc.get("hooks")
+    if not isinstance(hooks, dict):
+        return doc
+    for event in list(hooks.keys()):
+        entries = hooks[event]
+        if not isinstance(entries, list):
+            continue
+        filtered = [e for e in entries if not is_scope_hook_entry(e)]
+        if filtered:
+            hooks[event] = filtered
+        else:
+            del hooks[event]
+    return doc
+
+
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
