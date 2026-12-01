@@ -75,6 +75,8 @@ Never collapse the three columns into a single green check. Example:
 | **Workspace = HOME** | **Forbidden (D027).** Hook / `scope run` refuse `/`, HOME, ancestors of HOME, `/tmp`/`/private/var` roots, protected top-level home dirs — deny with **no** wrap hint. |
 | **`ps` under Seatbelt** | **Unsupported.** `/bin/ps` is setuid root; `sandbox-exec` cannot exec setuid binaries (`execvp Operation not permitted`) even with `(allow default)`. Scenario `p3.ps_process_info_under_scope_run` **SKIP**s on darwin with that reason. |
 | **Seatbelt op binding** | Optional `process-info-*` allows are probed once per process; unbound names (e.g. `process-info-pidpath` / `process-info-pidrusage` on macOS 27.0.1) are omitted. `sandbox-exec` exit **65** / `unbound variable` is a **profile load failure** (raises), never treated as a policy deny. |
+| **Wrap shell interpreter** | Hints use **`/bin/bash -c`** (non-login). Login `-lc` sourced `~/.profile` → `~/.cargo/env` and printed `Operation not permitted` under Seatbelt. Matcher still accepts legacy `-lc`. `scope run` inherits caller `PATH`. |
+| **`scope run` cwd** | If the caller cwd is outside `-w <ws>`, Scope **chdir**s to the workspace before exec; cwd inside the workspace is kept. `os_run` activity records `cwd`. |
 
 ### Cursor hook payload (Agents Window) — workspace fields
 

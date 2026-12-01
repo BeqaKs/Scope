@@ -406,7 +406,9 @@ def build_scoped_command(
     inner = shlex.quote(command)
     entry = scope_bin or resolve_scope_entrypoint(home=home)
     scope = shlex.quote(str(entry))
-    return f"{scope} run -w {ws} -- /bin/bash -lc {inner}"
+    # Non-login bash: -lc sources ~/.profile (e.g. .cargo/env) → Seatbelt noise.
+    # Inherit PATH from the caller via env passthrough in `scope run`.
+    return f"{scope} run -w {ws} -- /bin/bash -c {inner}"
 
 
 def require_scope_run_decision(
@@ -483,5 +485,11 @@ def probe_wrap_rewriter(*, workspace: Path | None = None) -> tuple[bool, str]:
         out = build_scoped_command("echo scope-wrap-probe", workspace=ws)
     except ValueError as exc:
         return False, f"unsafe workspace: {exc}"
-    ok = "scope run" in out and "scope-wrap-probe" in out and " -m scope " not in out
+    ok = (
+        "scope run" in out
+        and "scope-wrap-probe" in out
+        and " -m scope " not in out
+        and "/bin/bash -c " in out
+        and "/bin/bash -lc " not in out
+    )
     return ok, out[:200]

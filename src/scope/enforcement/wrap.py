@@ -19,6 +19,20 @@ class ProbeOutcome:
     backend: str
 
 
+def effective_run_cwd(workspace: Path, cwd: Path | None = None) -> Path:
+    """If cwd is inside workspace, keep it; otherwise use the workspace root."""
+    ws = Path(os.path.realpath(str(workspace)))
+    cur = Path(os.path.realpath(str(cwd or Path.cwd())))
+    try:
+        if cur == ws or cur.is_relative_to(ws):
+            return cur
+    except (ValueError, AttributeError):
+        cur_s, ws_s = str(cur), str(ws)
+        if cur_s == ws_s or cur_s.startswith(ws_s.rstrip("/") + "/"):
+            return cur
+    return ws
+
+
 def run_sandboxed(
     argv: list[str],
     *,
@@ -26,6 +40,7 @@ def run_sandboxed(
     home: Path | None = None,
     check: bool = False,
     allow_network: bool = False,
+    cwd: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run argv inside the platform OS sandbox. Fail closed if backend missing."""
     from scope.core.workspace_sanity import refuse_unsafe_workspace
@@ -33,6 +48,7 @@ def run_sandboxed(
     home_path = Path(os.path.realpath(str(home or Path.home())))
     refuse_unsafe_workspace(workspace, home=home_path)
     workspace = Path(os.path.realpath(str(workspace)))
+    run_cwd = effective_run_cwd(workspace, cwd)
     if sys.platform == "darwin":
         return _run_seatbelt(
             argv,
@@ -40,12 +56,15 @@ def run_sandboxed(
             home=home_path,
             check=check,
             allow_network=allow_network,
+            cwd=run_cwd,
         )
     if sys.platform == "linux":
         if allow_network:
             # Landlock Phase 2 wrap has no IP network controls.
             raise RuntimeError("allow_network is unsupported on Linux Landlock wrap")
-        return _run_landlock(argv, workspace=workspace, home=home_path, check=check)
+        return _run_landlock(
+            argv, workspace=workspace, home=home_path, check=check, cwd=run_cwd
+        )
     raise RuntimeError(f"unsupported platform for OS wrap: {sys.platform}")
 
 
@@ -56,6 +75,7 @@ def _run_seatbelt(
     home: Path,
     check: bool,
     allow_network: bool,
+    cwd: Path,
 ) -> subprocess.CompletedProcess[str]:
     from scope.enforcement.seatbelt import (
         SeatbeltProfileError,
@@ -73,7 +93,10 @@ def _run_seatbelt(
         profile_path = fh.name
     try:
         cmd = ["sandbox-exec", "-f", profile_path, *argv]
-        proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+        # Inherit caller env (PATH) — non-login bash -c needs it; do not clear env.
+        proc = subprocess.run(
+            cmd, check=False, capture_output=True, text=True, cwd=str(cwd)
+        )
         if is_profile_load_failure(
             returncode=proc.returncode,
             stderr=proc.stderr or "",
@@ -101,6 +124,7 @@ def _run_landlock(
     workspace: Path,
     home: Path,
     check: bool,
+    cwd: Path,
 ) -> subprocess.CompletedProcess[str]:
     from scope.enforcement import landlock as ll
 
@@ -117,6 +141,7 @@ def _run_landlock(
     pid = os.fork()
     if pid == 0:
         try:
+            os.chdir(str(cwd))
             ll.apply_policy(workspace=workspace, home=home)
             out_fd = os.open(str(out_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
             err_fd = os.open(str(err_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
