@@ -45,6 +45,7 @@ def updated_command_host_status(cursor_version: str | None = None) -> tuple[str,
 
 
 def is_ephemeral_interpreter(path: Path | str) -> bool:
+    """True for temp dirs or brew Cellar versioned paths (break on brew upgrade)."""
     text = str(Path(path).expanduser()).replace("\\", "/").lower()
     needles = (
         "/var/folders/",
@@ -53,43 +54,28 @@ def is_ephemeral_interpreter(path: Path | str) -> bool:
         "/temporaryitems/",
         "/pytest-",
         "scope-scenario-home",
-        "/xpg/",  # some CI scratch
+        "/xpg/",
+        "/cellar/",
     )
     return any(n in text for n in needles)
 
 
 def resolve_stable_python(*, preferred: str | None = None) -> Path:
-    """Pick a non-temp interpreter for hooks.json (packaging gap fix)."""
-    candidates: list[Path] = []
+    """Stable path for building `scope run` hint strings (not the hook interpreter).
+
+    Hook execution uses ~/.scope/runtime (see runtime.py). Prefer brew/usr bin
+    shims and do not resolve into Cellar.
+    """
+    from scope.adapters.cursor.runtime import resolve_venv_base_python
+
     if preferred:
-        candidates.append(Path(preferred))
-    candidates.append(Path(sys.executable))
-    for name in ("python3", "python"):
-        import shutil
-
-        found = shutil.which(name)
-        if found:
-            candidates.append(Path(found))
-    for p in (Path("/usr/bin/python3"), Path("/bin/python3")):
-        candidates.append(p)
-
-    for cand in candidates:
-        try:
-            resolved = cand.expanduser().resolve()
-        except OSError:
-            continue
-        if resolved.is_file() and not is_ephemeral_interpreter(resolved):
-            return resolved
-    # Last resort — may still be ephemeral; doctor will flag it.
-    return Path(sys.executable).resolve()
-
-
-def scope_pythonpath() -> str:
-    """Directory to put on PYTHONPATH so `import scope` works for the guard."""
-    import scope
-
-    # .../site-packages or .../src
-    return str(Path(scope.__file__).resolve().parent.parent)
+        p = Path(preferred)
+        if p.is_file() and not is_ephemeral_interpreter(p):
+            return p
+    try:
+        return resolve_venv_base_python()
+    except Exception:  # noqa: BLE001
+        return Path(sys.executable)
 
 
 _SCOPE_RUN_RE = re.compile(

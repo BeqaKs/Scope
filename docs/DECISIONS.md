@@ -143,10 +143,16 @@ Format: short ADR-style entries. Append-only.
 
 ## D024 — Stable hook interpreter path
 
-- **Decision:** `hooks.json` must not point at ephemeral interpreters (`/var/folders/…`, `/tmp/…`). Setup installs `~/.scope/hooks/run_cursor_guard` (shell launcher) using `resolve_stable_python()` + `PYTHONPATH` to the Scope package, and references that launcher from hooks.json. Doctor check `hook_interpreter` **fails** if a Scope hook command embeds an ephemeral python path.
+- **Decision:** `hooks.json` must not point at ephemeral interpreters (`/var/folders/…`, `/tmp/…`) or brew Cellar versioned paths. Setup installs `~/.scope/hooks/run_cursor_guard` referencing a durable interpreter — see D026.
 - **Date:** 2026-12-01
 
 ## D025 — Shell write-outside-workspace policy
 
 - **Decision:** Detect shell redirects (`>`/`>>`), `tee`, and `cp`/`mv`/`touch`/`mkdir` (etc.) targets outside the workspace (`~`, `$HOME`, absolute, `../`). **Deny** in balanced+strict (`shell.write_outside_workspace`); **allow** in autonomous (documented soft gap). Evidence: inferred.
+- **Date:** 2026-12-01
+
+## D026 — Dedicated hook runtime venv (no Cellar / no source PYTHONPATH)
+
+- **Context:** d659e0d on Beqa Mac: `run_cursor_guard` exec'd `/opt/homebrew/Cellar/python@3.14/…/python3.14` (venv base) with `PYTHONPATH=<clone>/src`. That interpreter has no pydantic → every hook fail-closed (`ModuleNotFoundError`); Cellar path breaks on `brew upgrade`; PYTHONPATH dies when the clone is removed.
+- **Decision:** Setup creates/updates `~/.scope/runtime` (`python -m venv` from a stable shim such as `/opt/homebrew/bin/python3` or `/usr/bin/python3`, never a Cellar path), installs Scope non-editable into it, and the launcher execs `~/.scope/runtime/bin/python -m scope.adapters.cursor.guard` with **no** `PYTHONPATH`. If runtime creation or a live hook probe fails, setup **refuses** to write `hooks.json` (or auto-restores after a post-write failure). Rollback/uninstall removes the runtime. Doctor check `hook_live` runs the same minimal-env probe.
 - **Date:** 2026-12-01

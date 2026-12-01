@@ -78,7 +78,8 @@ def _wrap_configured(paths: ScopePaths) -> tuple[bool, str]:
 
 
 def _hook_interpreter_stable(paths: ScopePaths) -> tuple[CoverageLabel, str]:
-    """D024: fail if hooks.json points at a temp-dir interpreter."""
+    """D024/D026: fail on Cellar, temp python, or PYTHONPATH-into-source launchers."""
+    from scope.adapters.cursor.runtime import runtime_python
     from scope.adapters.cursor.wrap_shell import is_ephemeral_interpreter
 
     layout = detect_cursor(paths)
@@ -105,11 +106,48 @@ def _hook_interpreter_stable(paths: ScopePaths) -> tuple[CoverageLabel, str]:
     if ephemeral_hits:
         return (
             CoverageLabel.FAILED,
-            f"hook uses ephemeral interpreter: {ephemeral_hits[0][:80]} (D024)",
+            f"hook uses ephemeral/Cellar interpreter: {ephemeral_hits[0][:80]} (D024/D026)",
         )
+
+    launcher = paths.hooks_dir / "run_cursor_guard"
+    if launcher.is_file():
+        text = launcher.read_text(encoding="utf-8", errors="replace")
+        if "PYTHONPATH=" in text:
+            return CoverageLabel.FAILED, "launcher sets PYTHONPATH (D026); use ~/.scope/runtime"
+        if "/Cellar/" in text or "/cellar/" in text.lower():
+            return CoverageLabel.FAILED, "launcher embeds brew Cellar path (D026)"
+        rt = str(runtime_python(paths))
+        if rt not in text and "scope/runtime" not in text.replace("\\", "/"):
+            return (
+                CoverageLabel.FAILED,
+                "launcher does not exec ~/.scope/runtime/bin/python (D026)",
+            )
+        if not runtime_python(paths).is_file():
+            return CoverageLabel.FAILED, "missing ~/.scope/runtime/bin/python (D026)"
+
     if stable_launcher:
-        return CoverageLabel.CONFIGURED_UNVERIFIED, "ok: hooks use ~/.scope/hooks/run_cursor_guard"
+        return (
+            CoverageLabel.CONFIGURED_UNVERIFIED,
+            "ok: hooks use ~/.scope/hooks/run_cursor_guard → runtime",
+        )
     return CoverageLabel.CONFIGURED_UNVERIFIED, "ok: no ephemeral python in Scope hook command"
+
+
+def _hook_live(paths: ScopePaths, *, workspace: Path | None) -> tuple[CoverageLabel, str]:
+    """D026: end-to-end launcher check under a minimal env."""
+    from scope.adapters.cursor.runtime import probe_hook_live, runtime_python
+
+    if not (paths.hooks_dir / "run_cursor_guard").is_file():
+        return CoverageLabel.UNSUPPORTED, "no run_cursor_guard"
+    if not runtime_python(paths).is_file():
+        return CoverageLabel.FAILED, "missing ~/.scope/runtime/bin/python"
+    ok, detail, result = probe_hook_live(
+        paths, workspace=workspace or Path.cwd()
+    )
+    if not ok:
+        return CoverageLabel.FAILED, f"hook_live failed: {detail}"
+    perm = result.get("permission")
+    return CoverageLabel.CONFIGURED_UNVERIFIED, f"ok: live decision permission={perm}"
 
 
 # Core probes that must pass before doctor may say last_verify is enforced-verified (D020).
@@ -275,6 +313,9 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
 
     hi_label, hi_detail = _hook_interpreter_stable(paths)
     checks.append(DoctorCheck("hook_interpreter", hi_label, hi_detail))
+
+    hl_label, hl_detail = _hook_live(paths, workspace=workspace)
+    checks.append(DoctorCheck("hook_live", hl_label, hl_detail))
 
     wrap_on, wrap_detail = _wrap_configured(paths)
     from scope.adapters.cursor.wrap_shell import updated_command_host_status

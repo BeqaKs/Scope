@@ -38,6 +38,7 @@ class ApplyResult:
 
 
 def _install_guard_script(paths: ScopePaths) -> Path:
+    """Legacy copy kept for doctor hash checks; runtime uses -m scope.adapters.cursor.guard."""
     paths.ensure()
     dest = paths.hooks_dir / "cursor_guard.py"
     src = Path(__file__).with_name("guard.py")
@@ -47,58 +48,36 @@ def _install_guard_script(paths: ScopePaths) -> Path:
     return dest
 
 
-def _install_guard_launcher(
-    paths: ScopePaths,
-    profile: Profile,
-    *,
-    wrap_shell: bool = False,
-) -> Path:
-    """Stable hook entrypoint — never point hooks.json at a temp venv python."""
-    import shlex
-
-    from scope.adapters.cursor.wrap_shell import resolve_stable_python, scope_pythonpath
-
-    _install_guard_script(paths)
-    python = resolve_stable_python()
-    py_path = scope_pythonpath()
-    launcher = paths.hooks_dir / "run_cursor_guard"
-    wrap_export = "export SCOPE_WRAP=1\n" if wrap_shell else ""
-    script = (
-        "#!/bin/sh\n"
-        "# Scope Cursor hook launcher — stable interpreter (not a temp venv).\n"
-        f"export SCOPE_PROFILE={shlex.quote(profile.name.value)}\n"
-        f"export SCOPE_HOME={shlex.quote(str(paths.scope_home))}\n"
-        f"{wrap_export}"
-        f"export PYTHONPATH={shlex.quote(py_path)}"
-        "${PYTHONPATH:+:$PYTHONPATH}\n"
-        f"exec {shlex.quote(str(python))} "
-        f"{shlex.quote(str(paths.hooks_dir / 'cursor_guard.py'))} \"$@\"\n"
-    )
-    launcher.write_text(script, encoding="utf-8")
-    launcher.chmod(0o755)
-    local_bin = paths.home / ".local" / "bin"
-    try:
-        local_bin.mkdir(parents=True, exist_ok=True)
-        link = local_bin / "scope-cursor-guard"
-        if link.is_symlink() or link.exists():
-            try:
-                link.unlink()
-            except OSError:
-                pass
-        link.symlink_to(launcher)
-    except OSError:
-        pass
-    return launcher
-
-
 def _guard_command(
     paths: ScopePaths,
     profile: Profile,
     *,
     wrap_shell: bool = False,
+    workspace: Path | None = None,
 ) -> str:
-    """hooks.json command — stable launcher path only (D024)."""
-    launcher = _install_guard_launcher(paths, profile, wrap_shell=wrap_shell)
+    """Install ~/.scope/runtime + launcher; refuse if live hook check fails (D026)."""
+    from scope.adapters.cursor.runtime import (
+        RuntimeInstallError,
+        probe_hook_live,
+        remove_runtime,
+        write_guard_launcher,
+    )
+
+    _install_guard_script(paths)
+    try:
+        launcher = write_guard_launcher(
+            paths, profile_name=profile.name.value, wrap_shell=wrap_shell
+        )
+        ws = workspace or Path.cwd()
+        ok, detail, _ = probe_hook_live(
+            paths, workspace=ws, command="echo hi", wrap_shell=wrap_shell
+        )
+        if not ok:
+            remove_runtime(paths)
+            raise RuntimeInstallError(f"hook live check failed before writing hooks.json: {detail}")
+    except RuntimeInstallError:
+        remove_runtime(paths)
+        raise
     return str(launcher)
 
 
@@ -177,9 +156,23 @@ def apply_profile(
 
     _migrate_embedded_markers(layout, paths)
 
-    guard_path = _install_guard_script(paths)
-    guard_cmd = _guard_command(paths, profile, wrap_shell=wrap)
+    from scope.adapters.cursor.runtime import RuntimeInstallError, remove_runtime
+
     wrote: list[str] = []
+    try:
+        # Runtime + live check BEFORE hooks.json (never install a broken hook).
+        guard_cmd = _guard_command(
+            paths,
+            profile,
+            wrap_shell=wrap,
+            workspace=project_dir or Path.cwd(),
+        )
+        guard_path = paths.hooks_dir / "run_cursor_guard"
+    except RuntimeInstallError as exc:
+        remove_runtime(paths)
+        raise RuntimeError(
+            f"Scope hook runtime setup failed; hooks.json was NOT modified. {exc}"
+        ) from exc
 
     hooks_path = layout.user_dir / "hooks.json"
     existing_hooks = layout.read_json("hooks.json")
@@ -193,6 +186,24 @@ def apply_profile(
     write_hooks(hooks_path, merged_hooks)
     record_hooks_events(paths, list(SCOPE_HOOK_EVENTS))
     wrote.append(str(hooks_path))
+
+    # Post-write live check; auto-restore Cursor hooks on failure.
+    from scope.adapters.cursor.runtime import probe_hook_live
+
+    ok, detail, _ = probe_hook_live(
+        paths,
+        workspace=project_dir or Path.cwd(),
+        command="echo hi",
+        wrap_shell=wrap,
+    )
+    if not ok:
+        restore_backup(paths.backups_dir / backup.backup_id)
+        remove_runtime(paths)
+        clear_manifest(paths)
+        clear_state(paths)
+        raise RuntimeError(
+            f"Scope hook live check failed after writing hooks; restored backup. {detail}"
+        )
 
     sandbox_path = layout.user_dir / "sandbox.json"
     existing_sandbox = layout.read_json("sandbox.json")
@@ -292,6 +303,9 @@ def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
                 _migrate_embedded_markers(detect_cursor(paths), paths)
     clear_manifest(paths)
     clear_state(paths)
+    from scope.adapters.cursor.runtime import remove_runtime
+
+    remove_runtime(paths)
     ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
         "uninstall",
         evidence=EvidenceKind.OBSERVED,
@@ -345,6 +359,9 @@ def rollback_to_original(paths: ScopePaths, *, force: bool = False) -> list[str]
     _migrate_embedded_markers(detect_cursor(paths), paths)
     clear_manifest(paths)
     clear_state(paths)
+    from scope.adapters.cursor.runtime import remove_runtime
+
+    remove_runtime(paths)
     ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
         "rollback",
         evidence=EvidenceKind.OBSERVED,
