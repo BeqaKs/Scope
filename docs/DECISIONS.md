@@ -58,3 +58,15 @@ Format: short ADR-style entries. Append-only.
 
 - **Decision:** Proceed with Phase 1 foundation. Confirmed: D002 Cursor-first, D003 Landlock on Linux, D004 Seatbelt for MVP.
 - **Date:** 2026-12-01
+
+## D010 — Preserve original_backup_id across profile switches
+
+- **Decision:** `state.json` keeps `original_backup_id` from the first pre-Scope snapshot; `backup_id` tracks the latest snapshot. `rollback` / `uninstall --restore` use the original.
+- **Why:** Profile switches must not lose the user’s pre-Scope Cursor config.
+- **Date:** 2026-12-01
+
+## D011 — Phase 1 writes user-level ~/.cursor only by default
+
+- **Decision:** Apply merges to `$HOME/.cursor/{hooks,sandbox,permissions}.json`. Optional `--project` detects project `.cursor` but does not yet write project files.
+- **Why:** Smallest complete Phase 1 increment; project-level writes can follow once user-level rollback is proven.
+- **Date:** 2026-12-01
