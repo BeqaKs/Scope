@@ -63,8 +63,18 @@ def test_setup_status_rollback_round_trip(tmp_path: Path, monkeypatch) -> None:
     status = runner.invoke(app, ["status"])
     assert status.exit_code == 0, status.stdout
     assert "configured-unverified" in status.stdout
-    assert "enforced-verified" in status.stdout
     assert "advisory" in status.stdout
+    # Honesty: without session probes, OS capability rows must not claim enforced-verified.
+    # (The legend line still lists the label name — ignore that.)
+    body_lines = [
+        ln for ln in status.stdout.splitlines() if not ln.strip().startswith("Labels:")
+    ]
+    assert not any(
+        ln.strip().startswith("OS FS boundary") and "enforced-verified" in ln for ln in body_lines
+    )
+    assert not any(
+        ln.strip().startswith("Network deny") and "enforced-verified" in ln for ln in body_lines
+    )
 
     # Switch profile — must keep original_backup_id
     switched = runner.invoke(app, ["profile", "strict"])

@@ -1,4 +1,4 @@
-"""Honest status rows for Cursor + Scope install + Phase 2 enforcement."""
+"""Honest status rows — enforced-verified only when session probes passed."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from scope.config.manifest import is_sandbox_managed, load_manifest
 from scope.config.paths import ScopePaths
 from scope.config.state import load_state
 from scope.core.labels import CoverageLabel
+from scope.enforcement.probes import passed_probes
 
 
 @dataclass(frozen=True)
@@ -22,23 +23,16 @@ class StatusRow:
     detail: str
 
 
-def _os_backend_label() -> tuple[CoverageLabel, str]:
-    if sys.platform == "darwin":
-        return (
-            CoverageLabel.ENFORCED_VERIFIED,
-            "Seatbelt via `scope run` / `scope verify` (macOS 27.0.1 PoC verified; Phase 2 profile adds RO login rc)",
-        )
-    if sys.platform == "linux":
-        try:
-            from scope.enforcement.landlock import landlock_available
-
-            ok, detail = landlock_available()
-            if ok:
-                return CoverageLabel.ENFORCED_VERIFIED, f"Landlock via `scope run` / `scope verify` ({detail})"
-            return CoverageLabel.FAILED, detail
-        except Exception as exc:  # noqa: BLE001
-            return CoverageLabel.FAILED, str(exc)
-    return CoverageLabel.UNSUPPORTED, f"platform {sys.platform}"
+def _label_from_probes(required: set[str], paths: ScopePaths, *, unsupported_detail: str) -> tuple[CoverageLabel, str]:
+    passed = passed_probes(paths)
+    if not required:
+        return CoverageLabel.UNSUPPORTED, unsupported_detail
+    if required.issubset(passed):
+        return CoverageLabel.ENFORCED_VERIFIED, f"probes ok: {sorted(required)}"
+    missing = sorted(required - passed)
+    if passed_probes(paths) or passed:
+        return CoverageLabel.CONFIGURED_UNVERIFIED, f"missing probes this session: {missing}; run scope verify"
+    return CoverageLabel.CONFIGURED_UNVERIFIED, f"no session probe cache; run scope verify (need {missing})"
 
 
 def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
@@ -63,7 +57,36 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
     embedded_markers = isinstance(sandbox_doc, dict) and (
         "_scopeManaged" in sandbox_doc or "_scopeManagedKeys" in sandbox_doc
     )
-    os_label, os_detail = _os_backend_label()
+
+    fs_required = {
+        "allow_workspace_write",
+        "deny_ssh_read",
+        "deny_outside_write",
+        "deny_symlink_ssh_read",
+        "deny_cursor_hooks_write",
+        "deny_scope_state_write",
+    }
+    fs_label, fs_detail = _label_from_probes(
+        fs_required if sys.platform in {"linux", "darwin"} else set(),
+        paths,
+        unsupported_detail=f"platform {sys.platform}",
+    )
+
+    net_required = {"deny_network_dns", "deny_network_ip"} if sys.platform == "darwin" else set()
+    net_label, net_detail = _label_from_probes(
+        net_required,
+        paths,
+        unsupported_detail="Landlock wrap has no IP network enforcement",
+    )
+    if sys.platform == "darwin" and net_label != CoverageLabel.ENFORCED_VERIFIED:
+        net_detail = f"Seatbelt network deny — {net_detail}"
+
+    login_required = {"allow_login_rc_read", "deny_login_rc_write"} if sys.platform == "darwin" else set()
+    login_label, login_detail = _label_from_probes(
+        login_required,
+        paths,
+        unsupported_detail="Landlock cannot grant file-granular $HOME reads without opening ~/.ssh",
+    )
 
     rows = [
         StatusRow(
@@ -96,7 +119,7 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             agent=CoverageLabel.CONFIGURED_UNVERIFIED,
             hook=CoverageLabel.CONFIGURED_UNVERIFIED,
             os_enforced=CoverageLabel.UNSUPPORTED,
-            detail="D015: not advertised; verification check pending — hook emits allow/deny only",
+            detail="D015: not advertised; hook emits allow/deny only",
         ),
         StatusRow(
             capability="Cursor sandbox.json managed (side manifest)",
@@ -113,38 +136,22 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             capability="OS FS boundary (Seatbelt/Landlock wrap)",
             agent=CoverageLabel.UNSUPPORTED,
             hook=CoverageLabel.ADVISORY,
-            os_enforced=os_label,
-            detail=os_detail,
+            os_enforced=fs_label,
+            detail=fs_detail,
         ),
         StatusRow(
             capability="Network deny under Scope OS wrap",
             agent=CoverageLabel.UNSUPPORTED,
             hook=CoverageLabel.ADVISORY,
-            os_enforced=(
-                CoverageLabel.CONFIGURED_UNVERIFIED
-                if sys.platform == "darwin"
-                else CoverageLabel.UNSUPPORTED
-            ),
-            detail=(
-                "Seatbelt (deny network*) in wrap — not yet separately probed in status"
-                if sys.platform == "darwin"
-                else "Landlock wrap does not enforce IP network; unsupported"
-            ),
+            os_enforced=net_label,
+            detail=net_detail,
         ),
         StatusRow(
             capability="Login-shell rc read-only under OS wrap",
             agent=CoverageLabel.UNSUPPORTED,
             hook=CoverageLabel.UNSUPPORTED,
-            os_enforced=(
-                CoverageLabel.CONFIGURED_UNVERIFIED
-                if sys.platform == "darwin"
-                else CoverageLabel.UNSUPPORTED
-            ),
-            detail=(
-                "D013 Seatbelt: RO ~/.profile and siblings — confirm with scope verify on Mac"
-                if sys.platform == "darwin"
-                else "Landlock cannot grant file-granular $HOME reads without opening ~/.ssh"
-            ),
+            os_enforced=login_label,
+            detail=login_detail,
         ),
     ]
     return rows

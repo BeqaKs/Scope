@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from dataclasses import dataclass
@@ -15,9 +16,11 @@ from scope.adapters.cursor.permissions_merge import merge_permissions, write_jso
 from scope.adapters.cursor.sandbox_merge import merge_sandbox, write_json as write_sandbox
 from scope.config.manifest import (
     clear_manifest,
+    load_last_applied_hashes,
     record_hooks_events,
     record_permissions_keys,
     record_sandbox_keys,
+    save_last_applied_hashes,
     strip_embedded_scope_markers,
 )
 from scope.config.paths import ScopePaths
@@ -186,6 +189,13 @@ def apply_profile(
     state.touch_installed()
     save_state(paths, state)
 
+    hashes: dict[str, str] = {}
+    for path_str in wrote:
+        p = Path(path_str)
+        if p.is_file():
+            hashes[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
+    save_last_applied_hashes(paths, hashes)
+
     ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
         "apply_profile",
         evidence=EvidenceKind.OBSERVED,
@@ -240,7 +250,29 @@ def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
     return restored
 
 
-def rollback_to_original(paths: ScopePaths) -> list[str]:
+class RollbackConflictError(RuntimeError):
+    """Cursor config changed after Scope's last apply; refusing silent clobber."""
+
+
+def detect_rollback_conflicts(paths: ScopePaths) -> list[str]:
+    """Return Cursor filenames that differ from Scope's last applied hashes."""
+    expected = load_last_applied_hashes(paths)
+    if not expected:
+        return []
+    layout = detect_cursor(paths)
+    conflicts: list[str] = []
+    for name, digest in expected.items():
+        path = layout.user_dir / name
+        if not path.is_file():
+            conflicts.append(name)
+            continue
+        current = hashlib.sha256(path.read_bytes()).hexdigest()
+        if current != digest:
+            conflicts.append(name)
+    return conflicts
+
+
+def rollback_to_original(paths: ScopePaths, *, force: bool = False) -> list[str]:
     state = load_state(paths)
     if not state:
         raise FileNotFoundError("No Scope install state; nothing to roll back.")
@@ -250,6 +282,13 @@ def rollback_to_original(paths: ScopePaths) -> list[str]:
     backup_dir = paths.backups_dir / bid
     if not backup_dir.is_dir():
         raise FileNotFoundError(f"Backup not found: {backup_dir}")
+    conflicts = detect_rollback_conflicts(paths)
+    if conflicts and not force:
+        raise RollbackConflictError(
+            "Cursor config changed after Scope's last apply "
+            f"({', '.join(conflicts)}). Re-run with --force to discard those edits, "
+            "or manually reconcile before rollback."
+        )
     restored = restore_backup(backup_dir)
     restored.extend(_cleanup_files_created_after_backup(paths, backup_dir))
     _migrate_embedded_markers(detect_cursor(paths), paths)
@@ -260,5 +299,7 @@ def rollback_to_original(paths: ScopePaths) -> list[str]:
         evidence=EvidenceKind.OBSERVED,
         backup_id=bid,
         restored=restored,
+        force=force,
+        conflicts=conflicts,
     )
     return restored
