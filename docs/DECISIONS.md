@@ -50,6 +50,11 @@ Format: short ADR-style entries. Append-only.
 ## D008 — macOS Seatbelt profile needs dyld/Cryptex + realpath
 
 - **Decision:** Rewrite `poc/profiles/scope_poc.sb` with Codex-inspired process/sysctl/mach/device defaults, Cryptex read/map paths, broad `file-read-metadata`, and `os.path.realpath` substitution; keep deny rules after allows; improve failure reporting.
-- **Why:** Beqa’s macOS 27.0.1 run exited with `returncode=-6` (SIGABRT), empty stdout/stderr. `sandbox-exec -p '(version 1)(allow default)' /bin/echo ok` worked, so the minimal deny-default profile was aborting before `/bin/sh` produced output (missing dyld/Cryptex/sysctl/mach allowances and/or non-real `/var/folders` paths).
-- **Consequence:** macOS results remain **NOT YET VERIFIED ON macOS** until `scripts/poc_macos.sh` is rerun successfully.
+- **Why:** Beqa’s first macOS 27.0.1 run exited with `returncode=-6` (SIGABRT), empty stdout/stderr. `sandbox-exec -p '(version 1)(allow default)' /bin/echo ok` worked, so the minimal deny-default profile was aborting before `/bin/sh` produced output.
+- **Consequence:** Re-verified on the same Mac at commit `0857abc` — Seatbelt PoC is `enforced-verified` (2026-12-01, macOS 27.0.1). Login-shell `~/.profile` reads were denied under the profile; track as Phase 1+ usability work.
+- **Date:** 2026-12-01
+
+## D009 — Phase 0 review approved; start Phase 1
+
+- **Decision:** Proceed with Phase 1 foundation. Confirmed: D002 Cursor-first, D003 Landlock on Linux, D004 Seatbelt for MVP.
 - **Date:** 2026-12-01

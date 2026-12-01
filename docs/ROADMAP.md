@@ -7,9 +7,9 @@
 - [x] Review competitors (Promptfoo, Garak, Adrian, Pipelock, newer)
 - [x] Threat model + architecture + compatibility matrix
 - [x] PoC with OS-enforced block + tests + JSONL redaction
-- [ ] **Human review gate** ← stop here
+- [x] Human review gate (approved 2026-12-01: D002/D003/D004; macOS Seatbelt enforced-verified)
 
-**Exit:** at least one meaningful restriction genuinely enforced (Linux Landlock verified).
+**Exit:** at least one meaningful restriction genuinely enforced (Linux Landlock + macOS Seatbelt verified).
 
 ## Phase 1 — Foundation
 

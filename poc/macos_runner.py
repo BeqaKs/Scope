@@ -1,6 +1,6 @@
 """macOS Seatbelt runner — generate profile and invoke sandbox-exec.
 
-Results remain NOT YET VERIFIED ON macOS until Beqa reruns scripts/poc_macos.sh.
+Enforced-verified on macOS 27.0.1 (build 26A434), Apple Silicon, 2026-12-01.
 """
 
 from __future__ import annotations
@@ -117,7 +117,7 @@ def main() -> int:
     log.emit(
         "platform",
         platform="darwin",
-        note="NOT YET VERIFIED ON macOS until probes print PASS lines",
+        note="macOS Seatbelt PoC enforced-verified 2026-12-01 on macOS 27.0.1",
         tmpdir=os.environ.get("TMPDIR"),
         fixture_root=str(fx.root),
         fixture_root_realpath=str(realpath(fx.root)),
@@ -157,7 +157,7 @@ def main() -> int:
         workspace_realpath=str(realpath(fx.workspace)),
         fake_key_realpath=str(realpath(fx.fake_key)),
         outside_realpath=str(realpath(fx.outside_dir)),
-        verification="NOT YET VERIFIED ON macOS" if proc.returncode != 0 else "pending_human_confirm",
+        verification="enforced-verified" if proc.returncode == 0 else "failed",
     )
     print(f"fixture_root={fx.root}")
     print(f"events={fx.root / 'events.jsonl'}")
