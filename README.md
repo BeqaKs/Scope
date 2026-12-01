@@ -2,57 +2,50 @@
 
 **Autonomy, within boundaries.**
 
-Local-first security companion for AI coding agents (Cursor, Claude Code, Codex).  
-License: Apache 2.0 · Status: **Phase 0** (research + PoC — awaiting review)
+Local-first security companion for AI coding agents (Cursor first).  
+License: Apache 2.0 · Status: **Phase 1** (foundation)
 
-## Phase 0
-
-Docs (start here):
-
-| Doc | Purpose |
-| --- | --- |
-| [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) | Product definition |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | Agent + OS research (cited) |
-| [docs/COMPETITORS.md](docs/COMPETITORS.md) | Promptfoo, Garak, Adrian, Pipelock, … |
-| [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | Trust assumptions & bypasses |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Proposed architecture + first integration |
-| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Agent / hook / OS coverage matrix |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | ADRs |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Phased roadmap |
-| [docs/PHASE1_PLAN.md](docs/PHASE1_PLAN.md) | Detailed Phase 1 plan (not started) |
-
-## Proof of concept
-
-See [poc/README.md](poc/README.md).
-
-### On a Mac (Beqa)
-
-```bash
-scripts/poc_macos.sh
-```
-
-macOS Seatbelt results are **NOT YET VERIFIED ON macOS** until that command is run locally.
-
-### On Linux
-
-```bash
-scripts/poc_linux.sh
-```
-
-Uses **Landlock** OS enforcement (verified on the Phase 0 lab host).
-
-### Tests (targeted)
+## Quick start (< 5 minutes)
 
 ```bash
 uv venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
-pytest tests/test_poc_linux.py tests/test_hook.py tests/test_redact.py tests/test_poc_macos.py
+scope setup          # default: Balanced profile; backs up Cursor config first
+scope status         # honest agent / hook / OS labels
+scope profile strict # or balanced | autonomous
+scope rollback       # restore pre-Scope Cursor config
+scope uninstall      # same restore + clear Scope state
 ```
 
-macOS-only tests skip on Linux with an explicit reason.
+No YAML required for the happy path. Scope never silently overwrites Cursor config: it backups under `~/.scope/backups/` first, then merges.
 
-## Principles
+## What Phase 1 does / does not do
 
-- No mandatory cloud
-- Never claim enforcement without a verification probe
-- Distinguish agent permissions, hooks, and OS sandboxing
+**Does:** detect Cursor, merge hooks + sandbox hints, three profiles, backup/rollback/uninstall, honest status.
+
+**Does not:** OS-wrap the Cursor app process, claim hook-only blocks as OS enforcement, or implement Phase 2 runtime protection beyond the installed Cursor hook.
+
+OS filesystem boundaries remain the Phase 0 PoC (`scripts/poc_macos.sh` / `scripts/poc_linux.sh`) — **enforced-verified** on macOS 27.0.1 Seatbelt and Linux Landlock (2026-12-01).
+
+**Usability note:** Seatbelt deny-default can block bash reading `~/.profile`. Tracked for later when Scope wraps shells.
+
+## Docs
+
+| Doc | Purpose |
+| --- | --- |
+| [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) | Product definition |
+| [docs/PHASE1_PLAN.md](docs/PHASE1_PLAN.md) | Phase 1 plan |
+| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Coverage matrix |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture |
+| [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | Threat model |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | ADRs |
+| [poc/README.md](poc/README.md) | Enforcement PoC |
+
+## Tests
+
+```bash
+# Phase 1 + PoC (targeted; uses fake HOME — never the lab ~/.cursor)
+pytest tests/test_phase1_cli.py tests/test_backup.py tests/test_hooks_merge.py \
+  tests/test_profiles.py tests/test_cursor_guard.py \
+  tests/test_poc_linux.py tests/test_hook.py tests/test_redact.py tests/test_poc_macos.py
+```

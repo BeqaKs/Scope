@@ -1,6 +1,6 @@
 # Scope — Phase 1 Plan (Foundation)
 
-Do **not** start this phase until Phase 0 review is approved.
+Phase 0 review approved 2026-12-01. Implementation in progress / delivered on `main`.
 
 ## Goal
 

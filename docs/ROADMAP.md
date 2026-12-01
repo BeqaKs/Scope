@@ -15,7 +15,12 @@
 
 See detailed plan: [`PHASE1_PLAN.md`](./PHASE1_PLAN.md).
 
-Summary: package layout, Typer CLI, Cursor detection, backup/apply Balanced profile, rollback/uninstall, status that uses honest labels.
+- [x] Package + Typer CLI (`setup|status|profile|rollback|uninstall`)
+- [x] Local `~/.scope/` state, backups, hooks
+- [x] Cursor detect / merge / backup / rollback (fake-HOME tested)
+- [x] Profiles: balanced (default), autonomous, strict
+- [x] Honest status labels
+- [ ] **Human review gate** ← stop here after Phase 1 delivery
 
 **Exit:** install / configure / restore without manual config edits.
 
