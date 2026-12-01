@@ -3,7 +3,7 @@
 **Autonomy, within boundaries.**
 
 Local-first security companion for AI coding agents (Cursor first).  
-License: Apache 2.0 · Status: **Phase 2** (runtime protection — awaiting review)
+License: Apache 2.0 · Status: **Phase 3** (activity & verification — awaiting Mac review)
 
 ## Quick start
 
@@ -12,26 +12,39 @@ uv venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
 scope setup                 # Balanced; backs up ~/.cursor first
 scope status                # honest agent / hook / OS labels
-scope verify                # safe OS probes in a temp fixture
-scope run -w . -- pytest -q # example: run under Seatbelt/Landlock
-scope rollback              # restore pre-Scope Cursor config
+scope doctor                # install / hook / verify / hardlink checks
+scope verify                # default OS scenario (temp fixture)
+scope verify --list
+scope verify --scenario fs_core
+scope activity --blocked    # redacted JSONL history
+scope report                # Markdown+JSON under ~/.scope/reports/
+scope run -w . -- pytest -q
+scope rollback
 ```
 
-## Phase 2 in one line
+Optional shell wrap (D017):
 
-Deterministic policy engine + fail-closed Cursor hook + OS wrap (`scope run` / `scope verify`) for FS boundaries. No LLM in authorize path. Managed Cursor keys live under `~/.scope/managed/`, not inside Cursor JSON.
+```bash
+scope setup --wrap-shell    # hook may rewrite allows via updatedCommand → scope run
+scope verify                # includes wrap_shell_rewriter_active probe
+```
+
+## Phase 3 in one line
+
+Activity history + doctor + named verify scenarios + reports + opt-in `scope run` shell wrap, all with scenario tests and probe-gated honesty.
 
 ## Docs
 
-See `docs/` — especially `COMPATIBILITY.md`, `THREAT_MODEL.md`, `DECISIONS.md`, `ROADMAP.md`.
+See `docs/` — especially `PHASE3_PLAN.md`, `COMPATIBILITY.md`, `THREAT_MODEL.md`, `DECISIONS.md`, `ROADMAP.md`.
 
 ## Tests
 
 ```bash
-pytest tests/test_phase1_cli.py tests/test_phase2_os.py tests/test_policy.py \
-  tests/test_backup.py tests/test_hooks_merge.py tests/test_profiles.py \
-  tests/test_cursor_guard.py tests/test_poc_linux.py tests/test_hook.py \
-  tests/test_redact.py tests/test_poc_macos.py
+pytest tests/scenarios tests/test_phase1_cli.py tests/test_phase2_os.py \
+  tests/test_hardlinks.py tests/test_policy.py tests/test_cursor_guard.py \
+  tests/test_redact.py -q
+# macOS (fake HOME only):
+bash scripts/scenarios_macos.sh
 ```
 
 Uses fake HOME / temp fixtures only — never real `~/.cursor` or real credentials in automated tests.

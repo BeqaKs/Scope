@@ -121,3 +121,9 @@ Updated for Phase 2 (2026-12-01).
 - `scope verify` persists probe outcomes; status labels that say `enforced-verified` without matching probes are a defect.
 - Rollback refuses silent clobber when the user edited Cursor config after setup (`scope rollback --force` to discard).
 - Hook fails closed on empty stdin, malformed JSON, oversized stdin, unknown events, and unexpected exceptions.
+
+## 11. Phase 3 notes
+
+- Activity logs are local best-effort and redacted; they are not a tamper-proof audit trail.
+- Named verify scenarios must never use the real HOME/`~/.cursor` (D019).
+- Opt-in shell wrap (D017) depends on the agent host honoring `updatedCommand`; until proven on Cursor, do not treat wrap as fully enforced at the host layer.

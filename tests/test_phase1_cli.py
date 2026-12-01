@@ -28,7 +28,18 @@ def _fake_env(tmp_path: Path, monkeypatch) -> Path:
 def test_help_lists_commands() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    for name in ("setup", "status", "profile", "rollback", "uninstall", "run", "verify"):
+    for name in (
+        "setup",
+        "status",
+        "profile",
+        "rollback",
+        "uninstall",
+        "run",
+        "verify",
+        "activity",
+        "doctor",
+        "report",
+    ):
         assert name in result.stdout
 
 

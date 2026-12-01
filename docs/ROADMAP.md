@@ -33,16 +33,20 @@ See detailed plan: [`PHASE1_PLAN.md`](./PHASE1_PLAN.md).
 - [x] Network: OS-deny where enforceable; else unsupported
 - [x] JSONL activity with redaction; observed vs inferred
 - [x] Side manifest for managed Cursor keys (no `_scopeManaged*` in Cursor files)
-- [ ] **Human review gate** ← stop here after Phase 2 delivery
+- [x] **Human review gate** (Mac hardlink scenarios green at `3b4a7a5`; Phase 3 approved)
 
 **Exit:** normal development works; selected restricted ops demonstrably fail at OS level.
 
 ## Phase 3 — Activity & verification
 
-- History of allow/deny with reasons
-- `scope verify` safe boundary suite
-- Saved regression scenarios
-- Readable reports
+See [`PHASE3_PLAN.md`](./PHASE3_PLAN.md).
+
+- [x] History of allow/deny with reasons (`scope activity` / `scope log`)
+- [x] `scope doctor` install/integrity checks (probe-gated honesty)
+- [x] Named `scope verify` scenarios (builtin YAML + `~/.scope/scenarios/`)
+- [x] Readable reports (`scope report` → `~/.scope/reports/`)
+- [x] Opt-in shell wrap via `scope run` (D017)
+- [ ] **Human review gate** ← stop here after Phase 3 delivery / Mac scenarios
 
 ## Phase 4 — Multi-agent
 

@@ -60,3 +60,12 @@ Never collapse the three columns into a single green check. Example:
 
 - Pytest: `tests/scenarios/` (prints `NAME:PASS/FAIL/SKIP:detail`).
 - macOS (fake HOME only): `bash scripts/scenarios_macos.sh`
+- Named CLI scenarios: `scope verify --list` / `--scenario <name>` / `--all` (temp fixture only; D019).
+
+## Phase 3 notes
+
+| Capability | Notes |
+| --- | --- |
+| **Activity history** | Advisory (logging ≠ enforcement). Redacted; corrupt lines skipped (D018). |
+| **Doctor** | Labels only; `enforced-verified` requires session probes (D020). |
+| **Shell wrap via scope run** | Opt-in (D017). Rewriter probe can be `enforced-verified`; host honor of `updatedCommand` remains `configured-unverified` until Cursor-side proof exists. |
