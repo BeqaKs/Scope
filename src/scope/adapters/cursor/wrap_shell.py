@@ -463,13 +463,22 @@ def require_scope_run_decision(
         return unsafe_workspace_hook_response(detail=str(exc))
     if command.strip() == wrapped.strip():
         return None
+    from scope.core.workspace_sanity import adapter_product_label
+
+    label = adapter_product_label(os.environ.get("SCOPE_ADAPTER"))
+    if label == "Cursor":
+        why = "Cursor ignores updatedCommand — D023"
+    elif label:
+        why = f"{label} wrap mode"
+    else:
+        why = "wrap mode"
     return {
         "permission": "deny",
         "rule_id": "shell.require_scope_run",
         "reason": "wrap mode requires scope run (D017/D023)",
         "user_message": (
-            "Scope: shell must run under `scope run` "
-            "(Cursor ignores updatedCommand — D023). Re-run the wrapped command."
+            f"Scope: shell must run under `scope run` ({why}). "
+            "Re-run the wrapped command."
         ),
         "agent_message": (
             "Scope wrap mode (require scope run): re-issue this exact command:\n"

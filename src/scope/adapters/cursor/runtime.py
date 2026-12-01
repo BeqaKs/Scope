@@ -480,6 +480,7 @@ def write_module_launcher(
     rebuild_runtime: bool = False,
     comment: str = "Scope hook",
     link_name: str | None = None,
+    adapter_id: str | None = None,
 ) -> Path:
     """Write ~/.scope/hooks/<launcher> exec'ing runtime python -m <module>."""
     import shlex
@@ -491,11 +492,22 @@ def write_module_launcher(
     launcher = paths.hooks_dir / launcher_name
     rt_py = runtime_python(paths)
     wrap_export = "export SCOPE_WRAP=1\n" if wrap_shell else ""
+    # Infer adapter from module path when not passed (cursor/claude_code/codex).
+    aid = adapter_id
+    if not aid:
+        if "claude_code" in module:
+            aid = "claude_code"
+        elif "codex" in module:
+            aid = "codex"
+        else:
+            aid = "cursor"
+    adapter_export = f"export SCOPE_ADAPTER={shlex.quote(aid)}\n"
     script = (
         "#!/bin/sh\n"
         f"# {comment} — uses ~/.scope/runtime (not Cellar, not source PYTHONPATH).\n"
         f"export SCOPE_PROFILE={shlex.quote(profile_name)}\n"
         f"export SCOPE_HOME={shlex.quote(str(paths.scope_home))}\n"
+        f"{adapter_export}"
         f"{wrap_export}"
         f"exec {shlex.quote(str(rt_py))} -m {module} \"$@\"\n"
     )
