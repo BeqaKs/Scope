@@ -120,27 +120,46 @@ def ensure_scope_shim(paths) -> Path:
     return shim
 
 
+def _payload_root_strings(payload: dict) -> list[str]:
+    raw: list[str] = []
+    for key in ("workspace_roots", "workspaceRoots", "workspace_root", "workspaceRoot"):
+        val = payload.get(key)
+        if isinstance(val, list):
+            raw.extend(str(x) for x in val if x)
+        elif isinstance(val, str) and val.strip():
+            raw.append(val)
+    return raw
+
+
+def _payload_cwd_string(payload: dict) -> str | None:
+    for key in ("cwd", "CWD"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return None
+
+
 def collect_workspace_roots(
     *candidates: Path | str | None,
     payload: dict | None = None,
+    home: Path | str | None = None,
+    include_unsafe: bool = False,
 ) -> list[Path]:
-    """Normalize candidate roots from env, payload.workspace_roots, and cwd."""
+    """Normalize candidate roots from payload.workspace_roots, then cwd, then extras.
+
+    Never invents HOME as a root. Unsafe roots are dropped unless include_unsafe.
+    """
+    from scope.core.workspace_sanity import filter_safe_roots
+
     raw: list[Path | str] = []
     if payload:
-        for key in ("workspace_roots", "workspaceRoots", "workspace_root", "workspaceRoot"):
-            val = payload.get(key)
-            if isinstance(val, list):
-                raw.extend(str(x) for x in val if x)
-            elif isinstance(val, str) and val.strip():
-                raw.append(val)
-        for key in ("cwd", "CWD", "workspace"):
-            val = payload.get(key)
-            if isinstance(val, str) and val.strip():
-                raw.append(val)
+        raw.extend(_payload_root_strings(payload))
+        cwd = _payload_cwd_string(payload)
+        if cwd:
+            raw.append(cwd)
     for c in candidates:
         if c is not None and str(c).strip():
             raw.append(c)
-    raw.append(Path.cwd())
 
     out: list[Path] = []
     seen: set[str] = set()
@@ -153,7 +172,64 @@ def collect_workspace_roots(
         if key not in seen:
             seen.add(key)
             out.append(norm)
-    return out
+    if include_unsafe:
+        return out
+    return filter_safe_roots(out, home=home)
+
+
+def select_hook_workspace(
+    payload: dict | None,
+    *,
+    home: Path,
+) -> tuple[Path | None, str]:
+    """Pick workspace: payload workspace_roots first, then cwd; never HOME.
+
+    Returns (path_or_None, source_tag). None means no safe workspace was found.
+    When the payload explicitly includes roots/cwd and all are unsafe, do not
+    "rescue" via SCOPE_WORKSPACE — that was the Agents Window HOME bug (D027).
+    """
+    from scope.core.workspace_sanity import is_unsafe_workspace
+
+    payload = payload or {}
+    root_keys = ("workspace_roots", "workspaceRoots", "workspace_root", "workspaceRoot")
+    payload_has_roots = any(k in payload for k in root_keys)
+    payload_cwd = _payload_cwd_string(payload)
+
+    def _safe(raw: str | None) -> Path | None:
+        if not raw or not str(raw).strip():
+            return None
+        try:
+            cand = normalize_workspace_path(raw)
+        except OSError:
+            return None
+        bad, _ = is_unsafe_workspace(cand, home=home)
+        return None if bad else cand
+
+    # 1) workspace_roots from Cursor payload (first safe entry).
+    for raw in _payload_root_strings(payload):
+        cand = _safe(raw)
+        if cand is not None:
+            return cand, "workspace_roots"
+
+    # 2) cwd from payload.
+    cand = _safe(payload_cwd)
+    if cand is not None:
+        return cand, "cwd"
+
+    # Explicit Cursor fields present but all unsafe → stop (do not use env/HOME).
+    if payload_has_roots or payload_cwd:
+        return None, "none"
+
+    # 3) Env / process cwd only when the payload omitted roots+cwd (CLI/tests).
+    for env_key in ("SCOPE_WORKSPACE", "CURSOR_PROJECT_DIR"):
+        cand = _safe(os.environ.get(env_key))
+        if cand is not None:
+            return cand, env_key
+    cand = _safe(str(Path.cwd()))
+    if cand is not None:
+        return cand, "process_cwd"
+
+    return None, "none"
 
 
 def _token_is_scope_cli(token: str) -> bool:
@@ -268,31 +344,6 @@ def extract_scope_run_workspace(command: str) -> Path | None:
     return parsed.get("workspace")
 
 
-def _forbidden_workspace_token(raw: str | None, resolved: Path | None, home: Path | None) -> bool:
-    if raw is None:
-        return True
-    stripped = raw.strip()
-    if stripped in {"/", "~", "$HOME", "${HOME}"}:
-        return True
-    if resolved is None:
-        return True
-    if str(resolved) == "/":
-        return True
-    if home is not None:
-        try:
-            if resolved == normalize_workspace_path(home) and stripped in {
-                "~",
-                "$HOME",
-                "${HOME}",
-                str(home),
-                str(Path(home).expanduser()),
-            }:
-                return True
-        except OSError:
-            pass
-    return False
-
-
 def is_properly_scoped(
     command: str,
     *,
@@ -301,6 +352,8 @@ def is_properly_scoped(
     home: Path | None = None,
 ) -> bool:
     """True when command is `scope run -w <allowed-root> -- …` (canonical wrap)."""
+    from scope.core.workspace_sanity import filter_safe_roots, is_unsafe_workspace
+
     parsed = parse_scope_run(command)
     if not parsed:
         return False
@@ -310,10 +363,12 @@ def is_properly_scoped(
     scoped = parsed["workspace"]
     if scoped is None or raw is None:
         return False
-    if _forbidden_workspace_token(raw, scoped, home):
-        # Explicit bypass tokens always fail, even if somehow listed as a root.
-        if str(raw).strip() in {"/", "~", "$HOME", "${HOME}"} or str(scoped) == "/":
-            return False
+    # Hard refuse: HOME / ~ / / / protected — never "properly scoped", even if listed in roots.
+    bad, _ = is_unsafe_workspace(scoped, home=home)
+    if bad:
+        return False
+    if str(raw).strip() in {"/", "~", "$HOME", "${HOME}"}:
+        return False
 
     allowed = list(roots or [])
     if workspace is not None:
@@ -322,7 +377,8 @@ def is_properly_scoped(
         except OSError:
             allowed.append(Path(workspace).expanduser())
     if not allowed:
-        allowed = collect_workspace_roots(workspace)
+        allowed = collect_workspace_roots(workspace, home=home)
+    allowed = filter_safe_roots(allowed, home=home)
 
     allowed_norm: set[str] = set()
     for root in allowed:
@@ -342,7 +398,10 @@ def build_scoped_command(
     home: Path | None = None,
 ) -> str:
     """Build the exact wrapped command agents should re-run under scope run."""
+    from scope.core.workspace_sanity import refuse_unsafe_workspace
+
     del python  # legacy kw; hints must use the runtime scope entrypoint (D026).
+    refuse_unsafe_workspace(workspace, home=home)
     ws = shlex.quote(str(normalize_workspace_path(workspace)))
     inner = shlex.quote(command)
     entry = scope_bin or resolve_scope_entrypoint(home=home)
@@ -353,24 +412,53 @@ def build_scoped_command(
 def require_scope_run_decision(
     command: str,
     *,
-    workspace: Path,
+    workspace: Path | None,
     roots: list[Path] | None = None,
     python: Path | None = None,
     home: Path | None = None,
 ) -> dict[str, str] | None:
-    """If wrap mode should deny this command, return a deny hook response; else None."""
+    """If wrap mode should deny this command, return a deny hook response; else None.
+
+    Unsafe workspace → deny with NO hint (D027).
+    """
+    from scope.core.workspace_sanity import (
+        is_unsafe_workspace,
+        unsafe_workspace_hook_response,
+    )
+
     del python
-    allowed_roots = collect_workspace_roots(workspace, *(roots or ()))
-    if is_properly_scoped(command, workspace=workspace, roots=allowed_roots, home=home):
+    home_path = Path(home) if home is not None else Path.home()
+
+    # If the command already claims a -w, refuse unsafe targets with no hint.
+    parsed = parse_scope_run(command)
+    if parsed and parsed.get("has_double_dash") and parsed.get("workspace") is not None:
+        bad, detail = is_unsafe_workspace(parsed["workspace"], home=home_path)
+        if bad or str(parsed.get("workspace_raw") or "").strip() in {
+            "/",
+            "~",
+            "$HOME",
+            "${HOME}",
+        }:
+            return unsafe_workspace_hook_response(detail=detail or "unsafe -w")
+
+    if workspace is None:
+        return unsafe_workspace_hook_response(detail="no safe workspace_roots/cwd")
+
+    bad, detail = is_unsafe_workspace(workspace, home=home_path)
+    if bad:
+        return unsafe_workspace_hook_response(detail=detail)
+
+    allowed_roots = collect_workspace_roots(
+        workspace, *(roots or ()), home=home_path
+    )
+    if is_properly_scoped(
+        command, workspace=workspace, roots=allowed_roots, home=home_path
+    ):
         return None
-    # Prefer a root that matches the primary workspace for the hint.
-    hint_ws = workspace
     try:
-        hint_ws = normalize_workspace_path(workspace)
-    except OSError:
-        pass
-    wrapped = build_scoped_command(command, workspace=hint_ws, home=home)
-    # Exact hinted command must round-trip (also covered by is_properly_scoped once shim exists).
+        wrapped = build_scoped_command(command, workspace=workspace, home=home_path)
+    except ValueError as exc:
+        return unsafe_workspace_hook_response(detail=str(exc))
     if command.strip() == wrapped.strip():
         return None
     return {
@@ -391,6 +479,9 @@ def require_scope_run_decision(
 def probe_wrap_rewriter(*, workspace: Path | None = None) -> tuple[bool, str]:
     """Probe: scoped command builder still emits scope run (deny-until-wrap helper)."""
     ws = workspace or Path.cwd()
-    out = build_scoped_command("echo scope-wrap-probe", workspace=ws)
+    try:
+        out = build_scoped_command("echo scope-wrap-probe", workspace=ws)
+    except ValueError as exc:
+        return False, f"unsafe workspace: {exc}"
     ok = "scope run" in out and "scope-wrap-probe" in out and " -m scope " not in out
     return ok, out[:200]

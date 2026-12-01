@@ -72,9 +72,24 @@ Never collapse the three columns into a single green check. Example:
 | **OS deny in activity** | `scope run` sandbox denials recorded as blocked (`os.sandbox_deny`) with observed/inferred evidence (D022). |
 | **Shell redirect outside WS** | Hook policy deny on balanced/strict (`shell.write_outside_workspace`); autonomous allows (D025). |
 | **Hook interpreter path** | `~/.scope/hooks/run_cursor_guard` → `~/.scope/runtime/bin/python` (D024/D026). Cellar paths, source `PYTHONPATH`, and missing deps are doctor **failed**; `hook_live` must return allow/deny. |
+| **Workspace = HOME** | **Forbidden (D027).** Hook / `scope run` refuse `/`, HOME, ancestors of HOME, `/tmp`/`/private/var` roots, protected top-level home dirs — deny with **no** wrap hint. |
+| **`ps` under Seatbelt** | Profile allows read-only `process-info-*` + `/bin/ps`. If a host still denies, scenario `p3.ps_process_info_under_scope_run` **SKIP**s with detail (not a silent pass). |
+
+### Cursor hook payload (Agents Window) — workspace fields
+
+Observed / inferred from Beqa Mac Cursor **3.30.14** Agents Window (real `~/.cursor`, wrap mode):
+
+| Field | Role |
+| --- | --- |
+| `workspace_roots` / `workspaceRoots` | Preferred project roots. When this is missing, empty, or equals **HOME**, older Scope builds fell through and treated HOME as the workspace. |
+| `cwd` / `CWD` | Process cwd for the tool call. Agents Window may report HOME even when a folder like `~/scope-cursor-test` is open. |
+| Other keys | Logged redacted as `payload_keys` on each `policy_decision` (values only for roots/cwd). |
+
+**Scope selection order (D027):** safe entry from `workspace_roots` → safe `cwd` → safe `SCOPE_WORKSPACE`/`CURSOR_PROJECT_DIR` → else **deny** (never HOME).
 
 ### Real Cursor evidence (dated)
 
 | Date | Host | Result |
 | --- | --- | --- |
 | 2026-12-01 | Cursor **3.30.14** IDE Agents Window (Beqa Mac); `scope setup --wrap-shell`; probe wrote `~/scope-canary.txt` | Hook fired (`default.allow` + rewrite message); **no** `os_run`; canary **written**; `updatedCommand` **not honored** → D023 |
+| 2026-12-01 | Same host; wrap mode at `cff6ec0` | Unwrapped → `shell.require_scope_run` + hint; agent re-ran hint; **`os_run` rc 0**. **Bug:** `-w` was **HOME** (`/Users/you`); `inside.txt` landed in HOME; `ps` → Operation not permitted. Hardlink preflight “scan truncated” on HOME (expected once HOME is not a workspace). → D027 |

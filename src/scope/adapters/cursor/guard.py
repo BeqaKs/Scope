@@ -3,6 +3,7 @@
 No LLM. Does not emit permission=ask (D015).
 D017/D023: when SCOPE_WRAP=1, deny shell unless already `scope run -w <workspace> -- …`
 (Cursor 3.30.14 ignores updatedCommand).
+D027: never treat HOME / / / protected dirs as a workspace; no wrap hint in that case.
 """
 
 from __future__ import annotations
@@ -22,23 +23,23 @@ for candidate in (_HERE.parents[3], _HERE.parents[2], *_HERE.parents[:4]):
         break
 
 
-def _workspace_from_payload(payload: dict[str, Any]) -> Path:
-    from scope.adapters.cursor.wrap_shell import collect_workspace_roots, normalize_workspace_path
-
-    env_ws = os.environ.get("SCOPE_WORKSPACE") or os.environ.get("CURSOR_PROJECT_DIR")
-    roots = collect_workspace_roots(env_ws, payload=payload)
-    if env_ws:
-        try:
-            return normalize_workspace_path(env_ws)
-        except OSError:
-            return Path(env_ws).expanduser()
-    if roots:
-        return roots[0]
-    return Path.cwd()
+def _redacted_workspace_fields(payload: dict[str, Any]) -> dict[str, Any]:
+    """Key names + workspace_roots/cwd values only (for diagnosing Cursor payloads)."""
+    keys = sorted(str(k) for k in payload.keys())
+    out: dict[str, Any] = {"payload_keys": keys}
+    for key in ("workspace_roots", "workspaceRoots", "workspace_root", "workspaceRoot"):
+        if key in payload:
+            out[key] = payload.get(key)
+    for key in ("cwd", "CWD"):
+        if key in payload:
+            out[key] = payload.get(key)
+    return out
 
 
-def _load_context(payload: dict[str, Any] | None = None) -> tuple[Any, Path, Path, list[Path]]:
-    from scope.adapters.cursor.wrap_shell import collect_workspace_roots
+def _load_context(
+    payload: dict[str, Any] | None = None,
+) -> tuple[Any, Path, Path | None, list[Path], str]:
+    from scope.adapters.cursor.wrap_shell import collect_workspace_roots, select_hook_workspace
     from scope.config.paths import scope_paths
     from scope.config.profiles import get_profile
     from scope.config.state import load_state
@@ -49,14 +50,11 @@ def _load_context(payload: dict[str, Any] | None = None) -> tuple[Any, Path, Pat
     profile = get_profile(profile_name)
     home = paths.home
     payload = payload or {}
-    workspace = _workspace_from_payload(payload)
-    roots = collect_workspace_roots(
-        workspace,
-        os.environ.get("SCOPE_WORKSPACE"),
-        os.environ.get("CURSOR_PROJECT_DIR"),
-        payload=payload,
-    )
-    return profile, home, workspace, roots
+    workspace, source = select_hook_workspace(payload, home=home)
+    roots = collect_workspace_roots(payload=payload, home=home)
+    if workspace is not None and workspace not in roots:
+        roots = [workspace, *roots]
+    return profile, home, workspace, roots, source
 
 
 _MAX_STDIN_BYTES = 1_000_000
@@ -75,27 +73,39 @@ _KNOWN_EVENTS = frozenset(
 )
 
 
-def _log_decision(payload: dict[str, Any], result: dict[str, Any], *, profile_name: str) -> None:
+def _log_decision(
+    payload: dict[str, Any],
+    result: dict[str, Any],
+    *,
+    profile_name: str,
+    workspace_source: str | None = None,
+) -> None:
     try:
         from scope.activity.recorder import ActivityRecorder
         from scope.config.paths import scope_paths
         from scope.core.models import EvidenceKind
 
         paths = scope_paths()
-        ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
-            "policy_decision",
-            evidence=EvidenceKind.INFERRED,
-            profile=profile_name,
-            permission=result.get("permission"),
-            rule_id=result.get("rule_id") or payload.get("rule_id"),
-            reason=result.get("reason")
+        kwargs: dict[str, Any] = {
+            "profile": profile_name,
+            "permission": result.get("permission"),
+            "rule_id": result.get("rule_id") or payload.get("rule_id"),
+            "reason": result.get("reason")
             or result.get("user_message")
             or result.get("agent_message")
             or "",
-            command=str(payload.get("command") or "")[:500],
-            path=str(payload.get("file_path") or payload.get("path") or "")[:500],
-            wrap=bool(result.get("updatedCommand"))
+            "command": str(payload.get("command") or "")[:500],
+            "path": str(payload.get("file_path") or payload.get("path") or "")[:500],
+            "wrap": bool(result.get("updatedCommand"))
             or result.get("rule_id") == "shell.require_scope_run",
+            "cursor_workspace_fields": _redacted_workspace_fields(payload),
+        }
+        if workspace_source:
+            kwargs["workspace_source"] = workspace_source
+        ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+            "policy_decision",
+            evidence=EvidenceKind.INFERRED,
+            **kwargs,
         )
     except Exception:  # noqa: BLE001
         pass
@@ -108,6 +118,10 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
     )
     from scope.core.models import Action, ActionKind, Effect
     from scope.core.policy import decide
+    from scope.core.workspace_sanity import (
+        is_unsafe_workspace,
+        unsafe_workspace_hook_response,
+    )
 
     event = str(payload.get("hook_event_name") or payload.get("event") or "")
     if event and event not in _KNOWN_EVENTS:
@@ -119,17 +133,33 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
             "reason": f"unknown hook event ({event})",
         }
         try:
-            profile, _, _, _ = _load_context(payload)
+            profile, _, _, _, src = _load_context(payload)
             pname = profile.name.value
         except Exception:  # noqa: BLE001
             pname = "unknown"
-        _log_decision(payload, result, profile_name=pname)
+            src = None
+        _log_decision(payload, result, profile_name=pname, workspace_source=src)
         return result
 
-    profile, home, workspace, roots = _load_context(payload)
+    profile, home, workspace, roots, ws_source = _load_context(payload)
     command = str(payload.get("command") or "")
     file_path = str(payload.get("file_path") or payload.get("path") or "")
     action_hint = str(payload.get("action") or "").lower()
+
+    # D027: unsafe / missing workspace → deny with NO wrap hint (do not fall back to HOME).
+    if workspace is None or is_unsafe_workspace(workspace, home=home)[0]:
+        detail = (
+            "no safe workspace_roots/cwd"
+            if workspace is None
+            else is_unsafe_workspace(workspace, home=home)[1]
+        )
+        result = unsafe_workspace_hook_response(detail=detail)
+        _log_decision(
+            payload, result, profile_name=profile.name.value, workspace_source=ws_source
+        )
+        return result
+
+    ws_for_policy = workspace
 
     if command:
         kind = ActionKind.SHELL
@@ -144,7 +174,7 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
         kind=kind,
         command=command or None,
         path=file_path or None,
-        workspace=workspace,
+        workspace=ws_for_policy,
         home=home,
     )
     decision = decide(action, profile)
@@ -164,9 +194,10 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
         )
         if deny is not None:
             result = deny
-        # Already wrapped with matching -w: keep allow from policy.
 
-    _log_decision(payload, result, profile_name=profile.name.value)
+    _log_decision(
+        payload, result, profile_name=profile.name.value, workspace_source=ws_source
+    )
     return result
 
 
