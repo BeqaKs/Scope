@@ -27,15 +27,15 @@ outside_file_absent:PASS
 
 `bwrap` was installed but failed with `setting up uid map: Permission denied` (AppArmor userns restriction). The PoC therefore uses Landlock.
 
-## macOS (NOT YET VERIFIED ON macOS)
+## macOS — enforced-verified (2026-12-01)
 
-One command on a Mac:
+Verified by Beqa on **macOS 27.0.1 (build 26A434), Apple Silicon**, commit `0857abc`.
 
 ```bash
 scripts/poc_macos.sh
 ```
 
-### Expected output (unverified until you run it)
+### Observed output
 
 ```text
 allow_workspace_write:PASS:hello from sandboxed write
@@ -46,10 +46,8 @@ returncode=0
 
 `sandbox-exec` may print a deprecation warning; that is expected.
 
-### Known failure mode (fixed in tree, pending Mac re-verify)
+**Usability note (Phase 1+):** the same deny-default Seatbelt run blocked bash reading `~/.profile` (`Operation not permitted`). Login-shell rc files need an explicit allow (or non-login shell) when Scope wraps agent shells later.
 
-An earlier profile aborted with `returncode=-6` (SIGABRT) and empty stdout/stderr on macOS 27.0.1. Causes addressed in the current profile/runner:
+### Earlier failure (resolved)
 
-1. Fixture paths are `realpath`'d (`/var/folders/...` → `/private/var/folders/...`)
-2. Deny-default base now allows Cryptex/dyld paths, `sysctl-read`, `mach-lookup`, `/dev` basics, and broad `file-read-metadata`
-3. Failures print `returncode` / signal name, keep `scope_poc.rendered.sb`, and hint at `log stream` Sandbox denials
+An earlier profile aborted with `returncode=-6` (SIGABRT). Fixed with Cryptex/dyld paths, sysctl/mach, metadata traversal, and `realpath` for `/var/folders`.

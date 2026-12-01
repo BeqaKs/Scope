@@ -1,5 +1,5 @@
 ;; Scope Phase 0 macOS Seatbelt profile (SBPL)
-;; NOT YET VERIFIED ON macOS — rerun scripts/poc_macos.sh after this fix.
+;; Enforced-verified on macOS 27.0.1 (build 26A434), Apple Silicon, 2026-12-01 (commit 0857abc).
 ;;
 ;; Placeholders (must be realpath'd by the runner before substitution):
 ;;   __WORKSPACE__  absolute workspace path (RW)
