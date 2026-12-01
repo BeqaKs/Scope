@@ -23,7 +23,7 @@ def test_doctor_after_setup(fake_home: Path, scenario_report) -> None:
     name = "p3.doctor_after_setup"
     assert runner.invoke(app, ["setup"]).exit_code == 0
     result = runner.invoke(app, ["doctor"])
-    ok = result.exit_code == 0 and "hooks_integrity" in result.stdout
+    ok = result.exit_code == 0 and "cursor_hooks_integrity" in result.stdout
     checks = run_doctor(scope_paths())
     enforced = [c for c in checks if c.label == CoverageLabel.ENFORCED_VERIFIED]
     ok = ok and not enforced

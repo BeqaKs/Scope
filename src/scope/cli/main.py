@@ -9,9 +9,10 @@ from typing import Optional
 import typer
 
 from scope import __version__
+from scope.adapters.base import AdapterId, format_status_table, parse_adapter_id
 from scope.adapters.cursor.apply import apply_profile, rollback_to_original, uninstall_cursor
 from scope.adapters.cursor.detect import detect_cursor
-from scope.adapters.cursor.status import cursor_status_rows, format_status_table
+from scope.adapters.cursor.status import cursor_status_rows
 from scope.config.paths import scope_paths
 from scope.config.profiles import DEFAULT_PROFILE, ProfileName, get_profile, list_profiles
 from scope.config.state import load_state
@@ -47,6 +48,12 @@ def setup_cmd(
         "-p",
         help="Autonomy profile to apply (default: balanced).",
     ),
+    adapter: str = typer.Option(
+        "cursor",
+        "--adapter",
+        "-a",
+        help="Agent adapter: cursor | claude-code | codex (default: cursor).",
+    ),
     project: Optional[Path] = typer.Option(
         None,
         "--project",
@@ -56,6 +63,11 @@ def setup_cmd(
         True,
         "--create-cursor-dir/--no-create-cursor-dir",
         help="Create ~/.cursor if missing (tests/fixtures).",
+    ),
+    create_config_dir: bool = typer.Option(
+        True,
+        "--create-config-dir/--no-create-config-dir",
+        help="Create ~/.claude or ~/.codex if missing (tests/fixtures).",
     ),
     wrap_shell: bool = typer.Option(
         False,
@@ -68,38 +80,69 @@ def setup_cmd(
         help="Force a full rebuild of ~/.scope/runtime (default: reuse when stamp matches).",
     ),
 ) -> None:
-    """Detect Cursor, back up config, apply a profile (default Balanced)."""
+    """Detect an agent, back up config, apply a profile (default Balanced)."""
     paths = _paths()
     paths.ensure()
-    layout = detect_cursor(paths, project_dir=project)
-    if not layout.present and not create_cursor_dir:
-        typer.secho(
-            f"Cursor not detected at {paths.cursor_user_dir}. Open Cursor once, then retry.",
-            fg=typer.colors.RED,
-            err=True,
-        )
-        raise typer.Exit(code=1)
-
     try:
-        result = apply_profile(
-            paths,
-            profile,
-            project_dir=project,
-            create_cursor_dir=create_cursor_dir,
-            wrap_shell=wrap_shell,
-            rebuild_runtime=rebuild_runtime,
-        )
-    except RuntimeError as exc:
+        aid = parse_adapter_id(adapter)
+    except ValueError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
+
+    try:
+        if aid == AdapterId.CURSOR:
+            layout = detect_cursor(paths, project_dir=project)
+            if not layout.present and not create_cursor_dir:
+                typer.secho(
+                    f"Cursor not detected at {paths.cursor_user_dir}. Open Cursor once, then retry.",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+            result = apply_profile(
+                paths,
+                profile,
+                project_dir=project,
+                create_cursor_dir=create_cursor_dir,
+                wrap_shell=wrap_shell,
+                rebuild_runtime=rebuild_runtime,
+            )
+        elif aid == AdapterId.CLAUDE_CODE:
+            from scope.adapters.claude_code.apply import apply_claude_profile
+
+            result = apply_claude_profile(
+                paths,
+                profile,
+                wrap_shell=wrap_shell,
+                rebuild_runtime=rebuild_runtime,
+                create_config_dir=create_config_dir,
+                workspace=project or Path.cwd(),
+            )
+        else:
+            from scope.adapters.codex.apply import apply_codex_profile
+
+            result = apply_codex_profile(
+                paths,
+                profile,
+                wrap_shell=wrap_shell,
+                rebuild_runtime=rebuild_runtime,
+                create_config_dir=create_config_dir,
+            )
+    except (RuntimeError, FileNotFoundError, ValueError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"Adapter:         {result.adapter.value}")
     typer.echo(f"Applied profile: {result.profile.value}")
     typer.echo(f"Backup id:       {result.backup_id}")
     typer.echo(f"Wrap shell:      {wrap_shell}")
     typer.echo(f"Rebuild runtime: {rebuild_runtime}")
     for path in result.wrote:
         typer.echo(f"Wrote:           {path}")
-    if result.created_cursor_dir:
-        typer.echo(f"Created:         {paths.cursor_user_dir}")
+    for note in result.notes:
+        typer.secho(f"Note: {note}", fg=typer.colors.YELLOW)
+    if result.created_config_dir:
+        typer.echo("Created:         adapter config directory")
     typer.echo("Next: scope status && scope verify && scope doctor")
     typer.secho(
         "Note: hooks call the policy engine (fail-closed). "
@@ -110,28 +153,50 @@ def setup_cmd(
 
 @app.command("status")
 def status_cmd() -> None:
-    """Show honest agent / hook / OS coverage labels."""
+    """Show honest agent / hook / OS coverage labels for each adapter."""
+    from scope.adapters.claude_code.detect import detect_claude
+    from scope.adapters.claude_code.status import claude_status_rows
+    from scope.adapters.codex.detect import detect_codex
+    from scope.adapters.codex.status import codex_status_rows
     from scope.config.profiles import DEFAULT_PROFILE
     from scope.enforcement.hardlinks import decide_hardlink_preflight
 
     paths = _paths()
     state = load_state(paths)
     layout = detect_cursor(paths)
+    claude = detect_claude(paths)
+    codex = detect_codex(paths)
     typer.echo(f"Scope {__version__}")
     typer.echo(f"HOME={paths.home}")
     typer.echo(f"SCOPE_HOME={paths.scope_home}")
-    typer.echo(f"Cursor user dir: {layout.user_dir} ({'present' if layout.present else 'missing'})")
+    typer.echo(f"Cursor: {layout.user_dir} ({'present' if layout.present else 'missing'})")
+    typer.echo(
+        f"Claude: {claude.user_dir} ({'present' if claude.present else 'missing'}; "
+        f"cli={'yes' if claude.cli_path else 'no'})"
+    )
+    typer.echo(
+        f"Codex:  {codex.user_dir} ({'present' if codex.present else 'missing'}; "
+        f"cli={'yes' if codex.has_cli else 'no'}; app={'yes' if codex.has_app else 'no'})"
+    )
     if state:
+        adapters = ", ".join(sorted(state.adapters)) or state.adapter
         typer.echo(
-            f"Installed profile: {state.profile.value} (backup {state.backup_id}; "
-            f"wrap_shell={state.wrap_shell_via_scope_run})"
+            f"Installed: profile={state.profile.value} adapters=[{adapters}] "
+            f"primary={state.adapter}"
         )
     else:
-        typer.echo("Installed profile: (none)")
+        typer.echo("Installed: (none)")
     typer.echo("")
-    typer.echo(format_status_table(cursor_status_rows(paths)))
+    rows = [
+        *cursor_status_rows(paths),
+        *claude_status_rows(paths),
+        *codex_status_rows(paths),
+    ]
+    typer.echo(format_status_table(rows))
     typer.echo("")
-    typer.echo("Labels: enforced-verified | configured-unverified | advisory | unsupported | failed")
+    typer.echo(
+        "Labels: enforced-verified | configured-unverified | advisory | unsupported | failed"
+    )
     profile = state.profile if state else DEFAULT_PROFILE
     live = decide_hardlink_preflight(
         workspace=Path.cwd(), home=paths.home, profile=profile
@@ -149,6 +214,12 @@ def status_cmd() -> None:
 @app.command("profile")
 def profile_cmd(
     name: ProfileName = typer.Argument(..., help="balanced | autonomous | strict"),
+    adapter: str = typer.Option(
+        "cursor",
+        "--adapter",
+        "-a",
+        help="Agent adapter to re-apply (default: cursor).",
+    ),
     project: Optional[Path] = typer.Option(None, "--project"),
     wrap_shell: Optional[bool] = typer.Option(
         None,
@@ -160,10 +231,26 @@ def profile_cmd(
     paths = _paths()
     info = get_profile(name)
     typer.echo(f"{info.name.value}: {info.summary}")
-    result = apply_profile(
-        paths, name, project_dir=project, create_cursor_dir=True, wrap_shell=wrap_shell
-    )
-    typer.echo(f"Applied. Backup id: {result.backup_id}")
+    try:
+        aid = parse_adapter_id(adapter)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    if aid == AdapterId.CURSOR:
+        result = apply_profile(
+            paths, name, project_dir=project, create_cursor_dir=True, wrap_shell=wrap_shell
+        )
+    elif aid == AdapterId.CLAUDE_CODE:
+        from scope.adapters.claude_code.apply import apply_claude_profile
+
+        result = apply_claude_profile(
+            paths, name, wrap_shell=wrap_shell, workspace=project or Path.cwd()
+        )
+    else:
+        from scope.adapters.codex.apply import apply_codex_profile
+
+        result = apply_codex_profile(paths, name, wrap_shell=wrap_shell)
+    typer.echo(f"Applied {result.adapter.value}. Backup id: {result.backup_id}")
 
 
 @app.command("profiles")
@@ -176,43 +263,86 @@ def profiles_cmd() -> None:
 
 @app.command("rollback")
 def rollback_cmd(
+    adapter: str = typer.Option(
+        "cursor",
+        "--adapter",
+        "-a",
+        help="Adapter to roll back: cursor | claude-code | codex.",
+    ),
     force: bool = typer.Option(
         False,
         "--force",
-        help="Discard post-setup Cursor edits that conflict with Scope's last apply.",
+        help="Discard post-setup edits that conflict with Scope's last apply.",
     ),
 ) -> None:
-    """Restore Cursor config to the pre-Scope backup and clear install state."""
+    """Restore agent config to the pre-Scope backup and clear that adapter's state."""
+    from scope.adapters.claude_code.apply import (
+        ClaudeRollbackConflictError,
+        rollback_claude,
+    )
+    from scope.adapters.codex.apply import CodexRollbackConflictError, rollback_codex
     from scope.adapters.cursor.apply import RollbackConflictError
 
     paths = _paths()
     try:
-        restored = rollback_to_original(paths, force=force)
+        aid = parse_adapter_id(adapter)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    try:
+        if aid == AdapterId.CURSOR:
+            restored = rollback_to_original(paths, force=force)
+            typer.echo("Rolled back Cursor config.")
+        elif aid == AdapterId.CLAUDE_CODE:
+            restored = rollback_claude(paths, force=force).restored
+            typer.echo("Rolled back Claude Code settings.json.")
+        else:
+            restored = rollback_codex(paths, force=force).restored
+            typer.echo("Rolled back Codex config.")
     except FileNotFoundError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
-    except RollbackConflictError as exc:
+    except (RollbackConflictError, ClaudeRollbackConflictError, CodexRollbackConflictError) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
-    typer.echo("Rolled back to pre-Scope Cursor config.")
     for path in restored:
         typer.echo(f"Restored: {path}")
     if not restored:
-        typer.echo("No prior Cursor files in the backup (config was empty before setup).")
+        typer.echo("No prior files in the backup (config was empty before setup).")
 
 
 @app.command("uninstall")
 def uninstall_cmd(
+    adapter: str = typer.Option(
+        "cursor",
+        "--adapter",
+        "-a",
+        help="Adapter to uninstall: cursor | claude-code | codex.",
+    ),
     restore: bool = typer.Option(
         True,
         "--restore/--no-restore",
         help="Restore the pre-install backup (default: restore).",
     ),
 ) -> None:
-    """Remove Scope install state and optionally restore Cursor config."""
+    """Remove Scope install state for an adapter and optionally restore its config."""
     paths = _paths()
-    restored = uninstall_cursor(paths, restore=restore)
-    typer.echo("Scope uninstall complete.")
+    try:
+        aid = parse_adapter_id(adapter)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    if aid == AdapterId.CURSOR:
+        restored = uninstall_cursor(paths, restore=restore)
+    elif aid == AdapterId.CLAUDE_CODE:
+        from scope.adapters.claude_code.apply import uninstall_claude
+
+        restored = uninstall_claude(paths, restore=restore)
+    else:
+        from scope.adapters.codex.apply import uninstall_codex
+
+        restored = uninstall_codex(paths, restore=restore)
+    typer.echo(f"Scope uninstall complete ({aid.value}).")
     for path in restored:
         typer.echo(f"Restored: {path}")
     if restore and not restored:

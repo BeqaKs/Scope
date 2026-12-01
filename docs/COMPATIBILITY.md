@@ -96,3 +96,19 @@ Observed / inferred from Beqa Mac Cursor **3.30.14** Agents Window (real `~/.cur
 | --- | --- | --- |
 | 2026-12-01 | Cursor **3.30.14** IDE Agents Window (Beqa Mac); `scope setup --wrap-shell`; probe wrote `~/scope-canary.txt` | Hook fired (`default.allow` + rewrite message); **no** `os_run`; canary **written**; `updatedCommand` **not honored** → D023 |
 | 2026-12-01 | Same host; wrap mode at `cff6ec0` | Unwrapped → `shell.require_scope_run` + hint; agent re-ran hint; **`os_run` rc 0**. **Bug:** `-w` was **HOME** (`/Users/you`); `inside.txt` landed in HOME; `ps` → Operation not permitted. Hardlink preflight “scan truncated” on HOME (expected once HOME is not a workspace). → D027 |
+
+## Phase 4 — Multi-adapter matrix
+
+Axes: **hook policy** (Scope PreToolUse / beforeShell*), **OS sandbox** (provider or `scope run`), **wrap** (deny-until-`scope run`), **rollback** (byte-identical restore), **status label**.
+
+| Capability | Cursor | Claude Code | Codex |
+| --- | --- | --- | --- |
+| **Hook policy (sensitive read / outside write / HOME workspace)** | `configured-unverified` until live; fixture+unit `enforced-verified` for policy engine | Same; PreToolUse in `~/.claude/settings.json`; live session pending Mac | Hook path `configured-unverified` (needs `/hooks` trust); without trust → **`unsupported`** for per-command Scope policy |
+| **OS sandbox** | Cursor `sandbox.json` `configured-unverified`; Scope Seatbelt/Landlock `enforced-verified` via `scope verify` | Claude native sandbox out of Scope; Scope wrap `enforced-verified` when used | Codex `sandbox_mode` `configured-unverified` (native OS sandbox; Scope does not probe it) |
+| **Wrap (deny-until-scope-run)** | `configured-unverified` hook; `updatedCommand` **`failed`** on 3.30.14 (D023) | `configured-unverified`; `updatedInput` documented but **not relied on** until live proof | N/A for config-only; hook wrap same as others if trusted |
+| **Rollback** | Byte-identical restore of hooks/sandbox/permissions — fixture-tested | Byte-identical `settings.json` — fixture-tested (`p4.claude_rollback_byte_identical`) | Byte-identical `config.toml` (+ hooks.json cleanup) — fixture-tested |
+| **Preserve provider limits** | Merge never strips user hooks; sandbox keys side-manifest | Never removes `permissions.deny`/`ask`; may set `blockWritesOutsideWorkingDirectories` | Never loosens `sandbox_mode` / `approval_policy` (tighten only) |
+| **Detect honesty** | `~/.cursor` | CLI (`claude` / `~/.local/bin/claude`) + `~/.claude` | **CLI and app separately** (`codex` on PATH vs `~/.codex` / app bundle) |
+| **Activity `adapter` field** | `cursor` | `claude_code` | `codex` |
+
+Live Claude Code / Codex CLI sessions on Beqa’s Mac: scenarios `p4.claude_live_session` and `p4.codex_live_cli_hook_trust` are **SKIP** until supervised verification.
