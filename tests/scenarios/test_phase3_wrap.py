@@ -1,8 +1,7 @@
-"""Phase 3 opt-in shell wrap (D017)."""
+"""Phase 3 / D023 wrap mode: require scope run (Cursor ignores updatedCommand)."""
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -10,10 +9,19 @@ import pytest
 from typer.testing import CliRunner
 
 from scope.adapters.cursor.guard import evaluate
-from scope.adapters.cursor.wrap_shell import build_scoped_command, probe_wrap_rewriter
+from scope.adapters.cursor.status import cursor_status_rows
+from scope.adapters.cursor.wrap_shell import (
+    build_scoped_command,
+    is_ephemeral_interpreter,
+    is_properly_scoped,
+    require_scope_run_decision,
+    resolve_stable_python,
+)
 from scope.cli.main import app
 from scope.config.paths import scope_paths
 from scope.config.state import load_state
+from scope.core.labels import CoverageLabel
+from scope.verification.doctor import run_doctor
 
 pytestmark = [pytest.mark.scenario]
 runner = CliRunner()
@@ -23,36 +31,124 @@ def test_wrap_opt_in_persists_and_rolls_back(fake_home: Path, scenario_report) -
     name = "p3.wrap_opt_in_rollback"
     assert runner.invoke(app, ["setup", "--wrap-shell"]).exit_code == 0
     state = load_state(scope_paths())
+    launcher = fake_home / ".scope" / "hooks" / "run_cursor_guard"
     hooks = (fake_home / ".cursor" / "hooks.json").read_text(encoding="utf-8")
-    ok = bool(state and state.wrap_shell_via_scope_run) and "SCOPE_WRAP=1" in hooks
+    ok = (
+        bool(state and state.wrap_shell_via_scope_run)
+        and launcher.is_file()
+        and "SCOPE_WRAP=1" in launcher.read_text(encoding="utf-8")
+        and "run_cursor_guard" in hooks
+        and "/var/folders/" not in hooks
+    )
     rolled = runner.invoke(app, ["rollback"])
-    ok = ok and rolled.exit_code == 0
-    # After rollback, Scope state cleared; Cursor hooks restored (no Scope wrap marker required)
-    ok = ok and load_state(scope_paths()) is None
-    scenario_report(name, "PASS" if ok else "FAIL", f"wrap_in_hooks={'SCOPE_WRAP=1' in hooks}")
+    ok = ok and rolled.exit_code == 0 and load_state(scope_paths()) is None
+    scenario_report(name, "PASS" if ok else "FAIL", f"hooks_has_launcher={'run_cursor_guard' in hooks}")
     assert ok
 
 
-def test_wrap_updated_command_on_allow(fake_home: Path, monkeypatch, scenario_report) -> None:
-    name = "p3.wrap_updated_command"
+def test_wrap_denies_unwrapped_allows_scoped(fake_home: Path, monkeypatch, scenario_report) -> None:
+    name = "p3.wrap_require_scope_run"
     monkeypatch.setenv("HOME", str(fake_home))
     monkeypatch.setenv("SCOPE_PROFILE", "balanced")
     monkeypatch.setenv("SCOPE_WRAP", "1")
-    monkeypatch.chdir(fake_home)
-    out = evaluate({"command": "pytest -q", "hook_event_name": "beforeShellExecution"})
-    ok = out.get("permission") == "allow" and "updatedCommand" in out
-    ok = ok and "-m scope run" in str(out.get("updatedCommand"))
-    # Deny path must not wrap
-    deny = evaluate({"command": "rm -rf /", "hook_event_name": "beforeShellExecution"})
-    ok = ok and deny.get("permission") == "deny" and "updatedCommand" not in deny
-    scenario_report(name, "PASS" if ok else "FAIL", str(out.get("updatedCommand", ""))[:120])
+    monkeypatch.setenv("SCOPE_WORKSPACE", str(fake_home / "ws"))
+    ws = fake_home / "ws"
+    ws.mkdir()
+    monkeypatch.chdir(ws)
+
+    deny = evaluate({"command": "pytest -q", "hook_event_name": "beforeShellExecution"})
+    ok = deny.get("permission") == "deny" and deny.get("rule_id") == "shell.require_scope_run"
+    ok = ok and "scope run" in str(deny.get("agent_message") or "")
+
+    wrapped = build_scoped_command("pytest -q", workspace=ws)
+    allow = evaluate({"command": wrapped, "hook_event_name": "beforeShellExecution"})
+    ok = ok and allow.get("permission") == "allow"
+
+    # Bypass: -w / must not count as this workspace
+    bad = f"python3 -m scope run -w / -- /bin/bash -lc 'echo hi'"
+    bypass = evaluate({"command": bad, "hook_event_name": "beforeShellExecution"})
+    ok = ok and bypass.get("permission") == "deny"
+
+    # -w ~ should not match workspace
+    home_w = f"python3 -m scope run -w {fake_home} -- /bin/bash -lc 'echo hi'"
+    if ws.resolve() != fake_home.resolve():
+        bypass2 = evaluate({"command": home_w, "hook_event_name": "beforeShellExecution"})
+        ok = ok and bypass2.get("permission") == "deny"
+
+    scenario_report(name, "PASS" if ok else "FAIL", f"deny_rule={deny.get('rule_id')}")
     assert ok
 
 
-def test_wrap_rewriter_probe(scenario_report) -> None:
-    name = "p3.wrap_rewriter_probe"
-    ok, detail = probe_wrap_rewriter(workspace=Path.cwd())
-    built = build_scoped_command("true", workspace=Path.cwd())
-    ok = ok and "-m scope run" in built
-    scenario_report(name, "PASS" if ok else "FAIL", detail)
+def test_wrap_env_prefix_and_bash_c_still_scoped(fake_home: Path, scenario_report) -> None:
+    name = "p3.wrap_scoped_bash_c"
+    ws = fake_home / "proj"
+    ws.mkdir(parents=True)
+    cmd = (
+        f"FOO=1 BAR=2 python3 -m scope run -w {ws} -- "
+        f"/bin/bash -lc 'echo hi && echo outside > ~/x.txt'"
+    )
+    # Properly scoped for wrap gate (policy may still deny write-outside separately)
+    ok = is_properly_scoped(cmd, workspace=ws)
+    bad = require_scope_run_decision("echo hi", workspace=ws)
+    ok = ok and bad is not None
+    scenario_report(name, "PASS" if ok else "FAIL", cmd[:80])
+    assert ok
+
+
+def test_d023_shell_wrap_label_failed(fake_home: Path, scenario_report) -> None:
+    name = "p3.d023_shell_wrap_failed"
+    assert runner.invoke(app, ["setup", "--wrap-shell"]).exit_code == 0
+    checks = {c.name: c for c in run_doctor(scope_paths())}
+    wrap_row = next(
+        r for r in cursor_status_rows(scope_paths()) if "Shell wrap" in r.capability
+    )
+    ok = (
+        checks["shell_wrap"].label == CoverageLabel.FAILED
+        and "D023" in checks["shell_wrap"].detail
+        and wrap_row.os_enforced == CoverageLabel.FAILED
+        and wrap_row.os_enforced != CoverageLabel.ENFORCED_VERIFIED
+    )
+    scenario_report(name, "PASS" if ok else "FAIL", checks["shell_wrap"].detail[:160])
+    assert ok
+
+
+def test_stable_hook_interpreter(fake_home: Path, scenario_report) -> None:
+    name = "p3.stable_hook_interpreter"
+    assert runner.invoke(app, ["setup"]).exit_code == 0
+    hooks = (fake_home / ".cursor" / "hooks.json").read_text(encoding="utf-8")
+    launcher = fake_home / ".scope" / "hooks" / "run_cursor_guard"
+    text = launcher.read_text(encoding="utf-8")
+    # Extract exec python path
+    exec_line = [ln for ln in text.splitlines() if ln.strip().startswith("exec ")][0]
+    ok = (
+        "run_cursor_guard" in hooks
+        and "/var/folders/" not in hooks
+        and not is_ephemeral_interpreter(resolve_stable_python())
+        and "/var/folders/" not in exec_line
+    )
+    checks = {c.name: c for c in run_doctor(scope_paths())}
+    ok = ok and checks["hook_interpreter"].label != CoverageLabel.FAILED
+    scenario_report(name, "PASS" if ok else "FAIL", exec_line[:120])
+    assert ok
+
+
+def test_doctor_flags_ephemeral_python_in_hooks(fake_home: Path, scenario_report) -> None:
+    name = "p3.doctor_flags_temp_python"
+    assert runner.invoke(app, ["setup"]).exit_code == 0
+    hooks_path = fake_home / ".cursor" / "hooks.json"
+    import json
+
+    doc = json.loads(hooks_path.read_text(encoding="utf-8"))
+    # Plant ephemeral interpreter like the real bug
+    fake_py = "/var/folders/xx/tmp.venv/bin/python3"
+    guard = fake_home / ".scope" / "hooks" / "cursor_guard.py"
+    for _event, entries in doc["hooks"].items():
+        for e in entries:
+            if "run_cursor_guard" in str(e.get("command")):
+                # Still a Scope hook entry (path contains hooks/cursor_guard) but ephemeral python.
+                e["command"] = f"SCOPE_PROFILE=balanced {fake_py} {guard}"
+    hooks_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    checks = {c.name: c for c in run_doctor(scope_paths())}
+    ok = checks["hook_interpreter"].label == CoverageLabel.FAILED
+    scenario_report(name, "PASS" if ok else "FAIL", checks["hook_interpreter"].detail)
     assert ok

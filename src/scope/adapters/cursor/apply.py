@@ -47,26 +47,59 @@ def _install_guard_script(paths: ScopePaths) -> Path:
     return dest
 
 
+def _install_guard_launcher(
+    paths: ScopePaths,
+    profile: Profile,
+    *,
+    wrap_shell: bool = False,
+) -> Path:
+    """Stable hook entrypoint — never point hooks.json at a temp venv python."""
+    import shlex
+
+    from scope.adapters.cursor.wrap_shell import resolve_stable_python, scope_pythonpath
+
+    _install_guard_script(paths)
+    python = resolve_stable_python()
+    py_path = scope_pythonpath()
+    launcher = paths.hooks_dir / "run_cursor_guard"
+    wrap_export = "export SCOPE_WRAP=1\n" if wrap_shell else ""
+    script = (
+        "#!/bin/sh\n"
+        "# Scope Cursor hook launcher — stable interpreter (not a temp venv).\n"
+        f"export SCOPE_PROFILE={shlex.quote(profile.name.value)}\n"
+        f"export SCOPE_HOME={shlex.quote(str(paths.scope_home))}\n"
+        f"{wrap_export}"
+        f"export PYTHONPATH={shlex.quote(py_path)}"
+        "${PYTHONPATH:+:$PYTHONPATH}\n"
+        f"exec {shlex.quote(str(python))} "
+        f"{shlex.quote(str(paths.hooks_dir / 'cursor_guard.py'))} \"$@\"\n"
+    )
+    launcher.write_text(script, encoding="utf-8")
+    launcher.chmod(0o755)
+    local_bin = paths.home / ".local" / "bin"
+    try:
+        local_bin.mkdir(parents=True, exist_ok=True)
+        link = local_bin / "scope-cursor-guard"
+        if link.is_symlink() or link.exists():
+            try:
+                link.unlink()
+            except OSError:
+                pass
+        link.symlink_to(launcher)
+    except OSError:
+        pass
+    return launcher
+
+
 def _guard_command(
     paths: ScopePaths,
     profile: Profile,
     *,
     wrap_shell: bool = False,
 ) -> str:
-    import shlex
-    import sys
-
-    from scope.adapters.cursor.wrap_shell import WRAP_MARKER
-
-    guard = paths.hooks_dir / "cursor_guard.py"
-    # Use the interpreter that ran `scope setup` so `import scope` resolves.
-    wrap_env = f"{WRAP_MARKER} " if wrap_shell else ""
-    return (
-        f"{wrap_env}"
-        f"SCOPE_PROFILE={shlex.quote(profile.name.value)} "
-        f"SCOPE_HOME={shlex.quote(str(paths.scope_home))} "
-        f"{shlex.quote(sys.executable)} {shlex.quote(str(guard))}"
-    )
+    """hooks.json command — stable launcher path only (D024)."""
+    launcher = _install_guard_launcher(paths, profile, wrap_shell=wrap_shell)
+    return str(launcher)
 
 
 def _sources_for_backup(layout: CursorLayout) -> list[Path]:
