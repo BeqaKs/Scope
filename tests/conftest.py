@@ -7,6 +7,15 @@ from pathlib import Path
 
 import pytest
 
+# Cleared every test so one scenario cannot leak wrap/profile into another.
+_SCOPE_ENV_CLEAR = (
+    "SCOPE_WRAP",
+    "SCOPE_PROFILE",
+    "SCOPE_HOME",
+    "SCOPE_WORKSPACE",
+    "SCOPE_ADAPTER",
+)
+
 
 @pytest.fixture(scope="session")
 def shared_runtime_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -46,6 +55,13 @@ def shared_runtime_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
     os.environ["SCOPE_TEST_RUNTIME_TEMPLATE"] = str(root)
     return root
+
+
+@pytest.fixture(autouse=True)
+def _clear_scope_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent SCOPE_* leakage across tests (e.g. SCOPE_WRAP from wrap scenarios)."""
+    for key in _SCOPE_ENV_CLEAR:
+        monkeypatch.delenv(key, raising=False)
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 from pathlib import Path
 
@@ -224,7 +223,9 @@ def test_stable_hook_interpreter(fake_home: Path, scenario_report) -> None:
     assert ok
 
 
-def test_launcher_live_decisions(fake_home: Path, scenario_report) -> None:
+def test_launcher_live_decisions(
+    fake_home: Path, scenario_report, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Subprocess launcher under minimal env — real allow/deny, never hook error."""
     name = "p3.launcher_live_decisions"
     result = runner.invoke(app, ["setup", "--wrap-shell"])
@@ -254,10 +255,10 @@ def test_launcher_live_decisions(fake_home: Path, scenario_report) -> None:
     canary_msg = str(canary.get("user_message") or "") + str(canary.get("agent_message") or "")
     ok = ok and canary.get("permission") == "deny"
     ok = ok and "hook failed closed" not in canary_msg.lower()
-    os.environ["HOME"] = str(fake_home)
-    os.environ["SCOPE_HOME"] = str(fake_home / ".scope")
-    os.environ["SCOPE_WRAP"] = "1"
-    os.environ["SCOPE_WORKSPACE"] = str(ws)
+    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("SCOPE_HOME", str(fake_home / ".scope"))
+    monkeypatch.setenv("SCOPE_WRAP", "1")
+    monkeypatch.setenv("SCOPE_WORKSPACE", str(ws))
     canary_eval = evaluate(
         {
             "command": "echo outside > ~/scope-canary.txt",

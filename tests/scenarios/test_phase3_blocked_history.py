@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -20,7 +19,9 @@ runner = CliRunner()
 
 
 @pytest.mark.skipif(sys.platform not in {"linux", "darwin"}, reason="OS wrap required")
-def test_run_and_hook_denials_in_blocked_and_report(fake_home: Path, scenario_report) -> None:
+def test_run_and_hook_denials_in_blocked_and_report(
+    fake_home: Path, scenario_report, monkeypatch: pytest.MonkeyPatch
+) -> None:
     name = "p3.blocked_os_and_hook_in_history"
     assert runner.invoke(app, ["setup"]).exit_code == 0
     paths = scope_paths()
@@ -40,8 +41,9 @@ def test_run_and_hook_denials_in_blocked_and_report(fake_home: Path, scenario_re
     assert run.exit_code != 0
 
     # 2) Hook / policy denial (same sensitive command)
-    os.environ["HOME"] = str(home)
-    os.environ["SCOPE_PROFILE"] = "balanced"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("SCOPE_PROFILE", "balanced")
+    monkeypatch.delenv("SCOPE_WRAP", raising=False)
     hook_out = evaluate(
         {"command": "cat ~/.ssh/id_rsa", "hook_event_name": "beforeShellExecution"}
     )

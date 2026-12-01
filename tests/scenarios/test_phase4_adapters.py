@@ -142,9 +142,15 @@ def test_claude_deny_outside_write(fake_home: Path, scenario_report) -> None:
     assert ok
 
 
-def test_claude_allow_is_passthrough(fake_home: Path, scenario_report) -> None:
+def test_claude_allow_is_passthrough(
+    fake_home: Path, scenario_report, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """D031: policy allow must not emit permissionDecision allow (preserve ask rules)."""
     name = "p4.claude_allow_is_passthrough"
+    # Wrap mode must not leak from earlier scenarios (p3.* sets SCOPE_WRAP).
+    monkeypatch.delenv("SCOPE_WRAP", raising=False)
+    monkeypatch.delenv("SCOPE_WORKSPACE", raising=False)
+    monkeypatch.setenv("SCOPE_ADAPTER", "claude_code")
     settings = _seed_claude(fake_home)
     # Fixture already has ask: Bash(npm *); ensure it survives setup.
     doc0 = json.loads(settings.read_text(encoding="utf-8"))
