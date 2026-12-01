@@ -196,8 +196,25 @@ def _verify_freshness(paths: ScopePaths, *, max_age_hours: float = 24.0) -> tupl
 def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[DoctorCheck]:
     checks: list[DoctorCheck] = []
     state = load_state(paths)
+    cursor_installed = bool(
+        state
+        and (
+            state.record_for("cursor")
+            or (state.adapter == "cursor" and state.backup_id)
+        )
+    )
+    claude_installed = bool(state and state.record_for("claude_code"))
+    codex_installed = bool(state and state.record_for("codex"))
 
-    if state:
+    if state and state.adapters:
+        checks.append(
+            DoctorCheck(
+                "scope_install",
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                f"ok: profile={state.profile.value} adapters={sorted(state.adapters)}",
+            )
+        )
+    elif state:
         checks.append(
             DoctorCheck(
                 "scope_install",
@@ -210,23 +227,130 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             DoctorCheck("scope_install", CoverageLabel.UNSUPPORTED, "not installed; run scope setup")
         )
 
-    ok, detail = _scope_hooks_present(paths)
-    checks.append(
-        DoctorCheck(
-            "hooks_integrity",
-            CoverageLabel.CONFIGURED_UNVERIFIED if ok else CoverageLabel.FAILED,
-            f"ok: {detail}" if ok else detail,
+    if cursor_installed or detect_cursor(paths).present:
+        ok, detail = _scope_hooks_present(paths)
+        if cursor_installed:
+            checks.append(
+                DoctorCheck(
+                    "cursor_hooks_integrity",
+                    CoverageLabel.CONFIGURED_UNVERIFIED if ok else CoverageLabel.FAILED,
+                    f"ok: {detail}" if ok else detail,
+                )
+            )
+        else:
+            checks.append(
+                DoctorCheck(
+                    "cursor_hooks_integrity",
+                    CoverageLabel.UNSUPPORTED,
+                    "Cursor present but Scope Cursor adapter not installed",
+                )
+            )
+        ok_g, detail_g = _hook_unmodified(paths)
+        checks.append(
+            DoctorCheck(
+                "cursor_guard_script",
+                (
+                    CoverageLabel.CONFIGURED_UNVERIFIED
+                    if ok_g
+                    else (CoverageLabel.FAILED if cursor_installed else CoverageLabel.UNSUPPORTED)
+                ),
+                f"ok: {detail_g}" if ok_g else detail_g,
+            )
         )
-    )
+    else:
+        checks.append(
+            DoctorCheck(
+                "cursor_hooks_integrity",
+                CoverageLabel.UNSUPPORTED,
+                "Cursor adapter not installed",
+            )
+        )
 
-    ok_g, detail_g = _hook_unmodified(paths)
-    checks.append(
-        DoctorCheck(
-            "guard_script",
-            CoverageLabel.CONFIGURED_UNVERIFIED if ok_g else CoverageLabel.FAILED,
-            f"ok: {detail_g}" if ok_g else detail_g,
+    if claude_installed:
+        from scope.adapters.claude_code.detect import detect_claude
+        from scope.adapters.claude_code.settings_merge import is_scope_matcher_group
+
+        layout = detect_claude(paths)
+        settings = layout.read_settings()
+        ok_c = False
+        if isinstance(settings, dict):
+            groups = (settings.get("hooks") or {}).get("PreToolUse") or []
+            if isinstance(groups, list):
+                ok_c = any(is_scope_matcher_group(g) for g in groups)
+        checks.append(
+            DoctorCheck(
+                "claude_hooks_integrity",
+                CoverageLabel.CONFIGURED_UNVERIFIED if ok_c else CoverageLabel.FAILED,
+                "ok: PreToolUse Scope hook present" if ok_c else "Scope PreToolUse hook missing",
+            )
         )
-    )
+        launcher = paths.hooks_dir / "run_claude_guard"
+        checks.append(
+            DoctorCheck(
+                "claude_guard_launcher",
+                (
+                    CoverageLabel.CONFIGURED_UNVERIFIED
+                    if launcher.is_file()
+                    else CoverageLabel.FAILED
+                ),
+                "ok: run_claude_guard present" if launcher.is_file() else "missing run_claude_guard",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                "claude_hooks_integrity",
+                CoverageLabel.UNSUPPORTED,
+                "Claude Code adapter not installed",
+            )
+        )
+
+    if codex_installed:
+        from scope.adapters.codex.detect import detect_codex
+        from scope.adapters.codex.hooks_merge import is_scope_group, read_hooks
+
+        layout = detect_codex(paths)
+        hooks = read_hooks(layout.hooks_path)
+        ok_x = False
+        if isinstance(hooks, dict):
+            groups = hooks.get("PreToolUse") or []
+            if isinstance(groups, list):
+                ok_x = any(is_scope_group(g) for g in groups)
+        checks.append(
+            DoctorCheck(
+                "codex_config",
+                (
+                    CoverageLabel.CONFIGURED_UNVERIFIED
+                    if layout.config_path.is_file()
+                    else CoverageLabel.FAILED
+                ),
+                (
+                    f"ok: {layout.config_path}; cli={'yes' if layout.has_cli else 'no'}; "
+                    f"app={'yes' if layout.has_app else 'no'}"
+                    if layout.config_path.is_file()
+                    else "missing config.toml"
+                ),
+            )
+        )
+        checks.append(
+            DoctorCheck(
+                "codex_hooks_integrity",
+                CoverageLabel.CONFIGURED_UNVERIFIED if ok_x else CoverageLabel.UNSUPPORTED,
+                (
+                    "ok: hooks.json Scope entry (trust via /hooks still required)"
+                    if ok_x
+                    else "no Scope hooks.json (sandbox mapping only)"
+                ),
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                "codex_config",
+                CoverageLabel.UNSUPPORTED,
+                "Codex adapter not installed",
+            )
+        )
 
     manifest = load_manifest(paths)
     hashes = load_last_applied_hashes(paths)
@@ -311,35 +435,47 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
         )
     )
 
-    hi_label, hi_detail = _hook_interpreter_stable(paths)
-    checks.append(DoctorCheck("hook_interpreter", hi_label, hi_detail))
+    if cursor_installed:
+        hi_label, hi_detail = _hook_interpreter_stable(paths)
+        checks.append(DoctorCheck("hook_interpreter", hi_label, hi_detail))
+        hl_label, hl_detail = _hook_live(paths, workspace=workspace)
+        checks.append(DoctorCheck("hook_live", hl_label, hl_detail))
+        wrap_on, wrap_detail = _wrap_configured(paths)
+        from scope.adapters.cursor.wrap_shell import updated_command_host_status
 
-    hl_label, hl_detail = _hook_live(paths, workspace=workspace)
-    checks.append(DoctorCheck("hook_live", hl_label, hl_detail))
-
-    wrap_on, wrap_detail = _wrap_configured(paths)
-    from scope.adapters.cursor.wrap_shell import updated_command_host_status
-
-    host_label, host_detail = updated_command_host_status()
-    if not wrap_on and "off" in wrap_detail:
-        checks.append(DoctorCheck("shell_wrap", CoverageLabel.UNSUPPORTED, wrap_detail))
-    elif wrap_on:
-        # D023: known Cursor builds ignore updatedCommand — never enforced.
-        label = (
-            CoverageLabel.FAILED
-            if host_label == "failed"
-            else CoverageLabel.UNSUPPORTED
-        )
+        host_label, host_detail = updated_command_host_status()
+        if not wrap_on and "off" in wrap_detail:
+            checks.append(DoctorCheck("shell_wrap", CoverageLabel.UNSUPPORTED, wrap_detail))
+        elif wrap_on:
+            label = (
+                CoverageLabel.FAILED
+                if host_label == "failed"
+                else CoverageLabel.UNSUPPORTED
+            )
+            checks.append(
+                DoctorCheck(
+                    "shell_wrap",
+                    label,
+                    f"{wrap_detail}; {host_detail}; "
+                    "enforcement is deny-until-scope-run at the hook (not updatedCommand)",
+                )
+            )
+        else:
+            checks.append(DoctorCheck("shell_wrap", CoverageLabel.FAILED, wrap_detail))
+    else:
         checks.append(
             DoctorCheck(
-                "shell_wrap",
-                label,
-                f"{wrap_detail}; {host_detail}; "
-                "enforcement is deny-until-scope-run at the hook (not updatedCommand)",
+                "hook_interpreter",
+                CoverageLabel.UNSUPPORTED,
+                "Cursor adapter not installed",
             )
         )
-    else:
-        checks.append(DoctorCheck("shell_wrap", CoverageLabel.FAILED, wrap_detail))
+        checks.append(
+            DoctorCheck("hook_live", CoverageLabel.UNSUPPORTED, "Cursor adapter not installed")
+        )
+        checks.append(
+            DoctorCheck("shell_wrap", CoverageLabel.UNSUPPORTED, "Cursor adapter not installed")
+        )
 
     return checks
 

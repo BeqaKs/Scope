@@ -50,12 +50,12 @@ See [`PHASE3_PLAN.md`](./PHASE3_PLAN.md).
 
 ## Phase 4 — Multi-agent
 
-- Claude Code adapter
-- Codex adapter
-- Standardized events
-- Preserve provider limits
-- Rollback tests
-- Updated compatibility matrix
+- [x] Shared adapter interface; Cursor refactored; activity `adapter` field
+- [x] Claude Code adapter (PreToolUse merge, preserve deny/ask, rollback fixtures)
+- [x] Codex adapter (detect CLI+app; tighten-only config.toml; optional hooks)
+- [x] Standardized events + COMPATIBILITY multi-adapter matrix
+- [x] Fake-HOME scenarios (`p4.*`); live CLI sessions SKIP pending Mac review
+- [ ] **Human review gate** ← supervised Claude Code test on Beqa Mac
 
 ## Phase 5 — After adoption
 

@@ -162,3 +162,18 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Real Cursor 3.30.14 Agents Window test (Beqa Mac, wrap mode): deny-until-wrapped worked, but the hook treated **HOME** as the workspace (`-w /Users/beqa`). The agent complied; Seatbelt then allowed writes across `$HOME` (only protected subtrees denied). Root cause: workspace selection fell through to cwd/HOME when Cursor’s effective roots/cwd were HOME; the matcher accepted `-w` HOME because it matched those roots.
 - **Decision:** Hard refuse as a workspace (hook, hint builder, matcher, and `scope run`): `/`, HOME itself, any ancestor of HOME, `/Users`/`/home`, `/tmp`/`/private/var` roots, and protected top-level home dirs (`~/.ssh`, `~/.cursor`, `~/.scope`, `~/Library`, `~/Desktop|Documents|Downloads`, …). Deny with a clear “open a project folder…” message and **no** wrap hint. Select workspace from `workspace_roots` first, then `cwd`; **never** fall back to HOME. Log redacted payload key names + roots/cwd on each policy decision.
 - **Date:** 2026-12-01
+
+## D028 — Shared adapter interface + activity adapter field
+
+- **Decision:** All agents implement detect / apply / status / rollback against `adapters/base.py`. Cursor refactored onto it with no intentional behavior change. Every `activity.jsonl` event from an adapter includes `adapter` (`cursor` | `claude_code` | `codex`).
+- **Date:** 2026-12-01
+
+## D029 — Claude Code PreToolUse adapter
+
+- **Decision:** Install fail-closed PreToolUse command hooks in `~/.claude/settings.json` (matcher `Bash|Write|Edit|Read|NotebookEdit|MultiEdit`, `onFailure=block`). Reuse the shared policy engine + D027. Preserve `permissions.deny`/`ask` exactly; may tighten `blockWritesOutsideWorkingDirectories` only. **Do not rely on `updatedInput` rewrite** until a live Mac session proves it — wrap mode = deny-until-`scope run` with `/bin/bash -c` hints (same honesty as D023).
+- **Date:** 2026-12-01
+
+## D030 — Codex sandbox mapping + optional hooks
+
+- **Decision:** Map Scope profiles onto Codex `sandbox_mode` / `approval_policy` in `~/.codex/config.toml` with tighten-only semantics. Detect **CLI and app separately** and report honestly when `codex` is missing from PATH. Optionally install `~/.codex/hooks.json` PreToolUse; Codex requires `/hooks` trust — per-command Scope policy stays `configured-unverified` / `unsupported` until a trusted live session. Never loosen existing Codex settings.
+- **Date:** 2026-12-01
