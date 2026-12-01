@@ -1,0 +1,175 @@
+"""Typer CLI — setup | status | profile | rollback | uninstall."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
+
+import typer
+
+from scope import __version__
+from scope.adapters.cursor.apply import apply_profile, rollback_to_original, uninstall_cursor
+from scope.adapters.cursor.detect import detect_cursor
+from scope.adapters.cursor.status import cursor_status_rows, format_status_table
+from scope.config.paths import scope_paths
+from scope.config.profiles import DEFAULT_PROFILE, ProfileName, get_profile, list_profiles
+from scope.config.state import load_state
+
+app = typer.Typer(
+    name="scope",
+    help="Scope — autonomy, within boundaries. Local AI coding-agent security companion.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+
+def _paths():
+    return scope_paths()
+
+
+@app.callback()
+def _root() -> None:
+    """Scope CLI root."""
+
+
+@app.command("version")
+def version_cmd() -> None:
+    """Print Scope version."""
+    typer.echo(__version__)
+
+
+@app.command("setup")
+def setup_cmd(
+    profile: ProfileName = typer.Option(
+        DEFAULT_PROFILE,
+        "--profile",
+        "-p",
+        help="Autonomy profile to apply (default: balanced).",
+    ),
+    project: Optional[Path] = typer.Option(
+        None,
+        "--project",
+        help="Optional project directory (detects .cursor/).",
+    ),
+    create_cursor_dir: bool = typer.Option(
+        True,
+        "--create-cursor-dir/--no-create-cursor-dir",
+        help="Create ~/.cursor if missing (tests/fixtures).",
+    ),
+) -> None:
+    """Detect Cursor, back up config, apply a profile (default Balanced)."""
+    paths = _paths()
+    paths.ensure()
+    layout = detect_cursor(paths, project_dir=project)
+    if not layout.present and not create_cursor_dir:
+        typer.secho(
+            f"Cursor not detected at {paths.cursor_user_dir}. Open Cursor once, then retry.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    result = apply_profile(
+        paths,
+        profile,
+        project_dir=project,
+        create_cursor_dir=create_cursor_dir,
+    )
+    typer.echo(f"Applied profile: {result.profile.value}")
+    typer.echo(f"Backup id:       {result.backup_id}")
+    for path in result.wrote:
+        typer.echo(f"Wrote:           {path}")
+    if result.created_cursor_dir:
+        typer.echo(f"Created:         {paths.cursor_user_dir}")
+    typer.echo("Next: scope status")
+    typer.secho(
+        "Note: Phase 1 configures Cursor hooks/sandbox only. "
+        "OS enforcement is separate (see scope status).",
+        fg=typer.colors.YELLOW,
+    )
+
+
+@app.command("status")
+def status_cmd() -> None:
+    """Show honest agent / hook / OS coverage labels."""
+    paths = _paths()
+    state = load_state(paths)
+    layout = detect_cursor(paths)
+    typer.echo(f"Scope {__version__}")
+    typer.echo(f"HOME={paths.home}")
+    typer.echo(f"SCOPE_HOME={paths.scope_home}")
+    typer.echo(f"Cursor user dir: {layout.user_dir} ({'present' if layout.present else 'missing'})")
+    if state:
+        typer.echo(f"Installed profile: {state.profile.value} (backup {state.backup_id})")
+    else:
+        typer.echo("Installed profile: (none)")
+    typer.echo("")
+    typer.echo(format_status_table(cursor_status_rows(paths)))
+    typer.echo("")
+    typer.echo("Labels: enforced-verified | configured-unverified | advisory | unsupported | failed")
+
+
+@app.command("profile")
+def profile_cmd(
+    name: ProfileName = typer.Argument(..., help="balanced | autonomous | strict"),
+    project: Optional[Path] = typer.Option(None, "--project"),
+) -> None:
+    """Switch autonomy profile (backs up, then merges)."""
+    paths = _paths()
+    info = get_profile(name)
+    typer.echo(f"{info.name.value}: {info.summary}")
+    result = apply_profile(paths, name, project_dir=project, create_cursor_dir=True)
+    typer.echo(f"Applied. Backup id: {result.backup_id}")
+
+
+@app.command("profiles")
+def profiles_cmd() -> None:
+    """List built-in profiles."""
+    for item in list_profiles():
+        default = " (default)" if item.name == DEFAULT_PROFILE else ""
+        typer.echo(f"{item.name.value}{default}: {item.summary}")
+
+
+@app.command("rollback")
+def rollback_cmd() -> None:
+    """Restore Cursor config to the pre-Scope backup and clear install state."""
+    paths = _paths()
+    try:
+        restored = rollback_to_original(paths)
+    except FileNotFoundError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo("Rolled back to pre-Scope Cursor config.")
+    for path in restored:
+        typer.echo(f"Restored: {path}")
+    if not restored:
+        typer.echo("No prior Cursor files in the backup (config was empty before setup).")
+
+
+@app.command("uninstall")
+def uninstall_cmd(
+    restore: bool = typer.Option(
+        True,
+        "--restore/--no-restore",
+        help="Restore the pre-install backup (default: restore).",
+    ),
+) -> None:
+    """Remove Scope install state and optionally restore Cursor config."""
+    paths = _paths()
+    restored = uninstall_cursor(paths, restore=restore)
+    typer.echo("Scope uninstall complete.")
+    for path in restored:
+        typer.echo(f"Restored: {path}")
+    if restore and not restored:
+        typer.echo("No backup files to restore (or already clean).")
+
+
+# Typer 0.12+ uses the app object as the console script callable when
+# installed via [project.scripts] pointing at this module's `app`.
+# Provide a __call__-compatible run for `python -m scope.cli.main`.
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()
