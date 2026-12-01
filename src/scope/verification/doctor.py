@@ -124,7 +124,7 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             DoctorCheck(
                 "scope_install",
                 CoverageLabel.CONFIGURED_UNVERIFIED,
-                f"profile={state.profile.value} backup={state.backup_id}",
+                f"ok: profile={state.profile.value} backup={state.backup_id}",
             )
         )
     else:
@@ -137,7 +137,7 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
         DoctorCheck(
             "hooks_integrity",
             CoverageLabel.CONFIGURED_UNVERIFIED if ok else CoverageLabel.FAILED,
-            detail,
+            f"ok: {detail}" if ok else detail,
         )
     )
 
@@ -146,17 +146,22 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
         DoctorCheck(
             "guard_script",
             CoverageLabel.CONFIGURED_UNVERIFIED if ok_g else CoverageLabel.FAILED,
-            detail_g,
+            f"ok: {detail_g}" if ok_g else detail_g,
         )
     )
 
     manifest = load_manifest(paths)
     hashes = load_last_applied_hashes(paths)
+    has_manifest = bool(manifest.get("sandbox_keys") or hashes)
     checks.append(
         DoctorCheck(
             "side_manifest",
-            CoverageLabel.CONFIGURED_UNVERIFIED if manifest.get("sandbox_keys") or hashes else CoverageLabel.UNSUPPORTED,
-            f"sandbox_keys={manifest.get('sandbox_keys')}; last_applied={list(hashes)}",
+            CoverageLabel.CONFIGURED_UNVERIFIED if has_manifest else CoverageLabel.UNSUPPORTED,
+            (
+                f"ok: sandbox_keys={manifest.get('sandbox_keys')}; last_applied={list(hashes)}"
+                if has_manifest
+                else "no side manifest"
+            ),
         )
     )
 
@@ -169,7 +174,7 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             DoctorCheck(
                 "os_sandbox_available",
                 CoverageLabel.CONFIGURED_UNVERIFIED if ok_s else CoverageLabel.FAILED,
-                detail_s,
+                f"ok: {detail_s}" if ok_s else detail_s,
             )
         )
     elif sys.platform == "linux":
@@ -180,7 +185,7 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             DoctorCheck(
                 "os_sandbox_available",
                 CoverageLabel.CONFIGURED_UNVERIFIED if ok_s else CoverageLabel.FAILED,
-                detail_s,
+                f"ok: {detail_s}" if ok_s else detail_s,
             )
         )
     else:
@@ -195,7 +200,7 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
                 DoctorCheck(
                     "profile_consistency",
                     CoverageLabel.CONFIGURED_UNVERIFIED,
-                    f"profile {state.profile.value} loads",
+                    f"ok: profile {state.profile.value} loads",
                 )
             )
         except Exception as exc:  # noqa: BLE001
@@ -229,25 +234,26 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
     )
 
     wrap_on, wrap_detail = _wrap_configured(paths)
+    # D021: rewriter probe proves Scope's rewrite only — never enforced-verified until
+    # Cursor-side updatedCommand honor is proven end-to-end.
     if not wrap_on and "off" in wrap_detail:
         checks.append(DoctorCheck("shell_wrap", CoverageLabel.UNSUPPORTED, wrap_detail))
-    elif wrap_on and "wrap_shell_rewriter_active" in passed_probes(paths):
-        checks.append(
-            DoctorCheck("shell_wrap", CoverageLabel.ENFORCED_VERIFIED, wrap_detail + "; probe ok")
-        )
     elif wrap_on:
+        probe_note = (
+            "rewriter probe ok; Cursor-side honoring not verified"
+            if "wrap_shell_rewriter_active" in passed_probes(paths)
+            else "run scope verify for wrap rewriter probe; Cursor-side honoring not verified"
+        )
         checks.append(
             DoctorCheck(
                 "shell_wrap",
                 CoverageLabel.CONFIGURED_UNVERIFIED,
-                wrap_detail + "; run scope verify for wrap probe",
+                f"{wrap_detail}; {probe_note}",
             )
         )
     else:
         checks.append(DoctorCheck("shell_wrap", CoverageLabel.FAILED, wrap_detail))
 
-    # Honesty invariant: only last_verify / shell_wrap may be enforced-verified here,
-    # and only when backed by probes (enforced above).
     return checks
 
 

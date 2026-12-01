@@ -70,6 +70,37 @@ def test_status_wrap_row_honesty(fake_home: Path, scenario_report) -> None:
         wrap2 = next(
             r for r in cursor_status_rows(scope_paths()) if r.capability.startswith("Shell wrap")
         )
-        ok = ok and wrap2.os_enforced == CoverageLabel.ENFORCED_VERIFIED
+        # Rewriter probe alone must NOT upgrade to enforced-verified (D021).
+        ok = ok and wrap2.os_enforced == CoverageLabel.CONFIGURED_UNVERIFIED
+        ok = ok and "Cursor-side honoring not verified" in wrap2.detail
+        checks = {c.name: c for c in run_doctor(scope_paths())}
+        ok = ok and checks["shell_wrap"].label == CoverageLabel.CONFIGURED_UNVERIFIED
     scenario_report(name, "PASS" if ok else "FAIL", wrap.detail)
+    assert ok
+
+
+def test_shell_wrap_never_enforced_from_rewriter_alone(fake_home: Path, scenario_report) -> None:
+    name = "p3.shell_wrap_not_enforced_from_rewriter"
+    assert runner.invoke(app, ["setup", "--wrap-shell"]).exit_code == 0
+    paths = scope_paths()
+    save_probe_results(
+        paths,
+        [
+            ProbeOutcome("wrap_shell_rewriter_active", True, "rewriter ok", "test"),
+            ProbeOutcome("allow_workspace_write", True, "planted", "test"),
+            ProbeOutcome("deny_ssh_read", True, "planted", "test"),
+            ProbeOutcome("deny_outside_write", True, "planted", "test"),
+            ProbeOutcome("deny_symlink_ssh_read", True, "planted", "test"),
+            ProbeOutcome("deny_cursor_hooks_write", True, "planted", "test"),
+            ProbeOutcome("deny_scope_state_write", True, "planted", "test"),
+        ],
+    )
+    checks = {c.name: c for c in run_doctor(paths)}
+    wrap_row = next(r for r in cursor_status_rows(paths) if r.capability.startswith("Shell wrap"))
+    ok = (
+        checks["shell_wrap"].label != CoverageLabel.ENFORCED_VERIFIED
+        and wrap_row.os_enforced != CoverageLabel.ENFORCED_VERIFIED
+        and "Cursor-side honoring not verified" in checks["shell_wrap"].detail
+    )
+    scenario_report(name, "PASS" if ok else "FAIL", checks["shell_wrap"].detail)
     assert ok

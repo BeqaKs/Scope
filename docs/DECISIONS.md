@@ -106,7 +106,7 @@ Format: short ADR-style entries. Append-only.
 
 ## D017 — Opt-in shell wrap via `scope run`
 
-- **Decision:** `wrap_shell_via_scope_run` defaults **off**. Enable with `scope setup --wrap-shell` / `scope profile … --wrap-shell`. When on, the Cursor hook may return `updatedCommand` rewriting allowed shell to `python -m scope run -w <ws> -- /bin/bash -lc '…'`. Status/doctor: `enforced-verified` only if `wrap_shell_rewriter_active` probe passed **and** wrap is enabled; otherwise `configured-unverified` / `unsupported`. If Cursor ignores `updatedCommand`, keep the label honest (`configured-unverified` until a host-side probe exists).
+- **Decision:** `wrap_shell_via_scope_run` defaults **off**. Enable with `scope setup --wrap-shell` / `scope profile … --wrap-shell`. When on, the Cursor hook may return `updatedCommand` rewriting allowed shell to `python -m scope run -w <ws> -- /bin/bash -lc '…'`. Status/doctor stay **`configured-unverified`** while wrap is on (rewriter probe optional detail); see D021 — never claim Cursor honors `updatedCommand` without end-to-end proof.
 - **Why:** Beqa-approved “wrapping by default” is offered behind an explicit flag so rollback and non-wrap workflows stay safe.
 - **Date:** 2026-12-01
 
@@ -122,5 +122,16 @@ Format: short ADR-style entries. Append-only.
 
 ## D020 — Doctor never claims enforced-verified without probes
 
-- **Decision:** `scope doctor` may show `enforced-verified` for `last_verify` only when a fresh `last_verify.json` includes the core FS probe set. Shell wrap uses the `wrap_shell_rewriter_active` probe. All other doctor rows stay configured/advisory/unsupported/failed as appropriate.
+- **Decision:** `scope doctor` may show `enforced-verified` for `last_verify` only when a fresh `last_verify.json` includes the core FS probe set. All other doctor rows stay configured/advisory/unsupported/failed as appropriate. (Shell wrap: see D021.)
+- **Date:** 2026-12-01
+
+## D021 — Shell wrap rewriter ≠ Cursor-side enforcement
+
+- **Decision:** The `wrap_shell_rewriter_active` probe only proves Scope emits a correct `updatedCommand`. Doctor and status must label shell wrap **`configured-unverified`** with detail **"Cursor-side honoring not verified"** until an end-to-end host proof exists. Never `enforced-verified` from the rewriter probe alone.
+- **Integrity checks:** Passed presence/hash checks (install, hooks, guard, manifest, sandbox binary, profile load) keep the `configured-unverified` label but use an `ok: …` detail prefix so they read as healthy integrity, not implied OS enforcement.
+- **Date:** 2026-12-01
+
+## D022 — OS sandbox denials in activity history
+
+- **Decision:** `scope run` classifies sandbox denials via stderr markers (`Operation not permitted`, `Permission denied`, etc.) as **observed**, or via sensitive argv + nonzero rc as **inferred**. Events get `permission=deny`, `blocked=true`, `rule_id=os.sandbox_deny`, and a redacted reason. `scope activity --blocked` and report top-blocked counts include these and hook `policy_decision` denials. Ordinary nonzero exits without markers/sensitive paths are not treated as blocks.
 - **Date:** 2026-12-01
