@@ -5,15 +5,15 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
-from dataclasses import dataclass
 from pathlib import Path
 
-from scope.activity.recorder import ActivityRecorder
 from scope.adapters.backup import create_backup, restore_backup
+from scope.adapters.base import AdapterId, ApplyResult as SharedApplyResult
 from scope.adapters.cursor.detect import CursorLayout, detect_cursor
 from scope.adapters.cursor.hooks_merge import SCOPE_HOOK_EVENTS, merge_hooks, write_json as write_hooks
 from scope.adapters.cursor.permissions_merge import merge_permissions, write_json as write_perms
 from scope.adapters.cursor.sandbox_merge import merge_sandbox, write_json as write_sandbox
+from scope.adapters.events import emit_adapter_event
 from scope.config.manifest import (
     clear_manifest,
     load_last_applied_hashes,
@@ -25,16 +25,16 @@ from scope.config.manifest import (
 )
 from scope.config.paths import ScopePaths
 from scope.config.profiles import Profile, ProfileName, get_profile
-from scope.config.state import ScopeState, clear_state, load_state, save_state
+from scope.config.state import ScopeState, clear_adapter_state, clear_state, load_state, save_state
 from scope.core.models import EvidenceKind
 
 
-@dataclass(frozen=True)
-class ApplyResult:
-    profile: ProfileName
-    backup_id: str
-    wrote: list[str]
-    created_cursor_dir: bool
+class ApplyResult(SharedApplyResult):
+    """Cursor apply result — same fields as shared, plus created_cursor_dir alias."""
+
+    @property
+    def created_cursor_dir(self) -> bool:
+        return self.created_config_dir
 
 
 def _install_guard_script(paths: ScopePaths) -> Path:
@@ -147,11 +147,15 @@ def apply_profile(
         created = True
 
     prior = load_state(paths)
-    wrap = (
-        bool(wrap_shell)
-        if wrap_shell is not None
-        else bool(prior.wrap_shell_via_scope_run if prior else False)
-    )
+    prior_wrap = False
+    if prior:
+        crec = prior.record_for("cursor")
+        prior_wrap = bool(
+            crec.wrap_shell_via_scope_run
+            if crec
+            else prior.wrap_shell_via_scope_run
+        )
+    wrap = bool(wrap_shell) if wrap_shell is not None else prior_wrap
 
     backup = create_backup(
         paths,
@@ -237,24 +241,29 @@ def apply_profile(
             record_permissions_keys(paths, perm_keys)
         wrote.append(str(perms_path))
 
+    notes = [
+        "Phase 2: hook→policy fail-closed; OS wrap via `scope run` / `scope verify`.",
+        "Managed Cursor keys tracked in ~/.scope/managed/ (no _scopeManaged in Cursor files).",
+        "Strict beforeShellExecution ask is configured-unverified (D015).",
+        "D017: wrap_shell_via_scope_run is opt-in; probe-gated in status/doctor.",
+    ]
+    state = prior or ScopeState()
+    state.profile = profile.name
+    state.project_cursor_dir = None  # D011: user-level only
+    state.notes = notes
+    prior_cursor = state.record_for("cursor")
     original_id = (
-        prior.original_backup_id if prior and prior.original_backup_id else backup.backup_id
+        (prior_cursor.original_backup_id if prior_cursor else None)
+        or (prior.original_backup_id if prior else None)
+        or backup.backup_id
     )
-    state = ScopeState(
-        adapter="cursor",
-        profile=profile.name,
+    state.upsert_adapter(
+        "cursor",
         backup_id=backup.backup_id,
         original_backup_id=original_id,
-        project_cursor_dir=None,  # D011: user-level only
-        wrap_shell_via_scope_run=wrap,
-        notes=[
-            "Phase 2: hook→policy fail-closed; OS wrap via `scope run` / `scope verify`.",
-            "Managed Cursor keys tracked in ~/.scope/managed/ (no _scopeManaged in Cursor files).",
-            "Strict beforeShellExecution ask is configured-unverified (D015).",
-            "D017: wrap_shell_via_scope_run is opt-in; probe-gated in status/doctor.",
-        ],
+        wrap_shell=wrap,
+        notes=notes,
     )
-    state.touch_installed()
     save_state(paths, state)
 
     hashes: dict[str, str] = {}
@@ -264,8 +273,10 @@ def apply_profile(
             hashes[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
     save_last_applied_hashes(paths, hashes)
 
-    ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+    emit_adapter_event(
+        paths,
         "apply_profile",
+        adapter=AdapterId.CURSOR,
         evidence=EvidenceKind.OBSERVED,
         profile=profile.name.value,
         backup_id=backup.backup_id,
@@ -273,10 +284,12 @@ def apply_profile(
         guard=str(guard_path),
     )
     return ApplyResult(
+        adapter=AdapterId.CURSOR,
         profile=profile.name,
         backup_id=backup.backup_id,
         wrote=wrote,
-        created_cursor_dir=created,
+        created_config_dir=created,
+        notes=notes,
     )
 
 
@@ -299,7 +312,12 @@ def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
     state = load_state(paths)
     restored: list[str] = []
     if restore and state:
-        bid = state.original_backup_id or state.backup_id
+        rec = state.record_for("cursor")
+        bid = (
+            (rec.original_backup_id or rec.backup_id)
+            if rec
+            else (state.original_backup_id or state.backup_id)
+        )
         if bid:
             backup_dir = paths.backups_dir / bid
             if backup_dir.is_dir():
@@ -308,12 +326,17 @@ def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
                 # Migrate any restored legacy markers out of Cursor files.
                 _migrate_embedded_markers(detect_cursor(paths), paths)
     clear_manifest(paths)
-    clear_state(paths)
-    from scope.adapters.cursor.runtime import remove_runtime
+    clear_adapter_state(paths, "cursor")
+    # Only remove shared runtime when no other adapters remain.
+    remaining = load_state(paths)
+    if remaining is None:
+        from scope.adapters.cursor.runtime import remove_runtime
 
-    remove_runtime(paths)
-    ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+        remove_runtime(paths)
+    emit_adapter_event(
+        paths,
         "uninstall",
+        adapter=AdapterId.CURSOR,
         evidence=EvidenceKind.OBSERVED,
         restored=restored,
         restore=restore,
@@ -347,7 +370,12 @@ def rollback_to_original(paths: ScopePaths, *, force: bool = False) -> list[str]
     state = load_state(paths)
     if not state:
         raise FileNotFoundError("No Scope install state; nothing to roll back.")
-    bid = state.original_backup_id or state.backup_id
+    rec = state.record_for("cursor")
+    bid = (
+        (rec.original_backup_id or rec.backup_id)
+        if rec
+        else (state.original_backup_id or state.backup_id)
+    )
     if not bid:
         raise FileNotFoundError("No backup id recorded in Scope state.")
     backup_dir = paths.backups_dir / bid
@@ -364,12 +392,16 @@ def rollback_to_original(paths: ScopePaths, *, force: bool = False) -> list[str]
     restored.extend(_cleanup_files_created_after_backup(paths, backup_dir))
     _migrate_embedded_markers(detect_cursor(paths), paths)
     clear_manifest(paths)
-    clear_state(paths)
-    from scope.adapters.cursor.runtime import remove_runtime
+    clear_adapter_state(paths, "cursor")
+    remaining = load_state(paths)
+    if remaining is None:
+        from scope.adapters.cursor.runtime import remove_runtime
 
-    remove_runtime(paths)
-    ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+        remove_runtime(paths)
+    emit_adapter_event(
+        paths,
         "rollback",
+        adapter=AdapterId.CURSOR,
         evidence=EvidenceKind.OBSERVED,
         backup_id=bid,
         restored=restored,

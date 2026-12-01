@@ -9,7 +9,6 @@ D027: never treat HOME / / / protected dirs as a workspace; no wrap hint in that
 from __future__ import annotations
 
 import json
-import os
 import sys
 import traceback
 from pathlib import Path
@@ -36,41 +35,7 @@ def _redacted_workspace_fields(payload: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _load_context(
-    payload: dict[str, Any] | None = None,
-) -> tuple[Any, Path, Path | None, list[Path], str]:
-    from scope.adapters.cursor.wrap_shell import collect_workspace_roots, select_hook_workspace
-    from scope.config.paths import scope_paths
-    from scope.config.profiles import get_profile
-    from scope.config.state import load_state
-
-    paths = scope_paths()
-    state = load_state(paths)
-    profile_name = os.environ.get("SCOPE_PROFILE") or (state.profile.value if state else "balanced")
-    profile = get_profile(profile_name)
-    home = paths.home
-    payload = payload or {}
-    workspace, source = select_hook_workspace(payload, home=home)
-    roots = collect_workspace_roots(payload=payload, home=home)
-    if workspace is not None and workspace not in roots:
-        roots = [workspace, *roots]
-    return profile, home, workspace, roots, source
-
-
 _MAX_STDIN_BYTES = 1_000_000
-
-_KNOWN_EVENTS = frozenset(
-    {
-        "",
-        "beforeShellExecution",
-        "beforeReadFile",
-        "afterFileEdit",
-        "beforeSubmitPrompt",
-        "sessionStart",
-        "preToolUse",
-        "postToolUse",
-    }
-)
 
 
 def _log_decision(
@@ -87,6 +52,7 @@ def _log_decision(
 
         paths = scope_paths()
         kwargs: dict[str, Any] = {
+            "adapter": "cursor",
             "profile": profile_name,
             "permission": result.get("permission"),
             "rule_id": result.get("rule_id") or payload.get("rule_id"),
@@ -112,91 +78,16 @@ def _log_decision(
 
 
 def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
-    from scope.adapters.cursor.wrap_shell import (
-        require_scope_run_decision,
-        wrap_enabled_from_env,
-    )
-    from scope.core.models import Action, ActionKind, Effect
-    from scope.core.policy import decide
-    from scope.core.workspace_sanity import (
-        is_unsafe_workspace,
-        unsafe_workspace_hook_response,
-    )
+    from scope.adapters.policy_hook import evaluate_policy_payload
 
-    event = str(payload.get("hook_event_name") or payload.get("event") or "")
-    if event and event not in _KNOWN_EVENTS:
-        result = {
-            "permission": "deny",
-            "user_message": f"Scope: unknown hook event ({event})",
-            "agent_message": "Scope fail-closed: unrecognized hook event.",
-            "rule_id": "hook.unknown_event",
-            "reason": f"unknown hook event ({event})",
-        }
-        try:
-            profile, _, _, _, src = _load_context(payload)
-            pname = profile.name.value
-        except Exception:  # noqa: BLE001
-            pname = "unknown"
-            src = None
-        _log_decision(payload, result, profile_name=pname, workspace_source=src)
-        return result
-
-    profile, home, workspace, roots, ws_source = _load_context(payload)
-    command = str(payload.get("command") or "")
-    file_path = str(payload.get("file_path") or payload.get("path") or "")
-    action_hint = str(payload.get("action") or "").lower()
-
-    # D027: unsafe / missing workspace → deny with NO wrap hint (do not fall back to HOME).
-    if workspace is None or is_unsafe_workspace(workspace, home=home)[0]:
-        detail = (
-            "no safe workspace_roots/cwd"
-            if workspace is None
-            else is_unsafe_workspace(workspace, home=home)[1]
-        )
-        result = unsafe_workspace_hook_response(detail=detail)
-        _log_decision(
-            payload, result, profile_name=profile.name.value, workspace_source=ws_source
-        )
-        return result
-
-    ws_for_policy = workspace
-
-    if command:
-        kind = ActionKind.SHELL
-    elif file_path and action_hint in {"write", "edit", "create", "delete"}:
-        kind = ActionKind.WRITE_FILE
-    elif file_path:
-        kind = ActionKind.READ_FILE
-    else:
-        kind = ActionKind.OTHER
-
-    action = Action(
-        kind=kind,
-        command=command or None,
-        path=file_path or None,
-        workspace=ws_for_policy,
-        home=home,
-    )
-    decision = decide(action, profile)
-    result = decision.as_hook_response()
-    result["rule_id"] = decision.rule_id
-    result["reason"] = decision.reason
-
-    # D017/D023: wrap mode = require scope run. Deny unwrapped shell; allow properly scoped.
-    if (
-        decision.effect == Effect.ALLOW
-        and kind == ActionKind.SHELL
-        and command
-        and wrap_enabled_from_env()
-    ):
-        deny = require_scope_run_decision(
-            command, workspace=workspace, roots=roots, home=home
-        )
-        if deny is not None:
-            result = deny
-
+    result = evaluate_policy_payload(payload)
+    profile_name = str(result.pop("_profile_name", None) or "unknown")
+    ws_source = result.pop("_workspace_source", None)
     _log_decision(
-        payload, result, profile_name=profile.name.value, workspace_source=ws_source
+        payload,
+        result,
+        profile_name=profile_name,
+        workspace_source=str(ws_source) if ws_source else None,
     )
     return result
 

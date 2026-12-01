@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
 
+from scope.adapters.base import AdapterId, StatusRow, format_status_table
 from scope.adapters.cursor.detect import detect_cursor
 from scope.adapters.cursor.hooks_merge import is_scope_hook_entry
 from scope.config.manifest import is_sandbox_managed, load_manifest
@@ -13,17 +13,12 @@ from scope.config.state import load_state
 from scope.core.labels import CoverageLabel
 from scope.enforcement.probes import passed_probes
 
-
-@dataclass(frozen=True)
-class StatusRow:
-    capability: str
-    agent: CoverageLabel
-    hook: CoverageLabel
-    os_enforced: CoverageLabel
-    detail: str
+__all__ = ["StatusRow", "cursor_status_rows", "format_status_table"]
 
 
-def _label_from_probes(required: set[str], paths: ScopePaths, *, unsupported_detail: str) -> tuple[CoverageLabel, str]:
+def _label_from_probes(
+    required: set[str], paths: ScopePaths, *, unsupported_detail: str
+) -> tuple[CoverageLabel, str]:
     passed = passed_probes(paths)
     if not required:
         return CoverageLabel.UNSUPPORTED, unsupported_detail
@@ -31,13 +26,25 @@ def _label_from_probes(required: set[str], paths: ScopePaths, *, unsupported_det
         return CoverageLabel.ENFORCED_VERIFIED, f"probes ok: {sorted(required)}"
     missing = sorted(required - passed)
     if passed_probes(paths) or passed:
-        return CoverageLabel.CONFIGURED_UNVERIFIED, f"missing probes this session: {missing}; run scope verify"
-    return CoverageLabel.CONFIGURED_UNVERIFIED, f"no session probe cache; run scope verify (need {missing})"
+        return (
+            CoverageLabel.CONFIGURED_UNVERIFIED,
+            f"missing probes this session: {missing}; run scope verify",
+        )
+    return (
+        CoverageLabel.CONFIGURED_UNVERIFIED,
+        f"no session probe cache; run scope verify (need {missing})",
+    )
 
 
 def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
     layout = detect_cursor(paths)
     state = load_state(paths)
+    cursor_rec = state.record_for("cursor") if state else None
+    wrap_on = bool(
+        (cursor_rec and cursor_rec.wrap_shell_via_scope_run)
+        or (state and state.adapter == "cursor" and state.wrap_shell_via_scope_run)
+    )
+    installed = bool(cursor_rec or (state and state.adapter == "cursor" and state.backup_id))
     hooks_doc = layout.read_json("hooks.json")
     sandbox_doc = layout.read_json("sandbox.json")
     manifest = load_manifest(paths)
@@ -81,7 +88,9 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
     if sys.platform == "darwin" and net_label != CoverageLabel.ENFORCED_VERIFIED:
         net_detail = f"Seatbelt network deny — {net_detail}"
 
-    login_required = {"allow_login_rc_read", "deny_login_rc_write"} if sys.platform == "darwin" else set()
+    login_required = (
+        {"allow_login_rc_read", "deny_login_rc_write"} if sys.platform == "darwin" else set()
+    )
     login_label, login_detail = _label_from_probes(
         login_required,
         paths,
@@ -103,6 +112,14 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
         unsupported_detail=f"platform {sys.platform}",
     )
 
+    aid = AdapterId.CURSOR
+    profile_detail = "run: scope setup --adapter cursor"
+    if cursor_rec and cursor_rec.backup_id:
+        profile_name = state.profile.value if state else "?"
+        profile_detail = f"profile={profile_name} backup={cursor_rec.backup_id}"
+    elif state and state.adapter == "cursor" and state.backup_id:
+        profile_detail = f"profile={state.profile.value} backup={state.backup_id}"
+
     rows = [
         StatusRow(
             capability="Cursor detected (user-level)",
@@ -110,24 +127,31 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             hook=CoverageLabel.UNSUPPORTED,
             os_enforced=CoverageLabel.UNSUPPORTED,
             detail=str(layout.user_dir) if layout.present else "no ~/.cursor directory",
+            adapter=aid,
         ),
         StatusRow(
             capability="Scope profile installed",
-            agent=CoverageLabel.CONFIGURED_UNVERIFIED if state else CoverageLabel.UNSUPPORTED,
-            hook=CoverageLabel.CONFIGURED_UNVERIFIED if scope_hook_installed else CoverageLabel.UNSUPPORTED,
-            os_enforced=CoverageLabel.UNSUPPORTED,
-            detail=(
-                f"profile={state.profile.value} backup={state.backup_id}"
-                if state
-                else "run: scope setup"
+            agent=CoverageLabel.CONFIGURED_UNVERIFIED if installed else CoverageLabel.UNSUPPORTED,
+            hook=(
+                CoverageLabel.CONFIGURED_UNVERIFIED
+                if scope_hook_installed
+                else CoverageLabel.UNSUPPORTED
             ),
+            os_enforced=CoverageLabel.UNSUPPORTED,
+            detail=profile_detail,
+            adapter=aid,
         ),
         StatusRow(
             capability="Policy engine via Cursor hook",
             agent=CoverageLabel.ADVISORY,
-            hook=CoverageLabel.CONFIGURED_UNVERIFIED if scope_hook_installed else CoverageLabel.UNSUPPORTED,
+            hook=(
+                CoverageLabel.CONFIGURED_UNVERIFIED
+                if scope_hook_installed
+                else CoverageLabel.UNSUPPORTED
+            ),
             os_enforced=CoverageLabel.UNSUPPORTED,
             detail="Fail-closed deny/allow; does not constrain subprocesses alone",
+            adapter=aid,
         ),
         StatusRow(
             capability="Strict beforeShellExecution ask",
@@ -135,17 +159,27 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             hook=CoverageLabel.CONFIGURED_UNVERIFIED,
             os_enforced=CoverageLabel.UNSUPPORTED,
             detail="D015: not advertised; hook emits allow/deny only",
+            adapter=aid,
         ),
         StatusRow(
             capability="Cursor sandbox.json managed (side manifest)",
-            agent=CoverageLabel.CONFIGURED_UNVERIFIED if sandbox_managed else CoverageLabel.UNSUPPORTED,
+            agent=(
+                CoverageLabel.CONFIGURED_UNVERIFIED
+                if sandbox_managed
+                else CoverageLabel.UNSUPPORTED
+            ),
             hook=CoverageLabel.ADVISORY,
-            os_enforced=CoverageLabel.CONFIGURED_UNVERIFIED if sandbox_managed else CoverageLabel.UNSUPPORTED,
+            os_enforced=(
+                CoverageLabel.CONFIGURED_UNVERIFIED
+                if sandbox_managed
+                else CoverageLabel.UNSUPPORTED
+            ),
             detail=(
                 "legacy embedded markers present — will migrate on next setup"
                 if embedded_markers
                 else f"keys={manifest.get('sandbox_keys')}"
             ),
+            adapter=aid,
         ),
         StatusRow(
             capability="OS FS boundary (Seatbelt/Landlock wrap)",
@@ -153,6 +187,7 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             hook=CoverageLabel.ADVISORY,
             os_enforced=fs_label,
             detail=fs_detail,
+            adapter=aid,
         ),
         StatusRow(
             capability="Network deny under Scope OS wrap",
@@ -160,6 +195,7 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             hook=CoverageLabel.ADVISORY,
             os_enforced=net_label,
             detail=net_detail,
+            adapter=aid,
         ),
         StatusRow(
             capability="Login-shell rc read-only under OS wrap",
@@ -167,6 +203,7 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             hook=CoverageLabel.UNSUPPORTED,
             os_enforced=login_label,
             detail=login_detail,
+            adapter=aid,
         ),
         StatusRow(
             capability="Hardlink create deny + alias preflight (D016)",
@@ -176,19 +213,21 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             detail=(
                 f"{hl_detail}; balanced/autonomous warn, strict refuse on pre-existing aliases"
             ),
+            adapter=aid,
         ),
     ]
 
     from scope.adapters.cursor.wrap_shell import updated_command_host_status
 
-    wrap_on = bool(state and state.wrap_shell_via_scope_run)
     host_label, host_detail = updated_command_host_status()
     if not wrap_on:
         wrap_os = CoverageLabel.UNSUPPORTED
         wrap_hook = CoverageLabel.UNSUPPORTED
-        wrap_detail = "D017 opt-in off; enable with scope setup --wrap-shell (require scope run)"
+        wrap_detail = (
+            "D017 opt-in off; enable with scope setup --adapter cursor --wrap-shell "
+            "(require scope run)"
+        )
     else:
-        # D023: updatedCommand path is failed/unsupported; hook deny-until-scope-run is separate.
         wrap_os = (
             CoverageLabel.FAILED if host_label == "failed" else CoverageLabel.UNSUPPORTED
         )
@@ -204,20 +243,7 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             hook=wrap_hook,
             os_enforced=wrap_os,
             detail=wrap_detail,
+            adapter=aid,
         )
     )
     return rows
-
-
-def format_status_table(rows: list[StatusRow]) -> str:
-    lines = [
-        f"{'Capability':<48} {'Agent':<22} {'Hook':<22} {'OS':<22}",
-        "-" * 116,
-    ]
-    for row in rows:
-        lines.append(
-            f"{row.capability:<48} {row.agent.value:<22} {row.hook.value:<22} {row.os_enforced.value:<22}"
-        )
-        if row.detail:
-            lines.append(f"  detail: {row.detail}")
-    return "\n".join(lines)

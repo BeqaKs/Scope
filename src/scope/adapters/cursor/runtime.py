@@ -470,6 +470,58 @@ def probe_hook_live(
     return True, f"permission={result.get('permission')} rule={result.get('rule_id')}", result
 
 
+def write_module_launcher(
+    paths: ScopePaths,
+    *,
+    launcher_name: str,
+    module: str,
+    profile_name: str,
+    wrap_shell: bool,
+    rebuild_runtime: bool = False,
+    comment: str = "Scope hook",
+    link_name: str | None = None,
+) -> Path:
+    """Write ~/.scope/hooks/<launcher> exec'ing runtime python -m <module>."""
+    import shlex
+
+    ensure_runtime(paths, rebuild=rebuild_runtime)
+    from scope.adapters.cursor.wrap_shell import ensure_scope_shim
+
+    ensure_scope_shim(paths)
+    launcher = paths.hooks_dir / launcher_name
+    rt_py = runtime_python(paths)
+    wrap_export = "export SCOPE_WRAP=1\n" if wrap_shell else ""
+    script = (
+        "#!/bin/sh\n"
+        f"# {comment} — uses ~/.scope/runtime (not Cellar, not source PYTHONPATH).\n"
+        f"export SCOPE_PROFILE={shlex.quote(profile_name)}\n"
+        f"export SCOPE_HOME={shlex.quote(str(paths.scope_home))}\n"
+        f"{wrap_export}"
+        f"exec {shlex.quote(str(rt_py))} -m {module} \"$@\"\n"
+    )
+    launcher.write_text(script, encoding="utf-8")
+    launcher.chmod(0o755)
+
+    text = launcher.read_text(encoding="utf-8")
+    if "PYTHONPATH=" in text or "/Cellar/" in text:
+        raise RuntimeInstallError("launcher must not set PYTHONPATH or use Cellar paths")
+
+    if link_name:
+        local_bin = paths.home / ".local" / "bin"
+        try:
+            local_bin.mkdir(parents=True, exist_ok=True)
+            link = local_bin / link_name
+            if link.is_symlink() or link.exists():
+                try:
+                    link.unlink()
+                except OSError:
+                    pass
+            link.symlink_to(launcher)
+        except OSError:
+            pass
+    return launcher
+
+
 def write_guard_launcher(
     paths: ScopePaths,
     *,
@@ -478,41 +530,13 @@ def write_guard_launcher(
     rebuild_runtime: bool = False,
 ) -> Path:
     """Write ~/.scope/hooks/run_cursor_guard exec'ing runtime python -m guard."""
-    import shlex
-
-    ensure_runtime(paths, rebuild=rebuild_runtime)
-    from scope.adapters.cursor.wrap_shell import ensure_scope_shim
-
-    ensure_scope_shim(paths)
-    launcher = paths.hooks_dir / "run_cursor_guard"
-    rt_py = runtime_python(paths)
-    wrap_export = "export SCOPE_WRAP=1\n" if wrap_shell else ""
-    script = (
-        "#!/bin/sh\n"
-        "# Scope Cursor hook — uses ~/.scope/runtime (not Cellar, not source PYTHONPATH).\n"
-        f"export SCOPE_PROFILE={shlex.quote(profile_name)}\n"
-        f"export SCOPE_HOME={shlex.quote(str(paths.scope_home))}\n"
-        f"{wrap_export}"
-        f"exec {shlex.quote(str(rt_py))} -m scope.adapters.cursor.guard \"$@\"\n"
+    return write_module_launcher(
+        paths,
+        launcher_name="run_cursor_guard",
+        module="scope.adapters.cursor.guard",
+        profile_name=profile_name,
+        wrap_shell=wrap_shell,
+        rebuild_runtime=rebuild_runtime,
+        comment="Scope Cursor hook",
+        link_name="scope-cursor-guard",
     )
-    launcher.write_text(script, encoding="utf-8")
-    launcher.chmod(0o755)
-
-    # Refuse bad content
-    text = launcher.read_text(encoding="utf-8")
-    if "PYTHONPATH=" in text or "/Cellar/" in text:
-        raise RuntimeInstallError("launcher must not set PYTHONPATH or use Cellar paths")
-
-    local_bin = paths.home / ".local" / "bin"
-    try:
-        local_bin.mkdir(parents=True, exist_ok=True)
-        link = local_bin / "scope-cursor-guard"
-        if link.is_symlink() or link.exists():
-            try:
-                link.unlink()
-            except OSError:
-                pass
-        link.symlink_to(launcher)
-    except OSError:
-        pass
-    return launcher
