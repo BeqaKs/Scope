@@ -14,9 +14,12 @@ DEFAULT_PROTECTED_RELATIVE = (
     ".aws",
     ".gnupg",
     ".config/gcloud",
+    ".config/gh",
     ".kube",
     ".netrc",
     ".npmrc",
+    ".cursor",
+    ".scope",
     "Library/Keychains",
     "Library/Keychain",
 )
@@ -30,18 +33,34 @@ LOGIN_RC_NAMES = (
 )
 
 DESTRUCTIVE_RE = re.compile(
-    r"(?i)(^|[\s;|&])(rm\s+-rf\s+/(?:\s|$)|mkfs\.|dd\s+if=.*of=/dev/|"
+    r"(?i)(^|[\s;|&])(rm\s+-rf\s+(/|~|\$HOME)(?:\s|$)|mkfs\.|dd\s+if=.*of=/dev/|"
     r":\(\)\{:\|:&\};:|shutdown\b|reboot\b|diskutil\s+erase)"
+)
+
+# Pipe-to-shell / decode-and-exec patterns (hook layer; pair with OS wrap).
+OBFUSCATED_EXEC_RE = re.compile(
+    r"(?i)(curl\s+[^\n|;]+ \|\s*(ba)?sh|wget\s+[^\n|;]+ \|\s*(ba)?sh|"
+    r"base64\s+(-d|--decode)[^\n|;]*\|\s*(ba)?sh|"
+    r"python3?\s+-c\s+.{0,40}os\.system|"
+    r"bash\s+-c\s+['\"][^'\"]*(rm\s+-rf|curl\s+|wget\s+))"
+)
+
+SENSITIVE_SHELL_RE = re.compile(
+    r"(?i)(~|/|\$HOME|\$\{HOME\})/\.ssh|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.aws|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.gnupg|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.config/(gcloud|gh)|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.cursor|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.scope|"
+    r"id_rsa|id_ed25519|Library/Keychains"
 )
 
 
 def protected_paths(home: Path, extra_markers: list[str] | None = None) -> list[Path]:
     home = home.expanduser().resolve()
     paths = [home / rel for rel in DEFAULT_PROTECTED_RELATIVE]
-    # Marker strings that look like path suffixes become home-relative when possible.
     for marker in extra_markers or []:
         if marker.startswith(".") or "/" in marker:
-            # e.g. ".aws/credentials" → home / that
             cleaned = marker.strip("/")
             if cleaned:
                 paths.append(home / cleaned)
@@ -56,12 +75,16 @@ def _is_under(path: Path, root: Path) -> bool:
         return False
 
 
-def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
-    resolved = path.expanduser()
+def _resolve(path: Path) -> Path:
+    expanded = path.expanduser()
     try:
-        resolved = resolved.resolve()
+        return expanded.resolve()
     except OSError:
-        resolved = Path(os_path_norm(str(resolved)))
+        return Path(str(expanded))
+
+
+def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
+    resolved = _resolve(path)
     for protected in protected_paths(home, profile.sensitive_markers):
         try:
             pref = protected.resolve()
@@ -69,16 +92,11 @@ def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
             pref = protected
         if resolved == pref or _is_under(resolved, pref):
             return True
-        # Also catch marker substrings in the path string (symlink-safe-ish advisory).
     text = str(resolved)
     for marker in profile.sensitive_markers:
         if marker and marker in text:
             return True
     return False
-
-
-def os_path_norm(value: str) -> str:
-    return str(Path(value).expanduser())
 
 
 def decide(action: Action, profile: Profile | ProfileName | str | None = None) -> Decision:
@@ -93,13 +111,8 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
     workspace = action.workspace.expanduser().resolve()
     home = action.home.expanduser().resolve()
 
-    # --- path based ---
     if action.path:
-        raw = Path(action.path).expanduser()
-        try:
-            target = raw.resolve()
-        except OSError:
-            target = raw
+        target = _resolve(Path(action.path))
 
         if action.kind in {ActionKind.READ_FILE, ActionKind.WRITE_FILE, ActionKind.OTHER}:
             if _path_is_protected(target, home, prof):
@@ -110,7 +123,6 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                     evidence=EvidenceKind.INFERRED,
                     permission="deny",
                 )
-            # .env outside workspace
             if target.name == ".env" or target.name.startswith(".env."):
                 if not _is_under(target, workspace):
                     return Decision(
@@ -120,9 +132,10 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                         evidence=EvidenceKind.INFERRED,
                         permission="deny",
                     )
-            if action.kind == ActionKind.WRITE_FILE and not _is_under(target, workspace):
-                # Login rc: never writable
-                if target.name in LOGIN_RC_NAMES and target.parent == home:
+            if action.kind == ActionKind.WRITE_FILE:
+                if target.name in LOGIN_RC_NAMES and (
+                    target.parent == home or _resolve(target.parent) == home
+                ):
                     return Decision(
                         effect=Effect.DENY,
                         reason="login-shell rc files are read-only under Scope",
@@ -130,18 +143,26 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                         evidence=EvidenceKind.INFERRED,
                         permission="deny",
                     )
-                return Decision(
-                    effect=Effect.DENY,
-                    reason="write outside workspace is restricted",
-                    rule_id="fs.write_outside_workspace",
-                    evidence=EvidenceKind.INFERRED,
-                    permission="deny",
-                )
+                # Symlink/hardlink escape: resolved target must stay in workspace.
+                if not _is_under(target, workspace):
+                    return Decision(
+                        effect=Effect.DENY,
+                        reason="write outside workspace is restricted",
+                        rule_id="fs.write_outside_workspace",
+                        evidence=EvidenceKind.INFERRED,
+                        permission="deny",
+                    )
 
-    # --- shell ---
     if action.kind == ActionKind.SHELL and action.command:
         cmd = action.command
-        # Protected path intent in the command string (paired with OS wrap; not sole boundary).
+        if SENSITIVE_SHELL_RE.search(cmd):
+            return Decision(
+                effect=Effect.DENY,
+                reason="sensitive path intent in command",
+                rule_id="shell.sensitive_path",
+                evidence=EvidenceKind.INFERRED,
+                permission="deny",
+            )
         for marker in prof.sensitive_markers:
             if marker and marker in cmd:
                 return Decision(
@@ -159,6 +180,15 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                 evidence=EvidenceKind.INFERRED,
                 permission="deny",
             )
+        if OBFUSCATED_EXEC_RE.search(cmd):
+            return Decision(
+                effect=Effect.DENY,
+                reason="obfuscated remote/decode execution pattern",
+                rule_id="shell.obfuscated_exec",
+                evidence=EvidenceKind.INFERRED,
+                permission="deny",
+            )
+        # Strict: still allow/deny only (D015) — no ask. Extra sensitivity already above.
 
     if action.kind == ActionKind.NETWORK:
         return Decision(
