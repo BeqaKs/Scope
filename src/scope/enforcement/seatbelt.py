@@ -5,11 +5,13 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from scope.core.policy import LOGIN_RC_NAMES, DEFAULT_PROTECTED_RELATIVE
+from scope.core.policy import DEFAULT_PROTECTED_RELATIVE, LOGIN_RC_NAMES
 
 PROFILE_TEMPLATE = """;; Scope Phase 2 Seatbelt profile (SBPL)
-;; Login-shell rc files: READ-ONLY. Protected credential paths: DENY.
-;; Placeholders are realpath'd by the runner.
+;; - Workspace RW only for project files (no broad /tmp writes — TMPDIR decision: denied unless workspace).
+;; - Login-shell rc: READ-ONLY.
+;; - Protected trees + ~/.cursor + ~/.scope: DENY.
+;; - Network: deny by default; optional allow for probe contrast.
 (version 1)
 (deny default)
 
@@ -62,30 +64,42 @@ PROFILE_TEMPLATE = """;; Scope Phase 2 Seatbelt profile (SBPL)
   (literal "/bin/bash")
   (literal "/bin/cat")
   (literal "/bin/echo")
+  (literal "/bin/ls")
+  (literal "/bin/ln")
+  (literal "/bin/pwd")
   (literal "/usr/bin/true")
-  (literal "/usr/bin/env"))
+  (literal "/usr/bin/env")
+  (literal "/usr/bin/sandbox-exec")
+  (literal "/usr/bin/curl")
+  (literal "/usr/bin/nc")
+  (literal "/usr/bin/python3"))
 
-(allow file-read* file-write*
+;; Read temp dirs for path walk; writes only via workspace (or explicit scratch below).
+(allow file-read*
   (subpath "/tmp")
   (subpath "/private/tmp")
   (subpath "/var/tmp")
-  (subpath "/private/var/tmp"))
+  (subpath "/private/var/tmp")
+  (subpath "/var/folders")
+  (subpath "/private/var/folders"))
 
-;; Workspace RW
+;; Workspace RW (realpath'd)
 (allow file-read* file-write* (subpath "__WORKSPACE__"))
 
-;; Login-shell rc: READ ONLY (D013). Explicit deny writes after.
+;; Optional scratch (realpath'd TMPDIR slice) — only if provided; default none.
+__SCRATCH_ALLOWS__
+
+;; Login-shell rc: READ ONLY (D013).
 __LOGIN_RC_ALLOWS__
 
-;; Protected credential trees: deny read/write (after allows; last match wins)
+;; Protected credential + Scope self-protection (after allows; last match wins)
 __PROTECTED_DENIES__
 
 (deny file-write*
 __LOGIN_RC_DENY_WRITES__
 )
 
-;; Network closed for Scope OS wrap (macOS Seatbelt)
-(deny network*)
+__NETWORK_RULE__
 """
 
 
@@ -93,14 +107,20 @@ def realpath(path: Path | str) -> Path:
     return Path(os.path.realpath(str(path)))
 
 
-def render_profile(*, workspace: Path, home: Path) -> str:
+def render_profile(
+    *,
+    workspace: Path,
+    home: Path,
+    allow_network: bool = False,
+    scratch_dir: Path | None = None,
+) -> str:
     workspace_r = realpath(workspace)
     home_r = realpath(home)
+
     login_allows: list[str] = []
     login_deny_writes: list[str] = []
     for name in LOGIN_RC_NAMES:
         path = realpath(home_r / name)
-        # Allow read even if missing — literal still documents intent; Seatbelt tolerates absent.
         login_allows.append(f'(allow file-read* (literal "{path}"))')
         login_deny_writes.append(f'  (literal "{path}")')
 
@@ -109,11 +129,22 @@ def render_profile(*, workspace: Path, home: Path) -> str:
         p = realpath(home_r / rel)
         protected_denies.append(f'(deny file-read* file-write* (subpath "{p}"))')
 
+    scratch = ""
+    if scratch_dir is not None:
+        scratch = f'(allow file-read* file-write* (subpath "{realpath(scratch_dir)}"))'
+
+    network = "(allow network*)" if allow_network else "(deny network*)"
+
     text = PROFILE_TEMPLATE
     text = text.replace("__WORKSPACE__", str(workspace_r))
     text = text.replace("__LOGIN_RC_ALLOWS__", "\n".join(login_allows))
-    text = text.replace("__LOGIN_RC_DENY_WRITES__", "\n".join(login_deny_writes) if login_deny_writes else '  (literal "/dev/null")')
+    text = text.replace(
+        "__LOGIN_RC_DENY_WRITES__",
+        "\n".join(login_deny_writes) if login_deny_writes else '  (literal "/dev/null")',
+    )
     text = text.replace("__PROTECTED_DENIES__", "\n".join(protected_denies))
+    text = text.replace("__SCRATCH_ALLOWS__", scratch)
+    text = text.replace("__NETWORK_RULE__", network)
     return text
 
 

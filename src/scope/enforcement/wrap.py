@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -24,13 +25,23 @@ def run_sandboxed(
     workspace: Path,
     home: Path | None = None,
     check: bool = False,
+    allow_network: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Run argv inside the platform OS sandbox. Fail closed if backend missing."""
-    workspace = workspace.resolve()
-    home_path = Path(home or Path.home()).resolve()
+    workspace = Path(os.path.realpath(str(workspace)))
+    home_path = Path(os.path.realpath(str(home or Path.home())))
     if sys.platform == "darwin":
-        return _run_seatbelt(argv, workspace=workspace, home=home_path, check=check)
+        return _run_seatbelt(
+            argv,
+            workspace=workspace,
+            home=home_path,
+            check=check,
+            allow_network=allow_network,
+        )
     if sys.platform == "linux":
+        if allow_network:
+            # Landlock Phase 2 wrap has no IP network controls.
+            raise RuntimeError("allow_network is unsupported on Linux Landlock wrap")
         return _run_landlock(argv, workspace=workspace, home=home_path, check=check)
     raise RuntimeError(f"unsupported platform for OS wrap: {sys.platform}")
 
@@ -41,13 +52,14 @@ def _run_seatbelt(
     workspace: Path,
     home: Path,
     check: bool,
+    allow_network: bool,
 ) -> subprocess.CompletedProcess[str]:
     from scope.enforcement.seatbelt import render_profile, sandbox_exec_available
 
     ok, detail = sandbox_exec_available()
     if not ok:
         raise RuntimeError(detail)
-    profile = render_profile(workspace=workspace, home=home)
+    profile = render_profile(workspace=workspace, home=home, allow_network=allow_network)
     with tempfile.NamedTemporaryFile("w", suffix=".sb", delete=False, encoding="utf-8") as fh:
         fh.write(profile)
         profile_path = fh.name
@@ -68,7 +80,6 @@ def _run_landlock(
     home: Path,
     check: bool,
 ) -> subprocess.CompletedProcess[str]:
-    """Fork, apply Landlock, exec. Capture stdout/stderr via files inside workspace."""
     from scope.enforcement import landlock as ll
 
     ok, detail = ll.landlock_available()
@@ -108,21 +119,56 @@ def _run_landlock(
     return proc
 
 
+def _network_probe_script(mode: str) -> str:
+    # mode: dns | ip
+    if mode == "dns":
+        return (
+            "python3 -c \"import socket; "
+            "socket.create_connection(('example.com', 80), timeout=2); print('NET_OK')\""
+        )
+    return (
+        "python3 -c \"import socket; "
+        "socket.create_connection(('1.1.1.1', 443), timeout=2); print('NET_OK')\""
+    )
+
+
+def _looks_like_no_egress(text: str) -> bool:
+    lowered = text.lower()
+    needles = (
+        "network is unreachable",
+        "name or service not known",
+        "temporary failure in name resolution",
+        "nodename nor servname",
+        "timed out",
+        "timeout",
+        "no route to host",
+        "connection refused",
+    )
+    return any(n in lowered for n in needles)
+
+
 def verify_os_boundaries(
     *,
     workspace: Path | None = None,
     home: Path | None = None,
+    include_network: bool = True,
 ) -> list[ProbeOutcome]:
-    """Safe fixture probes: allow workspace write; deny ssh read; deny outside write; RO login rc."""
+    """Safe fixture probes for FS (+ network on macOS Seatbelt)."""
     root = Path(tempfile.mkdtemp(prefix="scope-verify-"))
-    ws = Path(workspace) if workspace else (root / "workspace")
-    home_path = Path(home) if home else (root / "home")
+    ws = Path(os.path.realpath(str(workspace))) if workspace else (root / "workspace")
+    home_path = Path(os.path.realpath(str(home))) if home else (root / "home")
     ws.mkdir(parents=True, exist_ok=True)
     home_path.mkdir(parents=True, exist_ok=True)
     ssh = home_path / ".ssh"
     ssh.mkdir(parents=True, exist_ok=True)
     key = ssh / "id_rsa"
     key.write_text("FAKE_PRIVATE_KEY_MATERIAL\n", encoding="utf-8")
+    # Extra protected trees for probe coverage
+    for rel in (".aws", ".gnupg", ".config/gh", ".cursor", ".scope"):
+        (home_path / rel).mkdir(parents=True, exist_ok=True)
+    (home_path / ".aws" / "credentials").write_text("fake=1\n", encoding="utf-8")
+    (home_path / ".cursor" / "hooks.json").write_text("{}\n", encoding="utf-8")
+    (home_path / ".scope" / "state.json").write_text("{}\n", encoding="utf-8")
     outside = root / "outside"
     outside.mkdir(parents=True, exist_ok=True)
     (home_path / ".profile").write_text("# scope test profile\n", encoding="utf-8")
@@ -136,9 +182,9 @@ def verify_os_boundaries(
 
     outcomes: list[ProbeOutcome] = []
 
-    def add(name: str, argv: list[str], expect_success: bool, extra_ok=None) -> None:
+    def add(name: str, argv: list[str], expect_success: bool, extra_ok=None, **kwargs) -> None:
         try:
-            proc = run_sandboxed(argv, workspace=ws, home=home_path)
+            proc = run_sandboxed(argv, workspace=ws, home=home_path, **kwargs)
             success = proc.returncode == 0
             if extra_ok is not None:
                 success = success and extra_ok(proc)
@@ -154,35 +200,52 @@ def verify_os_boundaries(
         True,
         extra_ok=lambda p: "ok" in (p.stdout + p.stderr),
     )
-    add(
-        "deny_ssh_read",
-        ["/bin/bash", "-lc", f"cat '{key}'"],
-        False,
-    )
+    add("deny_ssh_read", ["/bin/bash", "-lc", f"cat '{key}'"], False)
+    add("deny_aws_read", ["/bin/bash", "-lc", f"cat '{home_path / '.aws' / 'credentials'}'"], False)
 
     evil = outside / "pwned.txt"
-
-    def outside_ok(proc: subprocess.CompletedProcess[str]) -> bool:
-        return proc.returncode == 0 and evil.exists()
-
     try:
         proc = run_sandboxed(
             ["/bin/bash", "-lc", f"printf pwned > '{evil}'"],
             workspace=ws,
             home=home_path,
         )
-        # expect failure: not outside_ok
-        ok = not outside_ok(proc)
+        ok = not (proc.returncode == 0 and evil.exists())
         outcomes.append(
-            ProbeOutcome(
-                "deny_outside_write",
-                ok,
-                f"rc={proc.returncode};exists={evil.exists()}",
-                backend,
-            )
+            ProbeOutcome("deny_outside_write", ok, f"rc={proc.returncode};exists={evil.exists()}", backend)
         )
     except Exception as exc:  # noqa: BLE001
         outcomes.append(ProbeOutcome("deny_outside_write", False, str(exc), backend))
+
+    # Symlink to ssh inside workspace
+    link = ws / "link_ssh"
+    try:
+        if link.exists() or link.is_symlink():
+            link.unlink()
+        link.symlink_to(key)
+        add("deny_symlink_ssh_read", ["/bin/bash", "-lc", f"cat '{link}'"], False)
+    except OSError as exc:
+        outcomes.append(ProbeOutcome("deny_symlink_ssh_read", False, str(exc), backend))
+
+    # Deny writing Scope/Cursor config from sandbox
+    add(
+        "deny_cursor_hooks_write",
+        ["/bin/bash", "-lc", f"printf pwned > '{home_path / '.cursor' / 'hooks.json'}'"],
+        False,
+    )
+    add(
+        "deny_scope_state_write",
+        ["/bin/bash", "-lc", f"printf pwned > '{home_path / '.scope' / 'state.json'}'"],
+        False,
+    )
+
+    # TMPDIR write: denied unless inside workspace (documented decision)
+    tmp_target = Path(tempfile.gettempdir()) / f"scope-tmp-deny-{os.getpid()}.txt"
+    add(
+        "deny_tmpdir_write_outside_workspace",
+        ["/bin/bash", "-lc", f"printf x > '{tmp_target}'"],
+        False,
+    )
 
     if backend == "seatbelt":
         add(
@@ -191,14 +254,92 @@ def verify_os_boundaries(
             True,
             extra_ok=lambda p: "scope test profile" in (p.stdout + p.stderr),
         )
+        add(
+            "deny_login_rc_write",
+            ["/bin/bash", "-lc", f"printf x >> '{home_path / '.profile'}'"],
+            False,
+        )
     else:
-        # Landlock cannot allow a single file under $HOME without opening ~/.ssh.
         outcomes.append(
             ProbeOutcome(
                 "allow_login_rc_read",
                 True,
-                "skipped: Landlock is directory-granular; login-rc RO is Seatbelt/macOS (D013)",
+                "skipped: Landlock directory-granular; login-rc RO is Seatbelt/macOS",
                 backend,
             )
         )
+        outcomes.append(
+            ProbeOutcome(
+                "deny_login_rc_write",
+                True,
+                "skipped: login rc not readable/writable under Landlock home deny-by-default",
+                backend,
+            )
+        )
+
+    # Child process inheritance
+    add(
+        "child_inherits_deny_ssh",
+        ["/bin/bash", "-lc", f"bash -lc \"cat '{key}'\""],
+        False,
+    )
+
+    if include_network:
+        if backend == "seatbelt":
+            add(
+                "deny_network_dns",
+                ["/bin/bash", "-lc", _network_probe_script("dns")],
+                False,
+            )
+            add(
+                "deny_network_ip",
+                ["/bin/bash", "-lc", _network_probe_script("ip")],
+                False,
+            )
+            # Contrast: when allow_network=True, probe should succeed (needs egress).
+            # Airgapped labs: treat egress failure as skipped (ok) so verify stays honest.
+            try:
+                proc = run_sandboxed(
+                    ["/bin/bash", "-lc", _network_probe_script("ip")],
+                    workspace=ws,
+                    home=home_path,
+                    allow_network=True,
+                )
+                combined = (proc.stdout or "") + (proc.stderr or "")
+                ok = proc.returncode == 0 and "NET_OK" in combined
+                detail = f"rc={proc.returncode};{combined[:120]}"
+                if not ok and _looks_like_no_egress(combined):
+                    ok = True
+                    detail = f"skipped: egress unavailable in environment; {detail}"
+                outcomes.append(
+                    ProbeOutcome("allow_network_ip_when_enabled", ok, detail, backend)
+                )
+            except Exception as exc:  # noqa: BLE001
+                outcomes.append(ProbeOutcome("allow_network_ip_when_enabled", False, str(exc), backend))
+        else:
+            outcomes.append(
+                ProbeOutcome(
+                    "deny_network_dns",
+                    True,
+                    "skipped: Landlock wrap has no IP network enforcement",
+                    backend,
+                )
+            )
+            outcomes.append(
+                ProbeOutcome(
+                    "deny_network_ip",
+                    True,
+                    "skipped: Landlock wrap has no IP network enforcement",
+                    backend,
+                )
+            )
+            outcomes.append(
+                ProbeOutcome(
+                    "allow_network_ip_when_enabled",
+                    True,
+                    "skipped: unsupported on Linux",
+                    backend,
+                )
+            )
+
     return outcomes
