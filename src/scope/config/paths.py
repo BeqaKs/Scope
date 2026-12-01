@@ -20,12 +20,16 @@ class ScopePaths:
     hooks_dir: Path
     logs_dir: Path
     cursor_user_dir: Path
+    scenarios_dir: Path
+    reports_dir: Path
 
     def ensure(self) -> None:
         self.scope_home.mkdir(parents=True, exist_ok=True)
         self.backups_dir.mkdir(parents=True, exist_ok=True)
         self.hooks_dir.mkdir(parents=True, exist_ok=True)
         self.logs_dir.mkdir(parents=True, exist_ok=True)
+        self.scenarios_dir.mkdir(parents=True, exist_ok=True)
+        self.reports_dir.mkdir(parents=True, exist_ok=True)
 
 
 def scope_paths(*, home: Path | None = None, scope_home: Path | None = None) -> ScopePaths:
@@ -44,4 +48,6 @@ def scope_paths(*, home: Path | None = None, scope_home: Path | None = None) -> 
         hooks_dir=scope_root / "hooks",
         logs_dir=scope_root / "logs",
         cursor_user_dir=home_path / ".cursor",
+        scenarios_dir=scope_root / "scenarios",
+        reports_dir=scope_root / "reports",
     )
