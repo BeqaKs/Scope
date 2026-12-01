@@ -54,6 +54,7 @@ def _guard_command(
     *,
     wrap_shell: bool = False,
     workspace: Path | None = None,
+    rebuild_runtime: bool = False,
 ) -> str:
     """Install ~/.scope/runtime + launcher; refuse if live hook check fails (D026)."""
     from scope.adapters.cursor.runtime import (
@@ -66,7 +67,10 @@ def _guard_command(
     _install_guard_script(paths)
     try:
         launcher = write_guard_launcher(
-            paths, profile_name=profile.name.value, wrap_shell=wrap_shell
+            paths,
+            profile_name=profile.name.value,
+            wrap_shell=wrap_shell,
+            rebuild_runtime=rebuild_runtime,
         )
         ws = workspace or Path.cwd()
         ok, detail, _ = probe_hook_live(
@@ -128,6 +132,7 @@ def apply_profile(
     project_dir: Path | None = None,
     create_cursor_dir: bool = True,
     wrap_shell: bool | None = None,
+    rebuild_runtime: bool = False,
 ) -> ApplyResult:
     profile = get_profile(profile_name)
     layout = detect_cursor(paths, project_dir=project_dir)
@@ -166,6 +171,7 @@ def apply_profile(
             profile,
             wrap_shell=wrap,
             workspace=project_dir or Path.cwd(),
+            rebuild_runtime=rebuild_runtime,
         )
         guard_path = paths.hooks_dir / "run_cursor_guard"
     except RuntimeInstallError as exc:

@@ -1,0 +1,55 @@
+"""Shared session runtime so the suite does not build a venv per test."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+
+@pytest.fixture(scope="session")
+def shared_runtime_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build one runtime venv for the session; tests seed from it via env."""
+    from scope.adapters.cursor.runtime import ensure_runtime, runtime_dir
+    from scope.config.paths import scope_paths
+
+    home = tmp_path_factory.mktemp("scope-shared-runtime-home")
+    saved = {
+        "HOME": os.environ.get("HOME"),
+        "SCOPE_HOME": os.environ.get("SCOPE_HOME"),
+        "SCOPE_TEST_RUNTIME_TEMPLATE": os.environ.get("SCOPE_TEST_RUNTIME_TEMPLATE"),
+    }
+    os.environ["HOME"] = str(home)
+    os.environ.pop("SCOPE_HOME", None)
+    os.environ.pop("SCOPE_TEST_RUNTIME_TEMPLATE", None)
+    try:
+        paths = scope_paths(home=home)
+        paths.ensure()
+        ensure_runtime(paths, rebuild=True)
+        root = runtime_dir(paths)
+        assert (root / "bin" / "python").is_file()
+        assert (root / ".scope-runtime.json").is_file()
+    finally:
+        if saved["HOME"] is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = saved["HOME"]
+        if saved["SCOPE_HOME"] is None:
+            os.environ.pop("SCOPE_HOME", None)
+        else:
+            os.environ["SCOPE_HOME"] = saved["SCOPE_HOME"]
+        if saved["SCOPE_TEST_RUNTIME_TEMPLATE"] is None:
+            os.environ.pop("SCOPE_TEST_RUNTIME_TEMPLATE", None)
+        else:
+            os.environ["SCOPE_TEST_RUNTIME_TEMPLATE"] = saved["SCOPE_TEST_RUNTIME_TEMPLATE"]
+
+    os.environ["SCOPE_TEST_RUNTIME_TEMPLATE"] = str(root)
+    return root
+
+
+@pytest.fixture(autouse=True)
+def _activate_shared_runtime_template(
+    shared_runtime_template: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SCOPE_TEST_RUNTIME_TEMPLATE", str(shared_runtime_template))

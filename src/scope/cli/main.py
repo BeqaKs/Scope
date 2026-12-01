@@ -62,6 +62,11 @@ def setup_cmd(
         "--wrap-shell/--no-wrap-shell",
         help="D017/D023: require shell under `scope run -w <workspace>` (deny otherwise).",
     ),
+    rebuild_runtime: bool = typer.Option(
+        False,
+        "--rebuild-runtime/--no-rebuild-runtime",
+        help="Force a full rebuild of ~/.scope/runtime (default: reuse when stamp matches).",
+    ),
 ) -> None:
     """Detect Cursor, back up config, apply a profile (default Balanced)."""
     paths = _paths()
@@ -82,6 +87,7 @@ def setup_cmd(
             project_dir=project,
             create_cursor_dir=create_cursor_dir,
             wrap_shell=wrap_shell,
+            rebuild_runtime=rebuild_runtime,
         )
     except RuntimeError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
@@ -89,6 +95,7 @@ def setup_cmd(
     typer.echo(f"Applied profile: {result.profile.value}")
     typer.echo(f"Backup id:       {result.backup_id}")
     typer.echo(f"Wrap shell:      {wrap_shell}")
+    typer.echo(f"Rebuild runtime: {rebuild_runtime}")
     for path in result.wrote:
         typer.echo(f"Wrote:           {path}")
     if result.created_cursor_dir:
