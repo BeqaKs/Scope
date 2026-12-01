@@ -1,1 +1,25 @@
-"""Agent adapters (Phase 1: Cursor only)."""
+"""Agent adapters — Cursor, Claude Code, Codex (shared AgentAdapter protocol)."""
+
+from scope.adapters.base import (
+    ADAPTER_CLI_NAMES,
+    AdapterId,
+    AgentAdapter,
+    ApplyResult,
+    DetectResult,
+    RollbackResult,
+    StatusRow,
+    format_status_table,
+    parse_adapter_id,
+)
+
+__all__ = [
+    "ADAPTER_CLI_NAMES",
+    "AdapterId",
+    "AgentAdapter",
+    "ApplyResult",
+    "DetectResult",
+    "RollbackResult",
+    "StatusRow",
+    "format_status_table",
+    "parse_adapter_id",
+]
