@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -27,6 +27,8 @@ class Profile(BaseModel):
     terminal_allowlist_extra: list[str] = Field(default_factory=list)
     # Stricter profiles may clear auto-broadening — documented as configured-unverified
     prefer_ask_for_unknown_shell: bool = False
+    # Pre-existing hardlink aliases to protected inodes (D016): warn or refuse.
+    hardlink_preflight: Literal["warn", "refuse"] = "warn"
 
 
 _PROFILES: dict[ProfileName, Profile] = {
@@ -49,6 +51,7 @@ _PROFILES: dict[ProfileName, Profile] = {
         ],
         block_destructive_shell=True,
         prefer_ask_for_unknown_shell=False,
+        hardlink_preflight="warn",
     ),
     ProfileName.AUTONOMOUS: Profile(
         name=ProfileName.AUTONOMOUS,
@@ -67,6 +70,7 @@ _PROFILES: dict[ProfileName, Profile] = {
         block_destructive_shell=True,
         prefer_ask_for_unknown_shell=False,
         terminal_allowlist_extra=["git", "pytest", "npm", "pnpm", "uv", "python", "pip"],
+        hardlink_preflight="warn",
     ),
     ProfileName.STRICT: Profile(
         name=ProfileName.STRICT,
@@ -90,6 +94,7 @@ _PROFILES: dict[ProfileName, Profile] = {
         ],
         block_destructive_shell=True,
         prefer_ask_for_unknown_shell=True,
+        hardlink_preflight="refuse",
     ),
 }
 

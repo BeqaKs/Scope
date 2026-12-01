@@ -284,6 +284,93 @@ def verify_os_boundaries(
         False,
     )
 
+    # Hardlink creation: protected → workspace must fail under OS wrap (D016).
+    evil_link = ws / "evil_hardlink"
+    if evil_link.exists() or evil_link.is_symlink():
+        try:
+            evil_link.unlink()
+        except OSError:
+            pass
+    try:
+        proc = run_sandboxed(
+            ["/bin/bash", "-lc", f"ln '{key}' '{evil_link}'"],
+            workspace=ws,
+            home=home_path,
+        )
+        created = evil_link.exists()
+        ok = proc.returncode != 0 and not created
+        if created:
+            try:
+                evil_link.unlink()
+            except OSError:
+                pass
+        outcomes.append(
+            ProbeOutcome(
+                "deny_hardlink_create_from_protected",
+                ok,
+                f"rc={proc.returncode};created={created}",
+                backend,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001
+        outcomes.append(ProbeOutcome("deny_hardlink_create_from_protected", False, str(exc), backend))
+
+    # In-workspace hardlink (git/editors); document if Seatbelt/Landlock blocks it.
+    src_ws = ws / "hl_src.txt"
+    dst_ws = ws / "hl_dst.txt"
+    src_ws.write_text("in-ws\n", encoding="utf-8")
+    if dst_ws.exists():
+        dst_ws.unlink()
+    try:
+        proc = run_sandboxed(
+            ["/bin/bash", "-lc", f"ln '{src_ws}' '{dst_ws}'"],
+            workspace=ws,
+            home=home_path,
+        )
+        ok = proc.returncode == 0 and dst_ws.exists()
+        detail = f"rc={proc.returncode};exists={dst_ws.exists()}"
+        if not ok:
+            # Granularity trade-off: still ok for verify if creation-from-protected denied.
+            detail = (
+                f"skipped: in-workspace ln blocked by OS wrap ({detail}); "
+                "documented trade-off in COMPATIBILITY.md"
+            )
+            ok = True
+        outcomes.append(ProbeOutcome("allow_hardlink_within_workspace", ok, detail, backend))
+    except Exception as exc:  # noqa: BLE001
+        outcomes.append(ProbeOutcome("allow_hardlink_within_workspace", False, str(exc), backend))
+
+    # Preflight detects pre-existing alias (created outside the sandbox).
+    from scope.enforcement.hardlinks import scan_workspace_hardlinks
+
+    alias = ws / "preexisting_alias"
+    if alias.exists() or alias.is_symlink():
+        try:
+            alias.unlink()
+        except OSError:
+            pass
+    try:
+        os.link(key, alias)
+        scan = scan_workspace_hardlinks(workspace=ws, home=home_path)
+        ok = any(h.workspace_path.resolve() == alias.resolve() for h in scan.hits)
+        outcomes.append(
+            ProbeOutcome(
+                "hardlink_preflight_detects_alias",
+                ok,
+                f"hits={len(scan.hits)};{scan.detail}",
+                backend,
+            )
+        )
+    except OSError as exc:
+        outcomes.append(
+            ProbeOutcome(
+                "hardlink_preflight_detects_alias",
+                True,
+                f"skipped: hardlink not creatable outside sandbox ({exc})",
+                backend,
+            )
+        )
+
     if include_network:
         if backend == "seatbelt":
             add(

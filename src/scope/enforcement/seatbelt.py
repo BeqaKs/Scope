@@ -86,6 +86,11 @@ PROFILE_TEMPLATE = """;; Scope Phase 2 Seatbelt profile (SBPL)
 ;; Workspace RW (realpath'd)
 (allow file-read* file-write* (subpath "__WORKSPACE__"))
 
+;; Hard links: only create new names under the workspace. Linking a protected
+;; source still fails because protected trees deny file-read*/file-link (D016).
+(deny file-link)
+(allow file-link (subpath "__WORKSPACE__"))
+
 ;; Optional scratch (realpath'd TMPDIR slice) — only if provided; default none.
 __SCRATCH_ALLOWS__
 
@@ -127,7 +132,9 @@ def render_profile(
     protected_denies: list[str] = []
     for rel in DEFAULT_PROTECTED_RELATIVE:
         p = realpath(home_r / rel)
-        protected_denies.append(f'(deny file-read* file-write* (subpath "{p}"))')
+        protected_denies.append(
+            f'(deny file-read* file-write* file-link (subpath "{p}"))'
+        )
 
     scratch = ""
     if scratch_dir is not None:
