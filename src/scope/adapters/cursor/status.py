@@ -179,28 +179,29 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
         ),
     ]
 
+    from scope.adapters.cursor.wrap_shell import updated_command_host_status
+
     wrap_on = bool(state and state.wrap_shell_via_scope_run)
-    wrap_probe = "wrap_shell_rewriter_active" in passed_probes(paths)
-    # D021: rewriter probe ≠ Cursor honoring updatedCommand — never enforced-verified here.
+    host_label, host_detail = updated_command_host_status()
     if not wrap_on:
         wrap_os = CoverageLabel.UNSUPPORTED
-        wrap_detail = "D017 opt-in off; enable with scope setup --wrap-shell"
-    elif wrap_probe:
-        wrap_os = CoverageLabel.CONFIGURED_UNVERIFIED
-        wrap_detail = (
-            "wrap enabled; rewriter probe passed; Cursor-side honoring not verified"
-        )
+        wrap_hook = CoverageLabel.UNSUPPORTED
+        wrap_detail = "D017 opt-in off; enable with scope setup --wrap-shell (require scope run)"
     else:
-        wrap_os = CoverageLabel.CONFIGURED_UNVERIFIED
+        # D023: updatedCommand path is failed/unsupported; hook deny-until-scope-run is separate.
+        wrap_os = (
+            CoverageLabel.FAILED if host_label == "failed" else CoverageLabel.UNSUPPORTED
+        )
+        wrap_hook = CoverageLabel.CONFIGURED_UNVERIFIED
         wrap_detail = (
-            "wrap enabled; run scope verify for wrap_shell_rewriter_active; "
-            "Cursor-side honoring not verified"
+            f"{host_detail}; wrap mode denies unwrapped shell "
+            f"(require `scope run -w <workspace>`)"
         )
     rows.append(
         StatusRow(
-            capability="Shell wrap via scope run (D017)",
+            capability="Shell wrap via scope run (D017/D023)",
             agent=CoverageLabel.ADVISORY,
-            hook=CoverageLabel.CONFIGURED_UNVERIFIED if wrap_on else CoverageLabel.UNSUPPORTED,
+            hook=wrap_hook,
             os_enforced=wrap_os,
             detail=wrap_detail,
         )

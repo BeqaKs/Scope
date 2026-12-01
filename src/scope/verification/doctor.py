@@ -64,12 +64,52 @@ def _wrap_configured(paths: ScopePaths) -> tuple[bool, str]:
     state = load_state(paths)
     if not state or not getattr(state, "wrap_shell_via_scope_run", False):
         return False, "wrap_shell_via_scope_run off (D017)"
+    launcher = paths.hooks_dir / "run_cursor_guard"
+    if launcher.is_file():
+        text = launcher.read_text(encoding="utf-8", errors="replace")
+        if "SCOPE_WRAP=1" in text:
+            return True, "wrap mode in run_cursor_guard launcher (require scope run)"
     layout = detect_cursor(paths)
     doc = layout.read_json("hooks.json")
     blob = json.dumps(doc) if doc else ""
-    if "SCOPE_WRAP=1" in blob or "scope_run_wrap" in blob:
-        return True, "wrap marker present in hooks.json"
-    return False, "wrap enabled in state but hooks.json missing wrap marker"
+    if "SCOPE_WRAP=1" in blob or "run_cursor_guard" in blob:
+        return True, "wrap/launcher referenced from hooks.json"
+    return False, "wrap enabled in state but launcher missing SCOPE_WRAP"
+
+
+def _hook_interpreter_stable(paths: ScopePaths) -> tuple[CoverageLabel, str]:
+    """D024: fail if hooks.json points at a temp-dir interpreter."""
+    from scope.adapters.cursor.wrap_shell import is_ephemeral_interpreter
+
+    layout = detect_cursor(paths)
+    doc = layout.read_json("hooks.json")
+    if not isinstance(doc, dict):
+        return CoverageLabel.UNSUPPORTED, "no hooks.json"
+    hooks = doc.get("hooks") or {}
+    if not isinstance(hooks, dict):
+        return CoverageLabel.FAILED, "hooks.json invalid"
+    ephemeral_hits: list[str] = []
+    stable_launcher = False
+    for entries in hooks.values():
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not is_scope_hook_entry(entry):
+                continue
+            command = str(entry.get("command") or "")
+            if "run_cursor_guard" in command.replace("\\", "/"):
+                stable_launcher = True
+            for token in command.split():
+                if "python" in token.lower() and is_ephemeral_interpreter(token):
+                    ephemeral_hits.append(token)
+    if ephemeral_hits:
+        return (
+            CoverageLabel.FAILED,
+            f"hook uses ephemeral interpreter: {ephemeral_hits[0][:80]} (D024)",
+        )
+    if stable_launcher:
+        return CoverageLabel.CONFIGURED_UNVERIFIED, "ok: hooks use ~/.scope/hooks/run_cursor_guard"
+    return CoverageLabel.CONFIGURED_UNVERIFIED, "ok: no ephemeral python in Scope hook command"
 
 
 # Core probes that must pass before doctor may say last_verify is enforced-verified (D020).
@@ -233,22 +273,28 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
         )
     )
 
+    hi_label, hi_detail = _hook_interpreter_stable(paths)
+    checks.append(DoctorCheck("hook_interpreter", hi_label, hi_detail))
+
     wrap_on, wrap_detail = _wrap_configured(paths)
-    # D021: rewriter probe proves Scope's rewrite only — never enforced-verified until
-    # Cursor-side updatedCommand honor is proven end-to-end.
+    from scope.adapters.cursor.wrap_shell import updated_command_host_status
+
+    host_label, host_detail = updated_command_host_status()
     if not wrap_on and "off" in wrap_detail:
         checks.append(DoctorCheck("shell_wrap", CoverageLabel.UNSUPPORTED, wrap_detail))
     elif wrap_on:
-        probe_note = (
-            "rewriter probe ok; Cursor-side honoring not verified"
-            if "wrap_shell_rewriter_active" in passed_probes(paths)
-            else "run scope verify for wrap rewriter probe; Cursor-side honoring not verified"
+        # D023: known Cursor builds ignore updatedCommand — never enforced.
+        label = (
+            CoverageLabel.FAILED
+            if host_label == "failed"
+            else CoverageLabel.UNSUPPORTED
         )
         checks.append(
             DoctorCheck(
                 "shell_wrap",
-                CoverageLabel.CONFIGURED_UNVERIFIED,
-                f"{wrap_detail}; {probe_note}",
+                label,
+                f"{wrap_detail}; {host_detail}; "
+                "enforcement is deny-until-scope-run at the hook (not updatedCommand)",
             )
         )
     else:

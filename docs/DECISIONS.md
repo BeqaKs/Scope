@@ -135,3 +135,18 @@ Format: short ADR-style entries. Append-only.
 
 - **Decision:** `scope run` classifies sandbox denials via stderr markers (`Operation not permitted`, `Permission denied`, etc.) as **observed**, or via sensitive argv + nonzero rc as **inferred**. Events get `permission=deny`, `blocked=true`, `rule_id=os.sandbox_deny`, and a redacted reason. `scope activity --blocked` and report top-blocked counts include these and hook `policy_decision` denials. Ordinary nonzero exits without markers/sensitive paths are not treated as blocks.
 - **Date:** 2026-12-01
+
+## D023 — Cursor 3.30.14 does not honor beforeShellExecution updatedCommand
+
+- **Decision:** Record real-host evidence (2026-12-01, Beqa Mac, Cursor 3.30.14 IDE Agents Window): hook fired and returned `updatedCommand`, but parent stayed `Cursor Helper (Plugin): extension-host Agents Window`, no `os_run`, and `~/scope-canary.txt` was written outside the workspace. **`shell_wrap` status/doctor: `failed` (known version) / `unsupported` (unproven versions) — never `enforced-verified`.** `--wrap-shell` now means **require `scope run`**: the hook **denies** any shell not already wrapped as `scope run -w <workspace> -- …`, with `agent_message` containing the exact wrapped command. `-w` must equal the hook workspace (reject `-w /`, `-w ~` when those are not the workspace).
+- **Date:** 2026-12-01
+
+## D024 — Stable hook interpreter path
+
+- **Decision:** `hooks.json` must not point at ephemeral interpreters (`/var/folders/…`, `/tmp/…`). Setup installs `~/.scope/hooks/run_cursor_guard` (shell launcher) using `resolve_stable_python()` + `PYTHONPATH` to the Scope package, and references that launcher from hooks.json. Doctor check `hook_interpreter` **fails** if a Scope hook command embeds an ephemeral python path.
+- **Date:** 2026-12-01
+
+## D025 — Shell write-outside-workspace policy
+
+- **Decision:** Detect shell redirects (`>`/`>>`), `tee`, and `cp`/`mv`/`touch`/`mkdir` (etc.) targets outside the workspace (`~`, `$HOME`, absolute, `../`). **Deny** in balanced+strict (`shell.write_outside_workspace`); **allow** in autonomous (documented soft gap). Evidence: inferred.
+- **Date:** 2026-12-01
