@@ -46,3 +46,10 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** Public statuses are only: enforced-verified / configured-unverified / advisory / unsupported / failed.
 - **Why:** Spec forbids unqualified green checks.
 - **Date:** 2026-12-01
+
+## D008 — macOS Seatbelt profile needs dyld/Cryptex + realpath
+
+- **Decision:** Rewrite `poc/profiles/scope_poc.sb` with Codex-inspired process/sysctl/mach/device defaults, Cryptex read/map paths, broad `file-read-metadata`, and `os.path.realpath` substitution; keep deny rules after allows; improve failure reporting.
+- **Why:** Beqa’s macOS 27.0.1 run exited with `returncode=-6` (SIGABRT), empty stdout/stderr. `sandbox-exec -p '(version 1)(allow default)' /bin/echo ok` worked, so the minimal deny-default profile was aborting before `/bin/sh` produced output (missing dyld/Cryptex/sysctl/mach allowances and/or non-real `/var/folders` paths).
+- **Consequence:** macOS results remain **NOT YET VERIFIED ON macOS** until `scripts/poc_macos.sh` is rerun successfully.
+- **Date:** 2026-12-01

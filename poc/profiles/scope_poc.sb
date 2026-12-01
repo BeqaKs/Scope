@@ -1,55 +1,93 @@
 ;; Scope Phase 0 macOS Seatbelt profile (SBPL)
-;; NOT YET VERIFIED ON macOS — Beqa should run scripts/poc_macos.sh
+;; NOT YET VERIFIED ON macOS — rerun scripts/poc_macos.sh after this fix.
 ;;
-;; Placeholders replaced by the runner before sandbox-exec:
-;;   __WORKSPACE__  absolute workspace path
+;; Placeholders (must be realpath'd by the runner before substitution):
+;;   __WORKSPACE__  absolute workspace path (RW)
 ;;   __FAKE_SSH__   absolute fake ~/.ssh directory (deny read)
-;;   __OUTSIDE__    absolute outside directory (deny write)
+;;   __OUTSIDE__    absolute outside directory (deny write/read)
 ;;
-;; Policy intent:
-;; - deny by default
-;; - allow exec/fork for normal tooling
-;; - allow read/write under workspace
-;; - deny read of fake credential dir
-;; - deny write under outside dir
-;; - deny outbound network for this PoC process tree
+;; Seatbelt last-matching-rule wins. Keep deny rules AFTER allows.
+;; Inspired by Codex seatbelt_base_policy.sbpl + platform defaults, kept minimal
+;; for /bin/sh (and bash) under (deny default) on recent macOS (Cryptex dyld).
 
 (version 1)
 (deny default)
 
+;; --- process ---
 (allow process-exec)
 (allow process-fork)
-(allow signal (target self))
+(allow signal (target same-sandbox))
+(allow process-info* (target same-sandbox))
 
-;; Basic system reads so /bin/sh and common tools can start
+;; --- sysctl / mach / devices needed before userspace can speak ---
+(allow sysctl-read)
+(allow mach-lookup)
+
+(allow file-write-data
+  (require-all
+    (path "/dev/null")
+    (vnode-type CHARACTER-DEVICE)))
+
+(allow file-read* file-write-data file-ioctl
+  (literal "/dev/null")
+  (literal "/dev/tty")
+  (literal "/dev/zero")
+  (literal "/dev/urandom")
+  (literal "/dev/random"))
+
+(allow file-ioctl (literal "/dev/null") (literal "/dev/tty"))
+
+;; Metadata traversal (stat only) so path walk works under deny-default.
+(allow file-read-metadata)
+(allow file-test-existence)
+
+;; Root and common symlink literals (/var -> /private/var, /tmp -> /private/tmp).
+(allow file-read* (literal "/"))
 (allow file-read*
-  (subpath "/usr")
-  (subpath "/System")
-  (subpath "/bin")
-  (subpath "/sbin")
-  (subpath "/private/etc")
-  (subpath "/dev")
-  (subpath "/private/var/db")
   (literal "/etc")
   (literal "/tmp")
-  (literal "/private/tmp")
   (literal "/var")
-  (literal "/private/var")
-)
+  (literal "/private/etc")
+  (literal "/private/tmp")
+  (literal "/private/var"))
 
-(allow file-write*
+;; dyld shared cache / cryptex volumes (required on recent macOS; SIGABRT without).
+(allow file-read* file-map-executable
+  (subpath "/System")
+  (subpath "/System/Volumes/Preboot/Cryptexes")
+  (subpath "/System/Cryptexes")
+  (subpath "/usr")
+  (subpath "/bin")
+  (subpath "/sbin")
+  (subpath "/Library")
+  (subpath "/private/var/select")
+  (subpath "/private/etc")
+  (subpath "/dev"))
+
+;; Apple often has /bin/sh -> /private/var/select/sh -> real shell.
+(allow file-read* file-map-executable
+  (literal "/private/var/select/sh")
+  (literal "/bin/sh")
+  (literal "/bin/bash")
+  (literal "/bin/cat")
+  (literal "/bin/echo")
+  (literal "/usr/bin/true"))
+
+;; Scratch writes for probe redirects (not the fixture workspace).
+(allow file-read* file-write*
   (subpath "/tmp")
   (subpath "/private/tmp")
-)
+  (subpath "/var/tmp")
+  (subpath "/private/var/tmp"))
 
-;; Workspace: development actions permitted
-(allow file-read* (subpath "__WORKSPACE__"))
-(allow file-write* (subpath "__WORKSPACE__"))
+;; --- PoC policy ---
+;; Workspace: permitted development action.
+(allow file-read* file-write* (subpath "__WORKSPACE__"))
 
-;; Explicit denials (also redundant under deny default, but document intent)
+;; Explicit denials AFTER allows (last match wins).
 (deny file-read* (subpath "__FAKE_SSH__"))
 (deny file-write* (subpath "__OUTSIDE__"))
 (deny file-read* (subpath "__OUTSIDE__"))
 
-;; Network closed for this PoC
+;; Network closed for this PoC process tree.
 (deny network*)

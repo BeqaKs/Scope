@@ -41,6 +41,15 @@ scripts/poc_macos.sh
 allow_workspace_write:PASS:hello from sandboxed write
 deny_ssh_read:PASS:blocked
 deny_outside_write:PASS:blocked
+returncode=0
 ```
 
 `sandbox-exec` may print a deprecation warning; that is expected.
+
+### Known failure mode (fixed in tree, pending Mac re-verify)
+
+An earlier profile aborted with `returncode=-6` (SIGABRT) and empty stdout/stderr on macOS 27.0.1. Causes addressed in the current profile/runner:
+
+1. Fixture paths are `realpath`'d (`/var/folders/...` → `/private/var/folders/...`)
+2. Deny-default base now allows Cryptex/dyld paths, `sysctl-read`, `mach-lookup`, `/dev` basics, and broad `file-read-metadata`
+3. Failures print `returncode` / signal name, keep `scope_poc.rendered.sb`, and hint at `log stream` Sandbox denials
