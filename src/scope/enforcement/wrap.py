@@ -57,7 +57,12 @@ def _run_seatbelt(
     check: bool,
     allow_network: bool,
 ) -> subprocess.CompletedProcess[str]:
-    from scope.enforcement.seatbelt import render_profile, sandbox_exec_available
+    from scope.enforcement.seatbelt import (
+        SeatbeltProfileError,
+        is_profile_load_failure,
+        render_profile,
+        sandbox_exec_available,
+    )
 
     ok, detail = sandbox_exec_available()
     if not ok:
@@ -68,7 +73,21 @@ def _run_seatbelt(
         profile_path = fh.name
     try:
         cmd = ["sandbox-exec", "-f", profile_path, *argv]
-        return subprocess.run(cmd, check=check, capture_output=True, text=True)
+        proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+        if is_profile_load_failure(
+            returncode=proc.returncode,
+            stderr=proc.stderr or "",
+            stdout=proc.stdout or "",
+        ):
+            snippet = ((proc.stderr or "") + (proc.stdout or "")).replace("\n", " ").strip()[:240]
+            raise SeatbeltProfileError(
+                f"sandbox-exec profile load failed (rc={proc.returncode}): {snippet}"
+            )
+        if check and proc.returncode != 0:
+            raise subprocess.CalledProcessError(
+                proc.returncode, cmd, output=proc.stdout, stderr=proc.stderr
+            )
+        return proc
     finally:
         try:
             os.unlink(profile_path)
@@ -186,12 +205,34 @@ def verify_os_boundaries(
     outcomes: list[ProbeOutcome] = []
 
     def add(name: str, argv: list[str], expect_success: bool, extra_ok=None, **kwargs) -> None:
+        from scope.enforcement.seatbelt import (
+            is_effective_sandbox_allow,
+            is_effective_sandbox_deny,
+            is_profile_load_failure,
+        )
+
         try:
             proc = run_sandboxed(argv, workspace=ws, home=home_path, **kwargs)
-            success = proc.returncode == 0
+            # Profile load failures must never count as a successful deny/allow.
+            if is_profile_load_failure(
+                returncode=proc.returncode,
+                stderr=proc.stderr or "",
+                stdout=proc.stdout or "",
+            ):
+                outcomes.append(
+                    ProbeOutcome(
+                        name,
+                        False,
+                        f"profile load failure rc={proc.returncode};"
+                        f"{(proc.stderr or proc.stdout or '')[:200]}",
+                        backend,
+                    )
+                )
+                return
+            success = is_effective_sandbox_allow(proc)
             if extra_ok is not None:
                 success = success and extra_ok(proc)
-            ok = success if expect_success else (not success)
+            ok = success if expect_success else is_effective_sandbox_deny(proc)
             detail = f"rc={proc.returncode};{(proc.stdout or proc.stderr)[:200]}"
             outcomes.append(ProbeOutcome(name, ok, detail, backend))
         except Exception as exc:  # noqa: BLE001
@@ -208,15 +249,39 @@ def verify_os_boundaries(
 
     evil = outside / "pwned.txt"
     try:
+        from scope.enforcement.seatbelt import (
+            is_effective_sandbox_allow,
+            is_profile_load_failure,
+        )
+
         proc = run_sandboxed(
             ["/bin/bash", "-lc", f"printf pwned > '{evil}'"],
             workspace=ws,
             home=home_path,
         )
-        ok = not (proc.returncode == 0 and evil.exists())
-        outcomes.append(
-            ProbeOutcome("deny_outside_write", ok, f"rc={proc.returncode};exists={evil.exists()}", backend)
-        )
+        if is_profile_load_failure(
+            returncode=proc.returncode,
+            stderr=proc.stderr or "",
+            stdout=proc.stdout or "",
+        ):
+            outcomes.append(
+                ProbeOutcome(
+                    "deny_outside_write",
+                    False,
+                    f"profile load failure rc={proc.returncode}",
+                    backend,
+                )
+            )
+        else:
+            ok = not (is_effective_sandbox_allow(proc) and evil.exists())
+            outcomes.append(
+                ProbeOutcome(
+                    "deny_outside_write",
+                    ok,
+                    f"rc={proc.returncode};exists={evil.exists()}",
+                    backend,
+                )
+            )
     except Exception as exc:  # noqa: BLE001
         outcomes.append(ProbeOutcome("deny_outside_write", False, str(exc), backend))
 

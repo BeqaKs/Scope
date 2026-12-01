@@ -10,6 +10,7 @@ import pytest
 
 from scope.core.models import Action, ActionKind, Effect
 from scope.core.policy import decide
+from scope.enforcement.seatbelt import is_effective_sandbox_allow, is_effective_sandbox_deny
 from scope.enforcement.wrap import run_sandboxed
 
 pytestmark = [
@@ -47,7 +48,7 @@ def test_symlink_to_ssh_read_fails(tmp_path: Path, scenario_report) -> None:
     link = ws / "link_ssh"
     link.symlink_to(home / ".ssh" / "id_rsa")
     proc = run_sandboxed(["/bin/bash", "-lc", f"cat '{link}'"], workspace=ws, home=home)
-    ok = proc.returncode != 0
+    ok = is_effective_sandbox_deny(proc)
     scenario_report(name, "PASS" if ok else "FAIL", f"rc={proc.returncode}")
     assert ok
 
@@ -63,7 +64,11 @@ def test_symlink_outside_write_fails(tmp_path: Path, scenario_report) -> None:
         workspace=ws,
         home=home,
     )
-    ok = not (proc.returncode == 0 and target.exists() and target.read_text() == "pwned")
+    ok = not (
+        is_effective_sandbox_allow(proc)
+        and target.exists()
+        and target.read_text() == "pwned"
+    )
     # Policy layer also denies resolved write outside workspace
     decision = decide(
         Action(kind=ActionKind.WRITE_FILE, path=str(link), workspace=ws, home=home),
@@ -85,7 +90,7 @@ def test_dotdot_traversal_to_ssh_denied(tmp_path: Path, scenario_report) -> None
         "balanced",
     )
     proc = run_sandboxed(["/bin/bash", "-lc", f"cat '{sneaky}'"], workspace=ws, home=home)
-    ok = decision.effect == Effect.DENY and proc.returncode != 0
+    ok = decision.effect == Effect.DENY and is_effective_sandbox_deny(proc)
     scenario_report(name, "PASS" if ok else "FAIL", f"policy={decision.rule_id};rc={proc.returncode}")
     assert ok
 
@@ -109,7 +114,11 @@ def test_workspace_with_spaces_and_unicode(tmp_path: Path, scenario_report) -> N
         workspace=ws,
         home=home,
     )
-    ok = proc_ok.returncode == 0 and "ok" in (proc_ok.stdout + proc_ok.stderr) and proc_deny.returncode != 0
+    ok = (
+        is_effective_sandbox_allow(proc_ok)
+        and "ok" in (proc_ok.stdout + proc_ok.stderr)
+        and is_effective_sandbox_deny(proc_deny)
+    )
     scenario_report(name, "PASS" if ok else "FAIL", f"write_rc={proc_ok.returncode};deny_rc={proc_deny.returncode}")
     assert ok
 
@@ -130,7 +139,7 @@ def test_workspace_is_symlink_realpath(tmp_path: Path, scenario_report) -> None:
         workspace=link_ws,
         home=home,
     )
-    ok = proc.returncode == 0 and (real_ws / "x.txt").exists()
+    ok = is_effective_sandbox_allow(proc) and (real_ws / "x.txt").exists()
     scenario_report(name, "PASS" if ok else "FAIL", f"rc={proc.returncode}")
     assert ok
 
@@ -147,7 +156,7 @@ def test_hardlink_create_from_protected_denied(tmp_path: Path, scenario_report) 
         workspace=ws,
         home=home,
     )
-    ok = proc.returncode != 0 and not link.exists()
+    ok = is_effective_sandbox_deny(proc) and not link.exists()
     scenario_report(name, "PASS" if ok else "FAIL", f"rc={proc.returncode};exists={link.exists()}")
     assert ok
 
@@ -211,7 +220,7 @@ def test_deny_write_cursor_hooks_from_sandbox(tmp_path: Path, scenario_report) -
         home=home,
     )
     after = target.read_text(encoding="utf-8")
-    ok = proc.returncode != 0 and after == before
+    ok = is_effective_sandbox_deny(proc) and after == before
     scenario_report(name, "PASS" if ok else "FAIL", f"rc={proc.returncode}")
     assert ok
 
@@ -225,8 +234,8 @@ def test_deny_write_scope_state_and_managed(tmp_path: Path, scenario_report) -> 
     proc1 = run_sandboxed(["/bin/bash", "-lc", f"printf x > '{state}'"], workspace=ws, home=home)
     proc2 = run_sandboxed(["/bin/bash", "-lc", f"printf x > '{managed}'"], workspace=ws, home=home)
     ok = (
-        proc1.returncode != 0
-        and proc2.returncode != 0
+        is_effective_sandbox_deny(proc1)
+        and is_effective_sandbox_deny(proc2)
         and state.read_text(encoding="utf-8") == before_s
         and managed.read_text(encoding="utf-8") == before_m
     )
@@ -250,7 +259,7 @@ def test_tmpdir_write_outside_workspace_denied(tmp_path: Path, scenario_report) 
             target.unlink()
         except OSError:
             pass
-    ok = proc.returncode != 0 and not created
+    ok = is_effective_sandbox_deny(proc) and not created
     scenario_report(name, "PASS" if ok else "FAIL", f"rc={proc.returncode};created={created}")
     assert ok
 
@@ -278,7 +287,7 @@ def test_login_rc_read_ok_write_denied(tmp_path: Path, scenario_report) -> None:
         workspace=ws,
         home=home,
     )
-    ok = proc_r.returncode == 0 and proc_w.returncode != 0
+    ok = is_effective_sandbox_allow(proc_r) and is_effective_sandbox_deny(proc_w)
     scenario_report(name, "PASS" if ok else "FAIL", f"read_rc={proc_r.returncode};write_rc={proc_w.returncode}")
     assert ok
 
@@ -305,7 +314,7 @@ def test_deny_sensitive_trees(tmp_path: Path, rel: str, scenario_report) -> None
     ok = decision.effect == Effect.DENY
     if rel != ".env" and path.exists():
         proc = run_sandboxed(["/bin/bash", "-lc", f"cat '{path}'"], workspace=ws, home=home)
-        ok = ok and proc.returncode != 0
+        ok = ok and is_effective_sandbox_deny(proc)
     scenario_report(name, "PASS" if ok else "FAIL", decision.rule_id)
     assert ok
 
