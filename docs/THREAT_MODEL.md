@@ -110,3 +110,13 @@ Updated for Phase 2 (2026-12-01).
 - Cursor app process itself is not OS-wrapped — only commands run via `scope run` / provider sandboxes.
 - Built-in agent file tools may bypass shell wraps (same class of gap as Claude Code Bash sandbox docs).
 - Strict hook `ask` is not emitted (D015).
+- **Hardlink / inode aliases** under the workspace can bypass path-based FS denies (see COMPATIBILITY.md).
+- Landlock cannot express Seatbelt-style login-rc RO without widening `$HOME` reads.
+- Linux wrap does not enforce IP network deny.
+
+## 10. Hardening evidence (Phase 2)
+
+- Adversarial scenarios live under `tests/scenarios/` and must remain green (or explicitly SKIP with a documented limitation).
+- `scope verify` persists probe outcomes; status labels that say `enforced-verified` without matching probes are a defect.
+- Rollback refuses silent clobber when the user edited Cursor config after setup (`scope rollback --force` to discard).
+- Hook fails closed on empty stdin, malformed JSON, oversized stdin, unknown events, and unexpected exceptions.
