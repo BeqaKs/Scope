@@ -1,9 +1,9 @@
 """Claude Code PreToolUse hook — same policy engine as Cursor; Claude JSON I/O.
 
-Docs (code.claude.com/docs/en/hooks): exit 2 blocks; exit 0 + hookSpecificOutput
-with permissionDecision deny/allow; updatedInput can rewrite tool args but is
-**configured-unverified** until a live Mac test — wrap mode uses deny-until-
-scope-run with /bin/bash -c hints (same model as Cursor D023).
+Docs (code.claude.com/docs/en/hooks): exit 2 blocks; exit 0 with no stdout means
+no decision (normal permission flow). Explicit permissionDecision "allow" skips
+Claude ask prompts — Scope never emits it (D031). Deny only; wrap mode uses
+deny-until-scope-run with /bin/bash -c hints.
 """
 
 from __future__ import annotations
@@ -76,17 +76,6 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _claude_response(permission: str, reason: str) -> dict[str, Any]:
-    decision = "deny" if permission == "deny" else "allow"
-    return {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": decision,
-            "permissionDecisionReason": reason,
-        }
-    }
-
-
 def _log_decision(
     payload: dict[str, Any],
     result: dict[str, Any],
@@ -113,6 +102,7 @@ def _log_decision(
             "path": str(payload.get("file_path") or "")[:500],
             "tool_name": str(payload.get("tool_name") or ""),
             "wrap": result.get("rule_id") == "shell.require_scope_run",
+            "wire": "deny" if result.get("permission") == "deny" else "passthrough",
         }
         if workspace_source:
             kwargs["workspace_source"] = workspace_source
@@ -142,6 +132,8 @@ def evaluate(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> int:
+    from scope.adapters.hook_wire import claude_or_codex_wire
+
     payload: dict[str, Any] = {}
     try:
         raw_text = sys.stdin.read(_MAX_STDIN_BYTES + 1)
@@ -171,26 +163,24 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
 
-    reason = (
-        str(result.get("agent_message") or "")
-        or str(result.get("user_message") or "")
-        or str(result.get("reason") or "")
-        or "Scope policy"
-    )
-    out = _claude_response(str(result.get("permission") or "deny"), reason)
-    try:
-        json.dump(out, sys.stdout)
-        sys.stdout.write("\n")
-    except OSError:
-        return 2
-
-    if result.get("permission") == "deny":
+    stdout, code = claude_or_codex_wire(result)
+    if stdout:
+        try:
+            sys.stdout.write(stdout)
+        except OSError:
+            return 2
+    if code == 2:
+        reason = (
+            str(result.get("agent_message") or "")
+            or str(result.get("user_message") or "")
+            or str(result.get("reason") or "")
+            or "Scope policy"
+        )
         try:
             print(reason, file=sys.stderr)
         except OSError:
             pass
-        return 2
-    return 0
+    return code
 
 
 if __name__ == "__main__":

@@ -91,7 +91,10 @@ def claude_status_rows(paths: ScopePaths) -> list[StatusRow]:
             ),
             hook=CoverageLabel.ADVISORY,
             os_enforced=CoverageLabel.UNSUPPORTED,
-            detail="Merge never removes deny/ask entries; may set blockWritesOutsideWorkingDirectories",
+            detail=(
+                "Merge never removes deny/ask; D031: policy allow is wire passthrough "
+                "(no permissionDecision allow) so Claude ask prompts still apply"
+            ),
             adapter=aid,
         ),
     ]

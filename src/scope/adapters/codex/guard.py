@@ -1,7 +1,8 @@
-"""Codex PreToolUse hook — same policy engine; Codex JSON decision shape.
+"""Codex PreToolUse hook — same policy engine; deny-only wire (D031).
 
 Requires the user to trust the hook via Codex `/hooks` before it runs.
-Until a live trusted session is verified, label remains configured-unverified.
+Policy allow → empty stdout / exit 0 so Codex's own approval_policy still applies.
+Never emit permissionDecision allow (would loosen provider limits).
 """
 
 from __future__ import annotations
@@ -52,17 +53,6 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _codex_response(permission: str, reason: str) -> dict[str, Any]:
-    decision = "deny" if permission == "deny" else "allow"
-    return {
-        "hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": decision,
-            "permissionDecisionReason": reason,
-        }
-    }
-
-
 def _log_decision(payload: dict[str, Any], result: dict[str, Any], *, profile_name: str) -> None:
     try:
         from scope.activity.recorder import ActivityRecorder
@@ -83,6 +73,7 @@ def _log_decision(payload: dict[str, Any], result: dict[str, Any], *, profile_na
             or "",
             command=str(payload.get("command") or "")[:500],
             path=str(payload.get("file_path") or "")[:500],
+            wire="deny" if result.get("permission") == "deny" else "passthrough",
         )
     except Exception:  # noqa: BLE001
         pass
@@ -100,6 +91,8 @@ def evaluate(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> int:
+    from scope.adapters.hook_wire import claude_or_codex_wire
+
     payload: dict[str, Any] = {}
     try:
         raw_text = sys.stdin.read(_MAX_STDIN_BYTES + 1)
@@ -129,25 +122,24 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
 
-    reason = (
-        str(result.get("agent_message") or "")
-        or str(result.get("user_message") or "")
-        or str(result.get("reason") or "")
-        or "Scope policy"
-    )
-    out = _codex_response(str(result.get("permission") or "deny"), reason)
-    try:
-        json.dump(out, sys.stdout)
-        sys.stdout.write("\n")
-    except OSError:
-        return 2
-    if result.get("permission") == "deny":
+    stdout, code = claude_or_codex_wire(result)
+    if stdout:
+        try:
+            sys.stdout.write(stdout)
+        except OSError:
+            return 2
+    if code == 2:
+        reason = (
+            str(result.get("agent_message") or "")
+            or str(result.get("user_message") or "")
+            or str(result.get("reason") or "")
+            or "Scope policy"
+        )
         try:
             print(reason, file=sys.stderr)
         except OSError:
             pass
-        return 2
-    return 0
+    return code
 
 
 if __name__ == "__main__":

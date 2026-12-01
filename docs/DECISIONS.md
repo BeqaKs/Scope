@@ -177,3 +177,10 @@ Format: short ADR-style entries. Append-only.
 
 - **Decision:** Map Scope profiles onto Codex `sandbox_mode` / `approval_policy` in `~/.codex/config.toml` with tighten-only semantics. Detect **CLI and app separately** and report honestly when `codex` is missing from PATH. Optionally install `~/.codex/hooks.json` PreToolUse; Codex requires `/hooks` trust — per-command Scope policy stays `configured-unverified` / `unsupported` until a trusted live session. Never loosen existing Codex settings.
 - **Date:** 2026-12-01
+
+## D031 — Never emit PreToolUse permissionDecision allow (preserve provider limits)
+
+- **Context:** Beqa Mac (9b7acb2): Claude Code PreToolUse `permissionDecision: "allow"` skipped Claude’s own ask prompts / user `ask:` rules — Scope was loosening provider limits.
+- **Decision:** Claude Code and Codex hooks emit **deny** (exit 2 + JSON) or optional explicit **ask** only. Policy **allow** → exit **0** with **empty stdout** (documented no-decision / normal permission flow). Never emit `permissionDecision: "allow"`.
+- **Cursor:** Keep emitting `permission: "allow"` JSON. Cursor docs: exit 0 with invalid/empty JSON can block under `failClosed`. Forum evidence (Cursor staff): hook `allow`/`ask` do **not** reliably bypass Cursor’s own approval/allowlist — only `deny` is enforced. Prefer no-op if Cursor later documents a silent allow; until then JSON allow is required and does not loosen Cursor limits the way Claude’s allow does.
+- **Date:** 2026-12-01

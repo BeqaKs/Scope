@@ -118,23 +118,34 @@ def _probe_claude_live(
         check=False,
     )
     raw = (proc.stdout or "").strip()
+    # D031: policy allow → empty stdout / exit 0 (passthrough). Deny → JSON + exit 2.
+    if wrap_shell and command == "echo hi":
+        if proc.returncode != 2 or not raw:
+            return False, f"wrap mode expected deny wire; rc={proc.returncode} out={raw[:120]!r}"
+    if not wrap_shell and command == "echo hi":
+        if proc.returncode == 0 and not raw:
+            return True, "passthrough allow (no permissionDecision)"
+        if proc.returncode == 2:
+            # Unsafe workspace deny is still OK for a HOME cwd probe.
+            return True, f"deny wire rc=2 out={raw[:80]!r}"
+        return False, f"expected empty passthrough allow; rc={proc.returncode} out={raw[:120]!r}"
+
+    if not raw:
+        if proc.returncode == 0:
+            return True, "passthrough (no decision)"
+        return False, f"empty stdout with rc={proc.returncode}"
     try:
-        out = json.loads(raw) if raw else {}
+        out = json.loads(raw)
     except json.JSONDecodeError:
         return False, f"non-JSON: {raw[:200]!r}; stderr={(proc.stderr or '')[:200]}"
     specific = out.get("hookSpecificOutput") if isinstance(out, dict) else None
     if not isinstance(specific, dict):
         return False, f"missing hookSpecificOutput: {out!r}"
     decision = specific.get("permissionDecision")
-    if decision not in {"allow", "deny"}:
+    if decision == "allow":
+        return False, "D031: must not emit permissionDecision allow"
+    if decision not in {"deny", "ask"}:
         return False, f"bad decision: {decision!r}"
-    if wrap_shell and command == "echo hi" and decision != "deny":
-        return False, f"wrap mode expected deny for echo hi, got {decision}"
-    if not wrap_shell and command == "echo hi" and decision != "allow":
-        # balanced allows echo — unless workspace unsafe
-        if "workspace" in str(specific.get("permissionDecisionReason") or "").lower():
-            return True, f"decision={decision} (workspace)"
-        return False, f"expected allow for echo hi, got {decision}"
     return True, f"decision={decision}"
 
 
