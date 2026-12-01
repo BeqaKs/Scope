@@ -31,8 +31,14 @@ class ScopeState(BaseModel):
 def load_state(paths: ScopePaths) -> ScopeState | None:
     if not paths.state_file.is_file():
         return None
-    data = json.loads(paths.state_file.read_text(encoding="utf-8"))
-    return ScopeState.model_validate(data)
+    try:
+        data = json.loads(paths.state_file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    try:
+        return ScopeState.model_validate(data)
+    except Exception:
+        return None
 
 
 def save_state(paths: ScopePaths, state: ScopeState) -> None:

@@ -131,14 +131,25 @@ def profiles_cmd() -> None:
 
 
 @app.command("rollback")
-def rollback_cmd() -> None:
+def rollback_cmd(
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="Discard post-setup Cursor edits that conflict with Scope's last apply.",
+    ),
+) -> None:
     """Restore Cursor config to the pre-Scope backup and clear install state."""
+    from scope.adapters.cursor.apply import RollbackConflictError
+
     paths = _paths()
     try:
-        restored = rollback_to_original(paths)
+        restored = rollback_to_original(paths, force=force)
     except FileNotFoundError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
+    except RollbackConflictError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
     typer.echo("Rolled back to pre-Scope Cursor config.")
     for path in restored:
         typer.echo(f"Restored: {path}")
@@ -207,14 +218,17 @@ def verify_cmd() -> None:
     """Run safe OS boundary probes in a temp fixture (never real credentials)."""
     from scope.activity.recorder import ActivityRecorder
     from scope.core.models import EvidenceKind
+    from scope.enforcement.probes import save_probe_results
     from scope.enforcement.wrap import verify_os_boundaries
 
     paths = _paths()
     outcomes = verify_os_boundaries(home=None, workspace=None)
+    save_probe_results(paths, outcomes)
     all_ok = True
     for item in outcomes:
         flag = "PASS" if item.ok else "FAIL"
         typer.echo(f"{item.name}:{flag}:{item.backend}:{item.detail}")
+        # Skipped probes are recorded ok=True with detail starting with skipped:
         all_ok = all_ok and item.ok
         ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
             "os_verify",
@@ -227,6 +241,7 @@ def verify_cmd() -> None:
     if not all_ok:
         raise typer.Exit(code=1)
     typer.echo("OS boundary probes: all PASS")
+    typer.echo(f"Probe cache: {paths.scope_home / 'last_verify.json'}")
 
 
 def main() -> None:

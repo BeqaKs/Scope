@@ -97,3 +97,15 @@ def is_sandbox_managed(paths: ScopePaths, sandbox_doc: dict[str, Any] | None) ->
         return True
     data = load_manifest(paths)
     return bool(data.get("sandbox_keys"))
+
+
+def save_last_applied_hashes(paths: ScopePaths, hashes: dict[str, str]) -> None:
+    data = load_manifest(paths)
+    data["last_applied_hashes"] = hashes
+    save_manifest(paths, data)
+
+
+def load_last_applied_hashes(paths: ScopePaths) -> dict[str, str]:
+    data = load_manifest(paths)
+    raw = data.get("last_applied_hashes") or {}
+    return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
