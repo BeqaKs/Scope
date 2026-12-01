@@ -267,12 +267,41 @@ def run_cmd(
     except Exception as exc:  # noqa: BLE001
         typer.secho(f"OS sandbox unavailable (fail closed): {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
-    ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
-        "os_run",
-        evidence=EvidenceKind.OBSERVED,
+
+    from scope.activity.denials import classify_os_run_denial
+
+    denial = classify_os_run_denial(
         argv=list(command),
         returncode=proc.returncode,
-        workspace=str(workspace),
+        stderr=proc.stderr or "",
+        stdout=proc.stdout or "",
+    )
+    emit_kwargs: dict = {
+        "argv": list(command),
+        "returncode": proc.returncode,
+        "workspace": str(workspace),
+    }
+    if denial:
+        emit_kwargs.update(
+            {
+                "blocked": True,
+                "permission": "deny",
+                "rule_id": denial.rule_id,
+                "reason": denial.reason,
+            }
+        )
+        evidence = (
+            EvidenceKind.OBSERVED if denial.evidence == "observed" else EvidenceKind.INFERRED
+        )
+    else:
+        evidence = EvidenceKind.OBSERVED
+        if proc.returncode == 0:
+            emit_kwargs["permission"] = "allow"
+
+    ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+        "os_run",
+        evidence=evidence,
+        **emit_kwargs,
     )
     if proc.stdout:
         typer.echo(proc.stdout, nl=not proc.stdout.endswith("\n"))

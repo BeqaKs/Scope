@@ -68,4 +68,5 @@ Never collapse the three columns into a single green check. Example:
 | --- | --- |
 | **Activity history** | Advisory (logging ≠ enforcement). Redacted; corrupt lines skipped (D018). |
 | **Doctor** | Labels only; `enforced-verified` requires session probes (D020). |
-| **Shell wrap via scope run** | Opt-in (D017). Rewriter probe can be `enforced-verified`; host honor of `updatedCommand` remains `configured-unverified` until Cursor-side proof exists. |
+| **Shell wrap via scope run** | Opt-in (D017/D021). Rewriter probe ≠ host enforcement; label stays `configured-unverified` (“Cursor-side honoring not verified”) until end-to-end proof. |
+| **OS deny in activity** | `scope run` sandbox denials recorded as blocked (`os.sandbox_deny`) with observed/inferred evidence (D022). |

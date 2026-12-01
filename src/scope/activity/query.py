@@ -46,6 +46,8 @@ def _event_ts(event: dict[str, Any]) -> datetime | None:
 
 
 def _is_blocked(event: dict[str, Any]) -> bool:
+    if event.get("blocked") is True:
+        return True
     if event.get("permission") == "deny":
         return True
     if event.get("effect") == "deny":
@@ -53,6 +55,9 @@ def _is_blocked(event: dict[str, Any]) -> bool:
     if event.get("ok") is False and event.get("type") in {"os_verify", "os_run", "hardlink_preflight"}:
         return True
     if event.get("action") == "refuse":
+        return True
+    # Sandbox denial recorded on os_run (returncode alone is not enough — see denials.py).
+    if event.get("type") == "os_run" and event.get("rule_id") == "os.sandbox_deny":
         return True
     return False
 
@@ -147,8 +152,9 @@ def summarize_activity(result: ActivityQueryResult) -> dict[str, Any]:
     for event in result.events:
         t = str(event.get("type") or "unknown")
         by_type[t] = by_type.get(t, 0) + 1
-        if _is_blocked(event):
-            blocked += 1
+        if not _is_blocked(event):
+            continue
+        blocked += 1
         rule = str(event.get("rule_id") or "")
         if rule:
             by_rule[rule] = by_rule.get(rule, 0) + 1
