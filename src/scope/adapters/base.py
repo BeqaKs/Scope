@@ -34,14 +34,28 @@ ADAPTER_CLI_NAMES: dict[str, AdapterId] = {
     "codex": AdapterId.CODEX,
 }
 
+ADAPTER_DISPLAY_NAMES: dict[AdapterId, str] = {
+    AdapterId.CURSOR: "Cursor",
+    AdapterId.CLAUDE_CODE: "Claude Code",
+    AdapterId.CODEX: "Codex",
+}
+
 
 def parse_adapter_id(raw: str) -> AdapterId:
     key = raw.strip().lower().replace(" ", "-")
     if key not in ADAPTER_CLI_NAMES:
         raise ValueError(
-            f"unknown adapter {raw!r}; expected cursor | claude-code | codex"
+            f"unknown adapter {raw!r}; expected cursor | claude-code | codex | all"
         )
     return ADAPTER_CLI_NAMES[key]
+
+
+def parse_adapter_ids(raw: str) -> list[AdapterId]:
+    """Parse one adapter or `all` (Cursor + Claude Code + Codex)."""
+    key = raw.strip().lower().replace(" ", "-")
+    if key == "all":
+        return [AdapterId.CURSOR, AdapterId.CLAUDE_CODE, AdapterId.CODEX]
+    return [parse_adapter_id(raw)]
 
 
 @dataclass(frozen=True)

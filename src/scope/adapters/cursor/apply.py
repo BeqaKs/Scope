@@ -348,14 +348,22 @@ class RollbackConflictError(RuntimeError):
     """Cursor config changed after Scope's last apply; refusing silent clobber."""
 
 
+_CURSOR_HASH_NAMES = frozenset({"hooks.json", "sandbox.json", "permissions.json"})
+
+
 def detect_rollback_conflicts(paths: ScopePaths) -> list[str]:
-    """Return Cursor filenames that differ from Scope's last applied hashes."""
+    """Return Cursor filenames that differ from Scope's last applied hashes.
+
+    Ignores non-Cursor keys in the shared last-applied hash map (Claude/Codex).
+    """
     expected = load_last_applied_hashes(paths)
     if not expected:
         return []
     layout = detect_cursor(paths)
     conflicts: list[str] = []
     for name, digest in expected.items():
+        if name not in _CURSOR_HASH_NAMES:
+            continue
         path = layout.user_dir / name
         if not path.is_file():
             conflicts.append(name)

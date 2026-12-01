@@ -6,10 +6,34 @@ import os
 from pathlib import Path
 
 UNSAFE_WORKSPACE_RULE = "workspace.unsafe"
-UNSAFE_WORKSPACE_MESSAGE = (
-    "Open a project folder in Cursor; Scope won't sandbox your whole home "
-    "(or /, /Users, /tmp, or protected home folders)."
-)
+
+_ADAPTER_LABELS = {
+    "cursor": "Cursor",
+    "claude_code": "Claude Code",
+    "claude-code": "Claude Code",
+    "codex": "Codex",
+}
+
+
+def adapter_product_label(adapter: str | None = None) -> str:
+    """Human name for the active adapter, or a neutral fallback."""
+    raw = (adapter if adapter is not None else os.environ.get("SCOPE_ADAPTER", "")).strip()
+    key = raw.lower().replace(" ", "_")
+    return _ADAPTER_LABELS.get(key) or _ADAPTER_LABELS.get(key.replace("-", "_")) or ""
+
+
+def unsafe_workspace_message(*, adapter: str | None = None) -> str:
+    """Deny copy for unsafe workspaces — never hard-codes a single product."""
+    label = adapter_product_label(adapter)
+    where = label if label else "your editor/agent"
+    return (
+        f"Open a project folder in {where}; Scope won't sandbox your whole home "
+        "(or /, /Users, /tmp, or protected home folders)."
+    )
+
+
+# Back-compat alias (neutral wording; prefer unsafe_workspace_message()).
+UNSAFE_WORKSPACE_MESSAGE = unsafe_workspace_message()
 
 # Top-level names under $HOME that must never be the workspace root.
 _PROTECTED_HOME_TOP = frozenset(
@@ -89,16 +113,19 @@ def refuse_unsafe_workspace(
     path: Path | str,
     *,
     home: Path | str | None = None,
+    adapter: str | None = None,
 ) -> None:
     """Raise ValueError when path is not a safe Scope workspace."""
     bad, reason = is_unsafe_workspace(path, home=home)
     if bad:
-        raise ValueError(f"{UNSAFE_WORKSPACE_MESSAGE} ({reason})")
+        raise ValueError(f"{unsafe_workspace_message(adapter=adapter)} ({reason})")
 
 
-def unsafe_workspace_hook_response(*, detail: str = "") -> dict[str, str]:
+def unsafe_workspace_hook_response(
+    *, detail: str = "", adapter: str | None = None
+) -> dict[str, str]:
     """Deny response with NO wrap hint (agents must open a real project folder)."""
-    msg = UNSAFE_WORKSPACE_MESSAGE
+    msg = unsafe_workspace_message(adapter=adapter)
     if detail:
         msg = f"{msg} [{detail}]"
     return {
