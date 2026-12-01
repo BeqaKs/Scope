@@ -108,6 +108,7 @@ Axes: **hook policy** (Scope PreToolUse / beforeShell*), **OS sandbox** (provide
 | **Wrap (deny-until-scope-run)** | `configured-unverified` hook; `updatedCommand` **`failed`** on 3.30.14 (D023) | `configured-unverified`; `updatedInput` documented but **not relied on** until live proof | N/A for config-only; hook wrap same as others if trusted |
 | **Rollback** | Byte-identical restore of hooks/sandbox/permissions — fixture-tested | Byte-identical `settings.json` — fixture-tested (`p4.claude_rollback_byte_identical`) | Byte-identical `config.toml` (+ hooks.json cleanup) — fixture-tested |
 | **Preserve provider limits** | Merge never strips user hooks; sandbox keys side-manifest | Never removes `permissions.deny`/`ask`; may set `blockWritesOutsideWorkingDirectories` | Never loosens `sandbox_mode` / `approval_policy` (tighten only) |
+| **Hook allow vs provider ask** | Cursor: emit `permission: allow` JSON (schema required; allow does **not** bypass Cursor approval — forum/D031) | Claude: **passthrough** on policy allow (empty stdout / exit 0); **never** `permissionDecision: allow` (D031 — would skip ask prompts) | Codex hooks: same passthrough as Claude (D031); trust via `/hooks` still required |
 | **Detect honesty** | `~/.cursor` | CLI (`claude` / `~/.local/bin/claude`) + `~/.claude` | **CLI and app separately** (`codex` on PATH vs `~/.codex` / app bundle) |
 | **Activity `adapter` field** | `cursor` | `claude_code` | `codex` |
 

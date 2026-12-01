@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 from scope.adapters.claude_code.guard import evaluate as claude_evaluate
 from scope.adapters.claude_code.settings_merge import is_scope_matcher_group
 from scope.adapters.codex.config_merge import read_string_setting
+from scope.adapters.hook_wire import claude_or_codex_wire, wire_has_permission_decision
 from scope.cli.main import app
 from scope.config.paths import scope_paths
 
@@ -138,6 +139,63 @@ def test_claude_deny_outside_write(fake_home: Path, scenario_report) -> None:
     )
     ok = result.get("permission") == "deny"
     scenario_report(name, "PASS" if ok else "FAIL", str(result.get("rule_id")))
+    assert ok
+
+
+def test_claude_allow_is_passthrough(fake_home: Path, scenario_report) -> None:
+    """D031: policy allow must not emit permissionDecision allow (preserve ask rules)."""
+    name = "p4.claude_allow_is_passthrough"
+    settings = _seed_claude(fake_home)
+    # Fixture already has ask: Bash(npm *); ensure it survives setup.
+    doc0 = json.loads(settings.read_text(encoding="utf-8"))
+    assert "Bash(npm *)" in doc0["permissions"]["ask"]
+    ws = fake_home / "proj"
+    ws.mkdir()
+    assert runner.invoke(
+        app, ["setup", "--adapter", "claude-code", "--project", str(ws)]
+    ).exit_code == 0
+    doc = json.loads(settings.read_text(encoding="utf-8"))
+    assert doc["permissions"]["ask"] == ["Bash(npm *)"]
+
+    result = claude_evaluate(
+        {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "tool_input": {"command": "npm test"},
+            "cwd": str(ws),
+            "workspace_roots": [str(ws)],
+        }
+    )
+    # Policy may allow npm; wire must still be passthrough so Claude's ask: applies.
+    stdout, code = claude_or_codex_wire(result)
+    ok = (
+        result.get("permission") == "allow"
+        and code == 0
+        and stdout == ""
+        and not wire_has_permission_decision(stdout)
+        and "permissionDecision" not in stdout
+        and '"allow"' not in stdout
+    )
+    # Deny path still emits deny (control).
+    (fake_home / ".ssh").mkdir(exist_ok=True)
+    (fake_home / ".ssh" / "id_ed25519").write_text("x\n", encoding="utf-8")
+    deny = claude_evaluate(
+        {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Read",
+            "tool_input": {"file_path": str(fake_home / ".ssh" / "id_ed25519")},
+            "cwd": str(ws),
+            "workspace_roots": [str(ws)],
+        }
+    )
+    d_out, d_code = claude_or_codex_wire(deny)
+    ok = ok and deny.get("permission") == "deny" and d_code == 2
+    ok = ok and json.loads(d_out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    scenario_report(
+        name,
+        "PASS" if ok else "FAIL",
+        f"allow_wire={stdout!r};deny_code={d_code};ask_kept={doc['permissions']['ask']}",
+    )
     assert ok
 
 
