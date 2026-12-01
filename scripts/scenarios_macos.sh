@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run Phase 2+3 scenarios on macOS with a FAKE HOME only.
 # Covers hardening FS/process/network/hook/lifecycle plus Phase 3
-# activity/doctor/verify/report/wrap scenarios under tests/scenarios/.
+# activity/doctor/verify/report/wrap (D023 require-scope-run, D024 stable
+# interpreter, D025 shell write-outside) under tests/scenarios/.
 # Never points at the real ~/.cursor, ~/.ssh, or credentials.
 #
 # Usage (from repo root on the Mac):

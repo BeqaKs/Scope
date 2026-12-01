@@ -17,8 +17,14 @@ SCOPE_HOOK_EVENTS = (
 def is_scope_hook_entry(entry: Any) -> bool:
     if not isinstance(entry, dict):
         return False
-    command = str(entry.get("command") or "")
-    return SCOPE_HOOK_MARKER in command or "scope/hooks/cursor_guard" in command.replace("\\", "/")
+    command = str(entry.get("command") or "").replace("\\", "/")
+    return (
+        SCOPE_HOOK_MARKER in command
+        or "scope/hooks/cursor_guard" in command
+        or "scope/hooks/run_cursor_guard" in command
+        or command.rstrip("/").endswith("run_cursor_guard")
+        or "scope-cursor-guard" in command
+    )
 
 
 def merge_hooks(
