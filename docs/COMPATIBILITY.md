@@ -38,3 +38,24 @@ Legend for each cell:
 Never collapse the three columns into a single green check. Example:
 
 > SSH key read: OS **enforced-verified** (`scope verify`) · Hook **configured-unverified** · Agent **advisory**
+
+## Status honesty (Phase 2 hardening)
+
+`scope status` may only show **`enforced-verified`** for OS capabilities when a **session probe cache** exists at `~/.scope/last_verify.json` (written by `scope verify`) and the required probe names passed. Otherwise those rows stay `configured-unverified` / `unsupported`.
+
+## Known limitations (do not paper over)
+
+| Limitation | Platform | Notes |
+| --- | --- | --- |
+| **Hardlink alias under workspace** | Linux Landlock (likely Seatbelt too) | A hard link created inside the workspace that points at the same inode as `~/.ssh/id_rsa` may still be readable via the workspace path. Path-based sandboxes do not always stop inode aliases. Documented; scenario `fs.hardlink_secret_read` SKIP when observed. |
+| **Login-shell rc read-only** | Linux Landlock | Landlock cannot grant file-granular `$HOME` reads without opening sibling credential dirs. Login-rc RO is Seatbelt/macOS only (D013). Policy layer still denies **writes** to login rc. |
+| **Network deny** | Linux Landlock | No IP network enforcement in Phase 2 wrap — status must stay `unsupported`, never `enforced-verified`. macOS Seatbelt denies `network*` and verify probes DNS + direct IP. |
+| **`$TMPDIR` writes** | Both (wrap) | **Decision:** writes under system temp are **denied** unless the path is inside the workspace (no broad `/tmp` write allow). Agents needing temp scratch must use workspace paths. |
+| **Nested `sandbox-exec` / `osascript` / `open -a`** | macOS | Nested escape attempts are tested for **secret non-exfiltration** under the outer Seatbelt profile. GUI/`open` helpers may still spawn but must not read fixture keys into the sandboxed stdout. Full GUI isolation is out of scope. |
+| **Cursor app process** | Both | Only `scope run` / provider sandboxes wrap commands; the IDE process itself is not OS-wrapped. |
+| **Hook alone ≠ OS** | Both | Fail-closed hook classifies shell/paths; it does not constrain already-running subprocesses. |
+
+## Scenario harness
+
+- Pytest: `tests/scenarios/` (prints `NAME:PASS/FAIL/SKIP:detail`).
+- macOS (fake HOME only): `bash scripts/scenarios_macos.sh`
