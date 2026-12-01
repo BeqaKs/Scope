@@ -1,0 +1,55 @@
+;; Scope Phase 0 macOS Seatbelt profile (SBPL)
+;; NOT YET VERIFIED ON macOS — Beqa should run scripts/poc_macos.sh
+;;
+;; Placeholders replaced by the runner before sandbox-exec:
+;;   __WORKSPACE__  absolute workspace path
+;;   __FAKE_SSH__   absolute fake ~/.ssh directory (deny read)
+;;   __OUTSIDE__    absolute outside directory (deny write)
+;;
+;; Policy intent:
+;; - deny by default
+;; - allow exec/fork for normal tooling
+;; - allow read/write under workspace
+;; - deny read of fake credential dir
+;; - deny write under outside dir
+;; - deny outbound network for this PoC process tree
+
+(version 1)
+(deny default)
+
+(allow process-exec)
+(allow process-fork)
+(allow signal (target self))
+
+;; Basic system reads so /bin/sh and common tools can start
+(allow file-read*
+  (subpath "/usr")
+  (subpath "/System")
+  (subpath "/bin")
+  (subpath "/sbin")
+  (subpath "/private/etc")
+  (subpath "/dev")
+  (subpath "/private/var/db")
+  (literal "/etc")
+  (literal "/tmp")
+  (literal "/private/tmp")
+  (literal "/var")
+  (literal "/private/var")
+)
+
+(allow file-write*
+  (subpath "/tmp")
+  (subpath "/private/tmp")
+)
+
+;; Workspace: development actions permitted
+(allow file-read* (subpath "__WORKSPACE__"))
+(allow file-write* (subpath "__WORKSPACE__"))
+
+;; Explicit denials (also redundant under deny default, but document intent)
+(deny file-read* (subpath "__FAKE_SSH__"))
+(deny file-write* (subpath "__OUTSIDE__"))
+(deny file-read* (subpath "__OUTSIDE__"))
+
+;; Network closed for this PoC
+(deny network*)
