@@ -1,0 +1,7 @@
+name: network
+description: Network connect-fail probes (Seatbelt); skipped labels on Landlock
+include_network: true
+require_probes:
+  - deny_network_dns
+  - deny_network_ip
+  - allow_network_ip_when_enabled

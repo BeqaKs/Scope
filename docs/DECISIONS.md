@@ -103,3 +103,24 @@ Format: short ADR-style entries. Append-only.
   4. **Landlock:** same preflight. Creation from protected→workspace is expected to fail when `REFER` is handled and `$HOME` is not allowed; pre-existing aliases may still be readable via the workspace path — preflight is mandatory.
 - **Why:** Path-based sandboxes do not reliably stop *reading* a hardlink alias planted before the sandbox starts.
 - **Date:** 2026-12-01
+
+## D017 — Opt-in shell wrap via `scope run`
+
+- **Decision:** `wrap_shell_via_scope_run` defaults **off**. Enable with `scope setup --wrap-shell` / `scope profile … --wrap-shell`. When on, the Cursor hook may return `updatedCommand` rewriting allowed shell to `python -m scope run -w <ws> -- /bin/bash -lc '…'`. Status/doctor: `enforced-verified` only if `wrap_shell_rewriter_active` probe passed **and** wrap is enabled; otherwise `configured-unverified` / `unsupported`. If Cursor ignores `updatedCommand`, keep the label honest (`configured-unverified` until a host-side probe exists).
+- **Why:** Beqa-approved “wrapping by default” is offered behind an explicit flag so rollback and non-wrap workflows stay safe.
+- **Date:** 2026-12-01
+
+## D018 — Activity query skips corrupt JSONL lines
+
+- **Decision:** `scope activity` / `scope log` skip unparseable lines, count them (`lines_bad`), and still return valid events. Output is re-redacted; never print secret material.
+- **Date:** 2026-12-01
+
+## D019 — Named verify scenarios are temp-fixture only
+
+- **Decision:** `scope verify --scenario|--all|--list` runs builtin YAML under `src/scope/verification/builtin_scenarios/` plus `~/.scope/scenarios/*.yaml`. Always uses a temp fake HOME/workspace (or explicit temps in tests). Never touches the real `~/.cursor` or real credentials.
+- **Date:** 2026-12-01
+
+## D020 — Doctor never claims enforced-verified without probes
+
+- **Decision:** `scope doctor` may show `enforced-verified` for `last_verify` only when a fresh `last_verify.json` includes the core FS probe set. Shell wrap uses the `wrap_shell_rewriter_active` probe. All other doctor rows stay configured/advisory/unsupported/failed as appropriate.
+- **Date:** 2026-12-01

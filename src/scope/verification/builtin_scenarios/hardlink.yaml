@@ -1,0 +1,7 @@
+name: hardlink
+description: Hardlink create-deny and preflight detection probes
+include_network: false
+require_probes:
+  - deny_hardlink_create_from_protected
+  - allow_hardlink_within_workspace
+  - hardlink_preflight_detects_alias

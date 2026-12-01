@@ -1,0 +1,258 @@
+"""Configuration doctor — honest labels; never claim enforced without probes."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from scope.adapters.cursor.detect import detect_cursor
+from scope.adapters.cursor.hooks_merge import SCOPE_HOOK_EVENTS, is_scope_hook_entry
+from scope.config.manifest import load_last_applied_hashes, load_manifest
+from scope.config.paths import ScopePaths
+from scope.config.profiles import DEFAULT_PROFILE, get_profile
+from scope.config.state import load_state
+from scope.core.labels import CoverageLabel
+from scope.enforcement.hardlinks import decide_hardlink_preflight
+from scope.enforcement.probes import load_probe_results, passed_probes
+
+
+@dataclass(frozen=True)
+class DoctorCheck:
+    name: str
+    label: CoverageLabel
+    detail: str
+
+
+def _hook_unmodified(paths: ScopePaths) -> tuple[bool, str]:
+    installed = paths.hooks_dir / "cursor_guard.py"
+    source = Path(__file__).resolve().parents[1] / "adapters" / "cursor" / "guard.py"
+    if not installed.is_file():
+        return False, "missing ~/.scope/hooks/cursor_guard.py"
+    if not source.is_file():
+        # Packaged install: compare only that marker + file exists
+        return True, "installed guard present (packaged; source hash skipped)"
+    a = hashlib.sha256(installed.read_bytes()).hexdigest()
+    b = hashlib.sha256(source.read_bytes()).hexdigest()
+    if a == b:
+        return True, "guard matches package source"
+    return False, "guard differs from package source (edited or stale)"
+
+
+def _scope_hooks_present(paths: ScopePaths) -> tuple[bool, str]:
+    layout = detect_cursor(paths)
+    doc = layout.read_json("hooks.json")
+    if not isinstance(doc, dict):
+        return False, "hooks.json missing or invalid"
+    hooks = doc.get("hooks") or {}
+    if not isinstance(hooks, dict):
+        return False, "hooks.json hooks not an object"
+    missing = []
+    for event in SCOPE_HOOK_EVENTS:
+        entries = hooks.get(event) or []
+        if not isinstance(entries, list) or not any(is_scope_hook_entry(e) for e in entries):
+            missing.append(event)
+    if missing:
+        return False, f"Scope hook missing on: {', '.join(missing)}"
+    return True, f"Scope hook present on {', '.join(SCOPE_HOOK_EVENTS)}"
+
+
+def _wrap_configured(paths: ScopePaths) -> tuple[bool, str]:
+    state = load_state(paths)
+    if not state or not getattr(state, "wrap_shell_via_scope_run", False):
+        return False, "wrap_shell_via_scope_run off (D017)"
+    layout = detect_cursor(paths)
+    doc = layout.read_json("hooks.json")
+    blob = json.dumps(doc) if doc else ""
+    if "SCOPE_WRAP=1" in blob or "scope_run_wrap" in blob:
+        return True, "wrap marker present in hooks.json"
+    return False, "wrap enabled in state but hooks.json missing wrap marker"
+
+
+# Core probes that must pass before doctor may say last_verify is enforced-verified (D020).
+_CORE_VERIFY_PROBES = frozenset(
+    {
+        "allow_workspace_write",
+        "deny_ssh_read",
+        "deny_outside_write",
+        "deny_symlink_ssh_read",
+        "deny_cursor_hooks_write",
+        "deny_scope_state_write",
+    }
+)
+
+
+def _verify_freshness(paths: ScopePaths, *, max_age_hours: float = 24.0) -> tuple[CoverageLabel, str]:
+    data = load_probe_results(paths)
+    if not data:
+        return CoverageLabel.CONFIGURED_UNVERIFIED, "no last_verify.json; run scope verify"
+    ts_raw = data.get("ts")
+    if not isinstance(ts_raw, str):
+        return CoverageLabel.CONFIGURED_UNVERIFIED, "last_verify missing ts"
+    text = ts_raw[:-1] + "+00:00" if ts_raw.endswith("Z") else ts_raw
+    try:
+        ts = datetime.fromisoformat(text)
+    except ValueError:
+        return CoverageLabel.FAILED, f"unparseable verify ts: {ts_raw}"
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    age_h = (datetime.now(timezone.utc) - ts).total_seconds() / 3600.0
+    passed = passed_probes(paths)
+    if age_h > max_age_hours:
+        return (
+            CoverageLabel.CONFIGURED_UNVERIFIED,
+            f"stale last_verify ({age_h:.1f}h old); re-run scope verify (probes cached: {len(passed)})",
+        )
+    missing = sorted(_CORE_VERIFY_PROBES - passed)
+    if missing:
+        return (
+            CoverageLabel.CONFIGURED_UNVERIFIED,
+            f"fresh but incomplete verify; missing {missing}",
+        )
+    return CoverageLabel.ENFORCED_VERIFIED, f"fresh verify ({age_h:.1f}h); core probes passed"
+
+
+def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[DoctorCheck]:
+    checks: list[DoctorCheck] = []
+    state = load_state(paths)
+
+    if state:
+        checks.append(
+            DoctorCheck(
+                "scope_install",
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                f"profile={state.profile.value} backup={state.backup_id}",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck("scope_install", CoverageLabel.UNSUPPORTED, "not installed; run scope setup")
+        )
+
+    ok, detail = _scope_hooks_present(paths)
+    checks.append(
+        DoctorCheck(
+            "hooks_integrity",
+            CoverageLabel.CONFIGURED_UNVERIFIED if ok else CoverageLabel.FAILED,
+            detail,
+        )
+    )
+
+    ok_g, detail_g = _hook_unmodified(paths)
+    checks.append(
+        DoctorCheck(
+            "guard_script",
+            CoverageLabel.CONFIGURED_UNVERIFIED if ok_g else CoverageLabel.FAILED,
+            detail_g,
+        )
+    )
+
+    manifest = load_manifest(paths)
+    hashes = load_last_applied_hashes(paths)
+    checks.append(
+        DoctorCheck(
+            "side_manifest",
+            CoverageLabel.CONFIGURED_UNVERIFIED if manifest.get("sandbox_keys") or hashes else CoverageLabel.UNSUPPORTED,
+            f"sandbox_keys={manifest.get('sandbox_keys')}; last_applied={list(hashes)}",
+        )
+    )
+
+    # Sandbox availability
+    if sys.platform == "darwin":
+        from scope.enforcement.seatbelt import sandbox_exec_available
+
+        ok_s, detail_s = sandbox_exec_available()
+        checks.append(
+            DoctorCheck(
+                "os_sandbox_available",
+                CoverageLabel.CONFIGURED_UNVERIFIED if ok_s else CoverageLabel.FAILED,
+                detail_s,
+            )
+        )
+    elif sys.platform == "linux":
+        from scope.enforcement import landlock as ll
+
+        ok_s, detail_s = ll.landlock_available()
+        checks.append(
+            DoctorCheck(
+                "os_sandbox_available",
+                CoverageLabel.CONFIGURED_UNVERIFIED if ok_s else CoverageLabel.FAILED,
+                detail_s,
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck("os_sandbox_available", CoverageLabel.UNSUPPORTED, f"platform {sys.platform}")
+        )
+
+    if state:
+        try:
+            get_profile(state.profile)
+            checks.append(
+                DoctorCheck(
+                    "profile_consistency",
+                    CoverageLabel.CONFIGURED_UNVERIFIED,
+                    f"profile {state.profile.value} loads",
+                )
+            )
+        except Exception as exc:  # noqa: BLE001
+            checks.append(
+                DoctorCheck("profile_consistency", CoverageLabel.FAILED, str(exc))
+            )
+    else:
+        checks.append(
+            DoctorCheck("profile_consistency", CoverageLabel.UNSUPPORTED, "no state")
+        )
+
+    v_label, v_detail = _verify_freshness(paths)
+    checks.append(DoctorCheck("last_verify", v_label, v_detail))
+
+    # Hardlink preflight on workspace/cwd — advisory unless refuse hits under strict
+    profile = state.profile if state else DEFAULT_PROFILE
+    ws = workspace or Path.cwd()
+    pre = decide_hardlink_preflight(workspace=ws, home=paths.home, profile=profile)
+    if pre.action == "refuse":
+        hl_label = CoverageLabel.FAILED
+    elif pre.action == "warn":
+        hl_label = CoverageLabel.ADVISORY
+    else:
+        hl_label = CoverageLabel.CONFIGURED_UNVERIFIED
+    checks.append(
+        DoctorCheck(
+            "hardlink_preflight",
+            hl_label,
+            f"{pre.action}: {pre.result.detail}",
+        )
+    )
+
+    wrap_on, wrap_detail = _wrap_configured(paths)
+    if not wrap_on and "off" in wrap_detail:
+        checks.append(DoctorCheck("shell_wrap", CoverageLabel.UNSUPPORTED, wrap_detail))
+    elif wrap_on and "wrap_shell_rewriter_active" in passed_probes(paths):
+        checks.append(
+            DoctorCheck("shell_wrap", CoverageLabel.ENFORCED_VERIFIED, wrap_detail + "; probe ok")
+        )
+    elif wrap_on:
+        checks.append(
+            DoctorCheck(
+                "shell_wrap",
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                wrap_detail + "; run scope verify for wrap probe",
+            )
+        )
+    else:
+        checks.append(DoctorCheck("shell_wrap", CoverageLabel.FAILED, wrap_detail))
+
+    # Honesty invariant: only last_verify / shell_wrap may be enforced-verified here,
+    # and only when backed by probes (enforced above).
+    return checks
+
+
+def format_doctor(checks: list[DoctorCheck]) -> str:
+    lines = [f"{'Check':<28} {'Label':<22} Detail", "-" * 100]
+    for c in checks:
+        lines.append(f"{c.name:<28} {c.label.value:<22} {c.detail}")
+    return "\n".join(lines)

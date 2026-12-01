@@ -178,6 +178,27 @@ def cursor_status_rows(paths: ScopePaths) -> list[StatusRow]:
             ),
         ),
     ]
+
+    wrap_on = bool(state and state.wrap_shell_via_scope_run)
+    wrap_probe = "wrap_shell_rewriter_active" in passed_probes(paths)
+    if not wrap_on:
+        wrap_os = CoverageLabel.UNSUPPORTED
+        wrap_detail = "D017 opt-in off; enable with scope setup --wrap-shell"
+    elif wrap_probe:
+        wrap_os = CoverageLabel.ENFORCED_VERIFIED
+        wrap_detail = "wrap enabled; rewriter probe passed (host must honor updatedCommand)"
+    else:
+        wrap_os = CoverageLabel.CONFIGURED_UNVERIFIED
+        wrap_detail = "wrap enabled; run scope verify for wrap_shell_rewriter_active probe"
+    rows.append(
+        StatusRow(
+            capability="Shell wrap via scope run (D017)",
+            agent=CoverageLabel.ADVISORY,
+            hook=CoverageLabel.CONFIGURED_UNVERIFIED if wrap_on else CoverageLabel.UNSUPPORTED,
+            os_enforced=wrap_os,
+            detail=wrap_detail,
+        )
+    )
     return rows
 
 
