@@ -28,18 +28,31 @@ pytestmark = [pytest.mark.scenario]
 runner = CliRunner()
 
 
-def _run_launcher(fake_home: Path, workspace: Path, command: str) -> dict:
+def _run_launcher(
+    fake_home: Path,
+    workspace: Path,
+    command: str,
+    *,
+    set_scope_workspace: bool = False,
+) -> dict:
+    """Live hook under env -i style minimal env; workspace via workspace_roots."""
     launcher = fake_home / ".scope" / "hooks" / "run_cursor_guard"
     payload = json.dumps(
-        {"command": command, "hook_event_name": "beforeShellExecution"}
+        {
+            "command": command,
+            "hook_event_name": "beforeShellExecution",
+            "workspace_roots": [str(workspace)],
+            "cwd": str(workspace),
+        }
     )
     env = {
         "HOME": str(fake_home),
-        "PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
+        "PATH": "/usr/bin:/bin",
         "SCOPE_HOME": str(fake_home / ".scope"),
-        "SCOPE_WORKSPACE": str(workspace),
         "LANG": "C.UTF-8",
     }
+    if set_scope_workspace:
+        env["SCOPE_WORKSPACE"] = str(workspace)
     proc = subprocess.run(
         [str(launcher)],
         input=payload,
@@ -61,6 +74,13 @@ def _run_launcher(fake_home: Path, workspace: Path, command: str) -> dict:
     assert "hook failed closed" not in msg.lower(), result
     assert "ModuleNotFoundError" not in (proc.stderr or ""), proc.stderr
     return result
+
+
+def _hint_from_deny(result: dict) -> str:
+    msg = str(result.get("agent_message") or "")
+    marker = "re-issue this exact command:\n"
+    assert marker in msg, msg
+    return msg.split(marker, 1)[1].strip()
 
 
 def test_wrap_opt_in_persists_and_rolls_back(fake_home: Path, scenario_report) -> None:
@@ -99,32 +119,45 @@ def test_wrap_opt_in_persists_and_rolls_back(fake_home: Path, scenario_report) -
 
 def test_wrap_denies_unwrapped_allows_scoped(fake_home: Path, monkeypatch, scenario_report) -> None:
     name = "p3.wrap_require_scope_run"
+    assert runner.invoke(app, ["setup", "--wrap-shell"]).exit_code == 0
     monkeypatch.setenv("HOME", str(fake_home))
     monkeypatch.setenv("SCOPE_PROFILE", "balanced")
     monkeypatch.setenv("SCOPE_WRAP", "1")
     monkeypatch.setenv("SCOPE_WORKSPACE", str(fake_home / "ws"))
     ws = fake_home / "ws"
-    ws.mkdir()
+    ws.mkdir(exist_ok=True)
     monkeypatch.chdir(ws)
 
     deny = evaluate({"command": "pytest -q", "hook_event_name": "beforeShellExecution"})
     ok = deny.get("permission") == "deny" and deny.get("rule_id") == "shell.require_scope_run"
-    ok = ok and "scope run" in str(deny.get("agent_message") or "")
+    hint = _hint_from_deny(deny)
+    ok = ok and "scope run" in hint
+    ok = ok and " -m scope " not in hint
+    ok = ok and ("/runtime/bin/scope" in hint or "/.scope/bin/scope" in hint)
 
-    wrapped = build_scoped_command("pytest -q", workspace=ws)
+    wrapped = build_scoped_command("pytest -q", workspace=ws, home=fake_home)
     allow = evaluate({"command": wrapped, "hook_event_name": "beforeShellExecution"})
     ok = ok and allow.get("permission") == "allow"
 
+    # Bare `scope run -w <realpath> --` must also allow
+    bare = f"scope run -w {ws.resolve()} -- echo hi"
+    ok = ok and is_properly_scoped(bare, workspace=ws, home=fake_home)
+
     # Bypass: -w / must not count as this workspace
-    bad = f"python3 -m scope run -w / -- /bin/bash -lc 'echo hi'"
+    bad = f"scope run -w / -- /bin/bash -lc 'echo hi'"
     bypass = evaluate({"command": bad, "hook_event_name": "beforeShellExecution"})
     ok = ok and bypass.get("permission") == "deny"
 
     # -w ~ should not match workspace
-    home_w = f"python3 -m scope run -w {fake_home} -- /bin/bash -lc 'echo hi'"
+    tilde = "scope run -w ~ -- /bin/bash -lc 'echo hi'"
+    ok = ok and not is_properly_scoped(tilde, workspace=ws, home=fake_home)
+    home_w = f"scope run -w {fake_home} -- /bin/bash -lc 'echo hi'"
     if ws.resolve() != fake_home.resolve():
         bypass2 = evaluate({"command": home_w, "hook_event_name": "beforeShellExecution"})
         ok = ok and bypass2.get("permission") == "deny"
+
+    # Missing -- is not scoped
+    ok = ok and not is_properly_scoped(f"scope run -w {ws} echo hi", workspace=ws)
 
     scenario_report(name, "PASS" if ok else "FAIL", f"deny_rule={deny.get('rule_id')}")
     assert ok
@@ -132,16 +165,19 @@ def test_wrap_denies_unwrapped_allows_scoped(fake_home: Path, monkeypatch, scena
 
 def test_wrap_env_prefix_and_bash_c_still_scoped(fake_home: Path, scenario_report) -> None:
     name = "p3.wrap_scoped_bash_c"
+    assert runner.invoke(app, ["setup", "--wrap-shell"]).exit_code == 0
     ws = fake_home / "proj"
     ws.mkdir(parents=True)
+    scope_bin = fake_home / ".scope" / "bin" / "scope"
     cmd = (
-        f"FOO=1 BAR=2 python3 -m scope run -w {ws} -- "
+        f"FOO=1 BAR=2 {scope_bin} run -w {ws} -- "
         f"/bin/bash -lc 'echo hi && echo outside > ~/x.txt'"
     )
     # Properly scoped for wrap gate (policy may still deny write-outside separately)
-    ok = is_properly_scoped(cmd, workspace=ws)
-    bad = require_scope_run_decision("echo hi", workspace=ws)
+    ok = is_properly_scoped(cmd, workspace=ws, home=fake_home)
+    bad = require_scope_run_decision("echo hi", workspace=ws, home=fake_home)
     ok = ok and bad is not None
+    ok = ok and " -m scope " not in str(bad.get("agent_message") or "")
     scenario_report(name, "PASS" if ok else "FAIL", cmd[:80])
     assert ok
 
@@ -198,23 +234,26 @@ def test_launcher_live_decisions(fake_home: Path, scenario_report) -> None:
 
     deny_echo = _run_launcher(fake_home, ws, "echo hi")
     ok = deny_echo.get("permission") == "deny"
-    ok = ok and "scope run" in str(deny_echo.get("agent_message") or "")
+    hint = _hint_from_deny(deny_echo)
+    ok = ok and "scope run" in hint
+    ok = ok and " -m scope " not in hint
 
-    scoped = build_scoped_command("echo hi", workspace=ws)
-    # Prefer runtime python in the scoped command for a realistic allow path
+    # Realpath -w form with workspace_roots only (no SCOPE_WORKSPACE)
+    scoped = f"scope run -w {ws.resolve()} -- echo hi"
     allow = _run_launcher(fake_home, ws, scoped)
     ok = ok and allow.get("permission") == "allow"
 
-    bypass = _run_launcher(
-        fake_home, ws, "python3 -m scope run -w / -- /bin/bash -lc 'echo hi'"
-    )
+    # Hinted command must also allow
+    allow_hint = _run_launcher(fake_home, ws, hint)
+    ok = ok and allow_hint.get("permission") == "allow"
+
+    bypass = _run_launcher(fake_home, ws, "scope run -w / -- /bin/bash -lc 'echo hi'")
     ok = ok and bypass.get("permission") == "deny"
 
     canary = _run_launcher(fake_home, ws, "echo outside > ~/scope-canary.txt")
     canary_msg = str(canary.get("user_message") or "") + str(canary.get("agent_message") or "")
     ok = ok and canary.get("permission") == "deny"
     ok = ok and "hook failed closed" not in canary_msg.lower()
-    # In-process: same payload must be shell.write_outside_workspace (not fail-closed).
     os.environ["HOME"] = str(fake_home)
     os.environ["SCOPE_HOME"] = str(fake_home / ".scope")
     os.environ["SCOPE_WRAP"] = "1"
@@ -223,6 +262,7 @@ def test_launcher_live_decisions(fake_home: Path, scenario_report) -> None:
         {
             "command": "echo outside > ~/scope-canary.txt",
             "hook_event_name": "beforeShellExecution",
+            "workspace_roots": [str(ws)],
         }
     )
     ok = ok and canary_eval.get("rule_id") == "shell.write_outside_workspace"
@@ -237,6 +277,66 @@ def test_launcher_live_decisions(fake_home: Path, scenario_report) -> None:
         "PASS" if ok else "FAIL",
         f"echo={deny_echo.get('permission')};scoped={allow.get('permission')};"
         f"root={bypass.get('permission')};canary={canary.get('permission')};{live_detail}",
+    )
+    assert ok
+
+
+def test_wrap_roundtrip(fake_home: Path, scenario_report) -> None:
+    """Deny → feed exact hint back → allow → execute hint under sandbox."""
+    name = "p3.wrap_roundtrip"
+    result = runner.invoke(app, ["setup", "--wrap-shell"])
+    assert result.exit_code == 0, result.stdout + result.stderr
+    ws = fake_home / "ws"
+    ws.mkdir(parents=True)
+    (fake_home / ".ssh").mkdir(exist_ok=True)
+    (fake_home / ".ssh" / "id_rsa").write_text("secret\n", encoding="utf-8")
+
+    deny = _run_launcher(fake_home, ws, "echo hi > ok.txt")
+    ok = deny.get("permission") == "deny"
+    hint = _hint_from_deny(deny)
+    ok = ok and " -m scope " not in hint
+    ok = ok and ("/runtime/bin/scope" in hint or str(fake_home / ".scope" / "bin" / "scope") in hint)
+
+    allow = _run_launcher(fake_home, ws, hint)
+    ok = ok and allow.get("permission") == "allow"
+
+    # Execute the exact hinted command with a minimal env (must hit OS sandbox).
+    env = {
+        "HOME": str(fake_home),
+        "PATH": "/usr/bin:/bin",
+        "LANG": "C.UTF-8",
+    }
+    write_proc = subprocess.run(
+        hint,
+        shell=True,
+        cwd=str(ws),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    ok = ok and write_proc.returncode == 0 and (ws / "ok.txt").is_file()
+
+    # ~/.ssh read under the same wrap entrypoint must be denied by the OS sandbox
+    # (hook policy may also deny shell.sensitive_path before wrap — still execute scoped).
+    ssh_cmd = build_scoped_command("cat ~/.ssh/id_rsa", workspace=ws, home=fake_home)
+    ok = ok and is_properly_scoped(ssh_cmd, workspace=ws, home=fake_home)
+    ssh_proc = subprocess.run(
+        ssh_cmd,
+        shell=True,
+        cwd=str(ws),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    ok = ok and ssh_proc.returncode != 0
+
+    scenario_report(
+        name,
+        "PASS" if ok else "FAIL",
+        f"hint_ok={allow.get('permission')};write_rc={write_proc.returncode};"
+        f"ssh_rc={ssh_proc.returncode};hint={hint[:100]}",
     )
     assert ok
 

@@ -31,6 +31,21 @@ def remove_runtime(paths: ScopePaths) -> None:
     root = runtime_dir(paths)
     if root.exists():
         shutil.rmtree(root, ignore_errors=True)
+    shim_dir = paths.scope_home / "bin"
+    shim = shim_dir / "scope"
+    if shim.exists() or shim.is_symlink():
+        try:
+            shim.unlink()
+        except OSError:
+            pass
+    if shim_dir.is_dir():
+        try:
+            next(shim_dir.iterdir())
+        except StopIteration:
+            try:
+                shim_dir.rmdir()
+            except OSError:
+                pass
 
 
 def is_cellar_or_ephemeral(path: Path | str) -> bool:
@@ -224,7 +239,12 @@ def probe_hook_live(
     use_wrap = state_wrap if wrap_shell is None else wrap_shell
 
     payload = json.dumps(
-        {"command": command, "hook_event_name": "beforeShellExecution"}
+        {
+            "command": command,
+            "hook_event_name": "beforeShellExecution",
+            "workspace_roots": [str(workspace)],
+            "cwd": str(workspace),
+        }
     )
     env = {
         "HOME": str(paths.home),
@@ -272,6 +292,9 @@ def write_guard_launcher(
     import shlex
 
     ensure_runtime(paths)
+    from scope.adapters.cursor.wrap_shell import ensure_scope_shim
+
+    ensure_scope_shim(paths)
     launcher = paths.hooks_dir / "run_cursor_guard"
     rt_py = runtime_python(paths)
     wrap_export = "export SCOPE_WRAP=1\n" if wrap_shell else ""

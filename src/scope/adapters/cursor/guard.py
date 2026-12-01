@@ -22,7 +22,23 @@ for candidate in (_HERE.parents[3], _HERE.parents[2], *_HERE.parents[:4]):
         break
 
 
-def _load_context() -> tuple[Any, Path, Path]:
+def _workspace_from_payload(payload: dict[str, Any]) -> Path:
+    from scope.adapters.cursor.wrap_shell import collect_workspace_roots, normalize_workspace_path
+
+    env_ws = os.environ.get("SCOPE_WORKSPACE") or os.environ.get("CURSOR_PROJECT_DIR")
+    roots = collect_workspace_roots(env_ws, payload=payload)
+    if env_ws:
+        try:
+            return normalize_workspace_path(env_ws)
+        except OSError:
+            return Path(env_ws).expanduser()
+    if roots:
+        return roots[0]
+    return Path.cwd()
+
+
+def _load_context(payload: dict[str, Any] | None = None) -> tuple[Any, Path, Path, list[Path]]:
+    from scope.adapters.cursor.wrap_shell import collect_workspace_roots
     from scope.config.paths import scope_paths
     from scope.config.profiles import get_profile
     from scope.config.state import load_state
@@ -32,12 +48,15 @@ def _load_context() -> tuple[Any, Path, Path]:
     profile_name = os.environ.get("SCOPE_PROFILE") or (state.profile.value if state else "balanced")
     profile = get_profile(profile_name)
     home = paths.home
-    workspace = Path(
-        os.environ.get("SCOPE_WORKSPACE")
-        or os.environ.get("CURSOR_PROJECT_DIR")
-        or Path.cwd()
+    payload = payload or {}
+    workspace = _workspace_from_payload(payload)
+    roots = collect_workspace_roots(
+        workspace,
+        os.environ.get("SCOPE_WORKSPACE"),
+        os.environ.get("CURSOR_PROJECT_DIR"),
+        payload=payload,
     )
-    return profile, home, workspace
+    return profile, home, workspace, roots
 
 
 _MAX_STDIN_BYTES = 1_000_000
@@ -100,14 +119,14 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
             "reason": f"unknown hook event ({event})",
         }
         try:
-            profile, _, _ = _load_context()
+            profile, _, _, _ = _load_context(payload)
             pname = profile.name.value
         except Exception:  # noqa: BLE001
             pname = "unknown"
         _log_decision(payload, result, profile_name=pname)
         return result
 
-    profile, home, workspace = _load_context()
+    profile, home, workspace, roots = _load_context(payload)
     command = str(payload.get("command") or "")
     file_path = str(payload.get("file_path") or payload.get("path") or "")
     action_hint = str(payload.get("action") or "").lower()
@@ -140,7 +159,9 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
         and command
         and wrap_enabled_from_env()
     ):
-        deny = require_scope_run_decision(command, workspace=workspace)
+        deny = require_scope_run_decision(
+            command, workspace=workspace, roots=roots, home=home
+        )
         if deny is not None:
             result = deny
         # Already wrapped with matching -w: keep allow from policy.
