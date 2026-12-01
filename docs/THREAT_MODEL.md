@@ -1,4 +1,6 @@
-# Scope — Threat Model (Phase 0)
+# Scope — Threat Model
+
+Updated for Phase 2 (2026-12-01).
 
 ## 1. Assets
 
@@ -89,11 +91,22 @@
 | Logging / redaction | Must **not** break development; emit local warning |
 | Network verifier | Mark Unsupported/Failed, never green |
 
-## 8. Phase 0 evidence
+## 8. Evidence
 
-On the Linux lab host (2026-12-01), Landlock enforcement **did** block:
+**Phase 0 / 2 OS probes (2026-12-01):**
 
-- reading a fixture `fake_home/.ssh/id_rsa`
-- writing a file outside the workspace
+- Linux Landlock: blocked fixture `~/.ssh` read and outside-workspace write; allowed workspace write (lab).
+- macOS Seatbelt: same three probes PASS on macOS 27.0.1 at `0857abc`; Phase 2 adds read-only login-shell rc allows (D013) — confirm with `scope verify` on Mac.
 
-…while allowing a workspace write. macOS Seatbelt PoC is packaged but **NOT YET VERIFIED ON macOS**.
+**Phase 2 trust notes:**
+
+- Hooks call a deterministic policy engine and **fail closed** on errors; they still do not constrain already-running subprocesses — pair with `scope run` OS wrap.
+- Shell-string destructive matching is **not** the sole boundary; OS FS policy is required for enforcement claims.
+- Network: Seatbelt wrap denies `network*`; Linux Landlock wrap does **not** claim IP network enforcement (`unsupported`).
+- Logging failures must not break development; enforcement fails closed.
+
+## 9. Phase 2 residual gaps
+
+- Cursor app process itself is not OS-wrapped — only commands run via `scope run` / provider sandboxes.
+- Built-in agent file tools may bypass shell wraps (same class of gap as Claude Code Bash sandbox docs).
+- Strict hook `ask` is not emitted (D015).

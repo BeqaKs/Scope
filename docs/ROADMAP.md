@@ -20,22 +20,22 @@ See detailed plan: [`PHASE1_PLAN.md`](./PHASE1_PLAN.md).
 - [x] Cursor detect / merge / backup / rollback (fake-HOME tested)
 - [x] Profiles: balanced (default), autonomous, strict
 - [x] Honest status labels
-- [ ] **Human review gate** ← stop here after Phase 1 delivery
+- [x] Human review gate (Mac fake-HOME verified at f180c82; Phase 2 approved)
 
 **Exit:** install / configure / restore without manual config edits.
 
 ## Phase 2 — Runtime protection
 
-- Policy engine shared across layers
-- Cursor hooks installed by adapter
-- Filesystem rules + protected paths
-- Dangerous-operation limits
-- Provider sandbox coordination
-- OS enforcement helpers where feasible
-- Event recording
-- Explicit reporting of unenforced controls
+- [x] Deterministic policy engine (no LLM)
+- [x] Cursor hook → policy, fail-closed
+- [x] Protected paths + dangerous-op pairing with OS wrap
+- [x] Seatbelt (macOS) / Landlock (Linux) via `scope run` / `scope verify`
+- [x] Network: OS-deny where enforceable; else unsupported
+- [x] JSONL activity with redaction; observed vs inferred
+- [x] Side manifest for managed Cursor keys (no `_scopeManaged*` in Cursor files)
+- [ ] **Human review gate** ← stop here after Phase 2 delivery
 
-**Exit:** normal development works; selected restricted ops demonstrably fail.
+**Exit:** normal development works; selected restricted ops demonstrably fail at OS level.
 
 ## Phase 3 — Activity & verification
 
