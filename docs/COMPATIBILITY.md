@@ -73,7 +73,8 @@ Never collapse the three columns into a single green check. Example:
 | **Shell redirect outside WS** | Hook policy deny on balanced/strict (`shell.write_outside_workspace`); autonomous allows (D025). |
 | **Hook interpreter path** | `~/.scope/hooks/run_cursor_guard` → `~/.scope/runtime/bin/python` (D024/D026). Cellar paths, source `PYTHONPATH`, and missing deps are doctor **failed**; `hook_live` must return allow/deny. |
 | **Workspace = HOME** | **Forbidden (D027).** Hook / `scope run` refuse `/`, HOME, ancestors of HOME, `/tmp`/`/private/var` roots, protected top-level home dirs — deny with **no** wrap hint. |
-| **`ps` under Seatbelt** | Profile allows read-only `process-info-*` + `/bin/ps`. If a host still denies, scenario `p3.ps_process_info_under_scope_run` **SKIP**s with detail (not a silent pass). |
+| **`ps` under Seatbelt** | **Unsupported.** `/bin/ps` is setuid root; `sandbox-exec` cannot exec setuid binaries (`execvp Operation not permitted`) even with `(allow default)`. Scenario `p3.ps_process_info_under_scope_run` **SKIP**s on darwin with that reason. |
+| **Seatbelt op binding** | Optional `process-info-*` allows are probed once per process; unbound names (e.g. `process-info-pidpath` / `process-info-pidrusage` on macOS 27.0.1) are omitted. `sandbox-exec` exit **65** / `unbound variable` is a **profile load failure** (raises), never treated as a policy deny. |
 
 ### Cursor hook payload (Agents Window) — workspace fields
 

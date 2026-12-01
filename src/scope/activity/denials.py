@@ -39,6 +39,12 @@ def classify_os_run_denial(
         return None
 
     combined = f"{stderr or ''}{stdout or ''}"
+    # Profile parse/load failures (e.g. unbound Seatbelt op, exit 65) are not denials.
+    from scope.enforcement.seatbelt import is_profile_load_failure
+
+    if is_profile_load_failure(returncode=returncode, stderr=stderr, stdout=stdout):
+        return None
+
     # Never keep file contents — truncate and strip obvious key blobs before reason.
     snippet = combined.replace("\n", " ").strip()[:160]
     has_marker = bool(_SANDBOX_DENY_RE.search(combined))

@@ -3,9 +3,34 @@
 from __future__ import annotations
 
 import os
+import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 from scope.core.policy import DEFAULT_PROTECTED_RELATIVE, LOGIN_RC_NAMES
+
+# Optional process-info ops. Some names are unbound on newer macOS (e.g. 27.0.1
+# rejects process-info-pidpath / process-info-pidrusage with sandbox-exec exit 65).
+_OPTIONAL_PROCESS_INFO_OPS: tuple[str, ...] = (
+    "process-info-pidinfo",
+    "process-info-pidpath",
+    "process-info-pidrusage",
+    "process-info-pidfileportinfo",
+    "process-info-pidfdinfo",
+    "process-info-listpids",
+)
+
+# Known-good subset when we cannot probe (non-darwin / sandbox-exec missing).
+_SAFE_PROCESS_INFO_OPS: tuple[str, ...] = (
+    "process-info-pidinfo",
+    "process-info-pidfileportinfo",
+    "process-info-pidfdinfo",
+    "process-info-listpids",
+)
+
+_process_info_allows_cache: str | None = None
 
 PROFILE_TEMPLATE = """;; Scope Phase 2 Seatbelt profile (SBPL)
 ;; - Workspace RW only for project files (no broad /tmp writes — TMPDIR decision: denied unless workspace).
@@ -18,15 +43,7 @@ PROFILE_TEMPLATE = """;; Scope Phase 2 Seatbelt profile (SBPL)
 (allow process-exec)
 (allow process-fork)
 (allow signal (target same-sandbox))
-;; Read-only process info (self + others) so `ps` can show PPID/command without
-;; granting file access to other processes' address spaces / task ports.
-(allow process-info-pidinfo)
-(allow process-info-pidpath)
-(allow process-info-pidrusage)
-(allow process-info-pidfileportinfo)
-(allow process-info-pidfdinfo)
-(allow process-info-listpids)
-(allow process-info* (target same-sandbox))
+__PROCESS_INFO_ALLOWS__
 (allow sysctl-read)
 (allow mach-lookup)
 
@@ -74,14 +91,12 @@ PROFILE_TEMPLATE = """;; Scope Phase 2 Seatbelt profile (SBPL)
   (literal "/bin/echo")
   (literal "/bin/ls")
   (literal "/bin/ln")
-  (literal "/bin/ps")
   (literal "/bin/pwd")
   (literal "/usr/bin/true")
   (literal "/usr/bin/env")
   (literal "/usr/bin/sandbox-exec")
   (literal "/usr/bin/curl")
   (literal "/usr/bin/nc")
-  (literal "/usr/bin/ps")
   (literal "/usr/bin/python3"))
 
 ;; Read temp dirs for path walk; writes only via workspace (or explicit scratch below).
@@ -118,8 +133,130 @@ __NETWORK_RULE__
 """
 
 
+class SeatbeltProfileError(RuntimeError):
+    """sandbox-exec rejected the profile (e.g. exit 65 unbound variable)."""
+
+
+_UNBOUND_RE = re.compile(r"(?i)unbound variable")
+
+
+def is_profile_load_failure(
+    *,
+    returncode: int | None = None,
+    stderr: str = "",
+    stdout: str = "",
+) -> bool:
+    """True when sandbox-exec failed to load/parse the profile (not a policy deny)."""
+    if returncode == 65:
+        return True
+    text = f"{stderr or ''}{stdout or ''}"
+    return bool(_UNBOUND_RE.search(text))
+
+
+def is_effective_sandbox_deny(proc: subprocess.CompletedProcess[str]) -> bool:
+    """True for a real sandbox/policy deny — never for profile load failure (rc 65)."""
+    if is_profile_load_failure(
+        returncode=proc.returncode,
+        stderr=proc.stderr or "",
+        stdout=proc.stdout or "",
+    ):
+        return False
+    return proc.returncode != 0
+
+
+def is_effective_sandbox_allow(proc: subprocess.CompletedProcess[str]) -> bool:
+    """True when the sandboxed command succeeded (profile must have loaded)."""
+    if is_profile_load_failure(
+        returncode=proc.returncode,
+        stderr=proc.stderr or "",
+        stdout=proc.stdout or "",
+    ):
+        return False
+    return proc.returncode == 0
+
+
 def realpath(path: Path | str) -> Path:
     return Path(os.path.realpath(str(path)))
+
+
+def sandbox_exec_available() -> tuple[bool, str]:
+    import shutil
+
+    path = shutil.which("sandbox-exec")
+    if not path:
+        return False, "sandbox-exec not found"
+    return True, path
+
+
+def _probe_process_info_op(op: str) -> bool:
+    """Return True when sandbox-exec accepts `(allow <op>)` on this host."""
+    ok, _ = sandbox_exec_available()
+    if not ok:
+        return False
+    # Tiny profile: only checks whether the operation name binds.
+    profile = (
+        "(version 1)\n"
+        "(deny default)\n"
+        "(allow process-exec)\n"
+        "(allow process-fork)\n"
+        f"(allow {op})\n"
+        "(allow file-read-metadata)\n"
+        "(allow sysctl-read)\n"
+        "(allow mach-lookup)\n"
+        '(allow file-read* file-map-executable (subpath "/usr") (subpath "/bin") '
+        '(subpath "/System") (subpath "/System/Volumes/Preboot/Cryptexes"))\n'
+    )
+    path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".sb", delete=False, encoding="utf-8"
+        ) as fh:
+            fh.write(profile)
+            path = fh.name
+        proc = subprocess.run(
+            ["sandbox-exec", "-f", path, "/usr/bin/true"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if is_profile_load_failure(
+            returncode=proc.returncode, stderr=proc.stderr or "", stdout=proc.stdout or ""
+        ):
+            return False
+        return proc.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    finally:
+        if path:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
+def process_info_allow_lines(*, force_refresh: bool = False) -> str:
+    """Build Seatbelt process-info allow lines validated on this host (cached)."""
+    global _process_info_allows_cache
+    if _process_info_allows_cache is not None and not force_refresh:
+        return _process_info_allows_cache
+
+    lines = ["(allow process-info* (target same-sandbox))"]
+    if sys.platform == "darwin" and sandbox_exec_available()[0]:
+        for op in _OPTIONAL_PROCESS_INFO_OPS:
+            if _probe_process_info_op(op):
+                lines.append(f"(allow {op})")
+    else:
+        for op in _SAFE_PROCESS_INFO_OPS:
+            lines.append(f"(allow {op})")
+
+    _process_info_allows_cache = "\n".join(lines)
+    return _process_info_allows_cache
+
+
+def clear_process_info_cache() -> None:
+    """Test helper: reset the process-info probe cache."""
+    global _process_info_allows_cache
+    _process_info_allows_cache = None
 
 
 def render_profile(
@@ -153,6 +290,7 @@ def render_profile(
     network = "(allow network*)" if allow_network else "(deny network*)"
 
     text = PROFILE_TEMPLATE
+    text = text.replace("__PROCESS_INFO_ALLOWS__", process_info_allow_lines())
     text = text.replace("__WORKSPACE__", str(workspace_r))
     text = text.replace("__LOGIN_RC_ALLOWS__", "\n".join(login_allows))
     text = text.replace(
@@ -163,12 +301,3 @@ def render_profile(
     text = text.replace("__SCRATCH_ALLOWS__", scratch)
     text = text.replace("__NETWORK_RULE__", network)
     return text
-
-
-def sandbox_exec_available() -> tuple[bool, str]:
-    import shutil
-
-    path = shutil.which("sandbox-exec")
-    if not path:
-        return False, "sandbox-exec not found"
-    return True, path

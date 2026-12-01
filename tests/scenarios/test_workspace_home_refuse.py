@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -60,37 +59,20 @@ def test_scope_run_w_home_refuses(fake_home: Path, scenario_report) -> None:
 
 def test_ps_under_scope_run(fake_home: Path, scenario_report) -> None:
     name = "p3.ps_process_info_under_scope_run"
-    if sys.platform not in {"darwin", "linux"}:
+    # /bin/ps is setuid root on macOS; sandbox-exec cannot exec setuid binaries
+    # (execvp Operation not permitted) even under (allow default). Unsupported.
+    if sys.platform == "darwin":
+        scenario_report(
+            name,
+            "SKIP",
+            "/bin/ps is setuid root; sandbox-exec cannot exec setuid binaries",
+        )
+        pytest.skip("setuid ps unsupported under sandbox-exec")
+    if sys.platform != "linux":
         scenario_report(name, "SKIP", f"platform {sys.platform}")
         pytest.skip("OS wrap")
     ws = fake_home / "proj"
     ws.mkdir()
-    if sys.platform == "darwin":
-        # Seatbelt: read-only process-info should allow ps against PPID.
-        try:
-            proc = run_sandboxed(
-                ["/bin/ps", "-o", "command=", "-p", str(os.getpid())],
-                workspace=ws,
-                home=fake_home,
-            )
-        except RuntimeError as exc:
-            scenario_report(name, "SKIP", f"sandbox unavailable: {exc}")
-            pytest.skip(str(exc))
-        ok = proc.returncode == 0 and bool((proc.stdout or "").strip())
-        if not ok:
-            # Documented limitation if host Seatbelt still blocks.
-            detail = (proc.stderr or proc.stdout or "")[:200]
-            scenario_report(
-                name,
-                "SKIP",
-                f"ps still denied under Seatbelt (documented): {detail}",
-            )
-            pytest.skip(detail)
-        scenario_report(name, "PASS", f"rc={proc.returncode}")
-        assert ok
-        return
-
-    # Linux: Landlock does not mediate process-info; ps should work.
     proc = run_sandboxed(
         ["ps", "-o", "command=", "-p", str(os.getpid())],
         workspace=ws,
