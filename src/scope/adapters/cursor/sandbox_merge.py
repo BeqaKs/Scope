@@ -1,4 +1,4 @@
-"""Merge Scope sandbox hints into Cursor sandbox.json."""
+"""Merge Scope sandbox hints into Cursor sandbox.json (no embedded Scope markers)."""
 
 from __future__ import annotations
 
@@ -6,42 +6,29 @@ import json
 from pathlib import Path
 from typing import Any
 
+from scope.config.manifest import strip_embedded_scope_markers
+
 
 def merge_sandbox(
     existing: dict[str, Any] | None,
     fragment: dict[str, Any],
-) -> dict[str, Any]:
-    """Shallow-merge fragment over existing. Does not delete unknown keys."""
-    if existing is None:
+) -> tuple[dict[str, Any], list[str]]:
+    """Shallow-merge fragment over existing. Returns (doc, managed_keys)."""
+    cleaned, recovered = strip_embedded_scope_markers(existing if isinstance(existing, dict) else None)
+    if cleaned is None:
         base: dict[str, Any] = {}
     else:
-        if not isinstance(existing, dict):
+        if not isinstance(cleaned, dict):
             raise ValueError("sandbox.json must be a JSON object")
-        base = dict(existing)
+        base = dict(cleaned)
+    managed = list(recovered)
     for key, value in fragment.items():
+        if key.startswith("_"):
+            continue
         base[key] = value
-    # Tag so status/uninstall can detect Scope-managed keys without wiping user extras
-    managed = list(base.get("_scopeManagedKeys") or [])
-    for key in fragment:
-        if key not in managed and not key.startswith("_"):
+        if key not in managed:
             managed.append(key)
-    base["_scopeManagedKeys"] = managed
-    base["_scopeManaged"] = True
-    return base
-
-
-def strip_scope_sandbox(existing: dict[str, Any] | None) -> dict[str, Any] | None:
-    if existing is None:
-        return None
-    if not isinstance(existing, dict):
-        return existing
-    data = dict(existing)
-    managed = data.pop("_scopeManagedKeys", [])
-    data.pop("_scopeManaged", None)
-    # Only remove keys we previously wrote if they still match — safer to leave values
-    # and just clear markers on uninstall when a backup restore is preferred.
-    _ = managed
-    return data
+    return base, managed
 
 
 def write_json(path: Path, data: dict[str, Any]) -> None:
