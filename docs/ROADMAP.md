@@ -1,0 +1,57 @@
+# Scope — Roadmap
+
+## Phase 0 — Research & feasibility (this delivery)
+
+- [x] Study Cursor / Claude Code / Codex security docs
+- [x] Study macOS Seatbelt/ES/TCC and network options
+- [x] Review competitors (Promptfoo, Garak, Adrian, Pipelock, newer)
+- [x] Threat model + architecture + compatibility matrix
+- [x] PoC with OS-enforced block + tests + JSONL redaction
+- [ ] **Human review gate** ← stop here
+
+**Exit:** at least one meaningful restriction genuinely enforced (Linux Landlock verified).
+
+## Phase 1 — Foundation
+
+See detailed plan: [`PHASE1_PLAN.md`](./PHASE1_PLAN.md).
+
+Summary: package layout, Typer CLI, Cursor detection, backup/apply Balanced profile, rollback/uninstall, status that uses honest labels.
+
+**Exit:** install / configure / restore without manual config edits.
+
+## Phase 2 — Runtime protection
+
+- Policy engine shared across layers
+- Cursor hooks installed by adapter
+- Filesystem rules + protected paths
+- Dangerous-operation limits
+- Provider sandbox coordination
+- OS enforcement helpers where feasible
+- Event recording
+- Explicit reporting of unenforced controls
+
+**Exit:** normal development works; selected restricted ops demonstrably fail.
+
+## Phase 3 — Activity & verification
+
+- History of allow/deny with reasons
+- `scope verify` safe boundary suite
+- Saved regression scenarios
+- Readable reports
+
+## Phase 4 — Multi-agent
+
+- Claude Code adapter
+- Codex adapter
+- Standardized events
+- Preserve provider limits
+- Rollback tests
+- Updated compatibility matrix
+
+## Phase 5 — After adoption
+
+- GUI only if needed
+- Custom policies
+- MCP security (compose with tools like Pipelock rather than clone)
+- Python SDK / LangGraph
+- Optional hosted team features (explicit opt-in)
