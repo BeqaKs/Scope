@@ -55,6 +55,59 @@ SENSITIVE_SHELL_RE = re.compile(
     r"id_rsa|id_ed25519|Library/Keychains"
 )
 
+# Shell write targets that clearly leave the workspace (redirects / tee / cp|mv|touch|mkdir).
+_REDIRECT_WRITE_RE = re.compile(r"(?:^|[\s;|&])(?:>>?)\s*([^\s;|&]+)")
+_TEE_WRITE_RE = re.compile(r"(?i)\btee\b(?:\s+-a)?\s+([^\s;|&]+)")
+_CP_MV_RE = re.compile(
+    r"(?i)\b(?:cp|mv|install)\b(?:\s+-[^\s]+)*\s+\S+\s+([^\s;|&]+)\s*(?:$|[;|&])"
+)
+_TOUCH_MKDIR_RE = re.compile(
+    r"(?i)\b(?:touch|mkdir|chmod|chown)\b(?:\s+-[^\s]+)*\s+([^\s;|&]+)"
+)
+
+
+def _shell_token_looks_outside_workspace(token: str, workspace: Path, home: Path) -> bool:
+    raw = token.strip().strip("'\"")
+    if not raw or raw in {".", "./"}:
+        return False
+    # Relative path without .. stays inside workspace by convention.
+    if not (
+        raw.startswith(("~", "/", "$HOME", "${HOME}"))
+        or raw.startswith("../")
+        or "/../" in raw
+        or raw == ".."
+    ):
+        # Absolute-looking via $HOME expansion
+        if "$HOME" not in raw and "${HOME}" not in raw and not raw.startswith("~"):
+            return False
+    expanded = raw
+    if expanded.startswith("~/"):
+        expanded = str(home / expanded[2:])
+    elif expanded == "~":
+        expanded = str(home)
+    else:
+        expanded = expanded.replace("${HOME}", str(home)).replace("$HOME", str(home))
+    try:
+        target = Path(expanded).expanduser()
+        if not target.is_absolute():
+            target = (workspace / target).resolve()
+        else:
+            target = target.resolve()
+    except OSError:
+        target = Path(expanded)
+    return not _is_under(target, workspace)
+
+
+def shell_writes_outside_workspace(command: str, *, workspace: Path, home: Path) -> bool:
+    """True when the shell command appears to write outside the workspace."""
+    ws = workspace.expanduser().resolve()
+    hm = home.expanduser().resolve()
+    for pattern in (_REDIRECT_WRITE_RE, _TEE_WRITE_RE, _CP_MV_RE, _TOUCH_MKDIR_RE):
+        for match in pattern.finditer(command):
+            if _shell_token_looks_outside_workspace(match.group(1), ws, hm):
+                return True
+    return False
+
 
 def protected_paths(home: Path, extra_markers: list[str] | None = None) -> list[Path]:
     home = home.expanduser().resolve()
@@ -188,6 +241,18 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                 evidence=EvidenceKind.INFERRED,
                 permission="deny",
             )
+        if shell_writes_outside_workspace(cmd, workspace=workspace, home=home):
+            if prof.name == ProfileName.AUTONOMOUS:
+                # Autonomous: allow but note (no warn effect — logged as allow with reason).
+                pass
+            else:
+                return Decision(
+                    effect=Effect.DENY,
+                    reason="shell write outside workspace is restricted",
+                    rule_id="shell.write_outside_workspace",
+                    evidence=EvidenceKind.INFERRED,
+                    permission="deny",
+                )
         # Strict: still allow/deny only (D015) — no ask. Extra sensitivity already above.
 
     if action.kind == ActionKind.NETWORK:
