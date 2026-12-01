@@ -69,4 +69,27 @@ Format: short ADR-style entries. Append-only.
 
 - **Decision:** Apply merges to `$HOME/.cursor/{hooks,sandbox,permissions}.json`. Optional `--project` detects project `.cursor` but does not yet write project files.
 - **Why:** Smallest complete Phase 1 increment; project-level writes can follow once user-level rollback is proven.
+- **Confirmed:** Phase 2 keeps user-level only — no project `.cursor` writes.
+- **Date:** 2026-12-01
+
+## D012 — Phase 1 verified; Phase 2 approved
+
+- **Decision:** Start Phase 2 runtime protection.
+- **Evidence:** Beqa Mac fake-HOME verification at `f180c82` (setup/status/profile/rollback; permissions restored; Scope-created files removed).
+- **Date:** 2026-12-01
+
+## D013 — Seatbelt allows read-only login-shell rc files
+
+- **Decision:** Under Scope Seatbelt wraps, allow **read-only** access to `~/.profile`, `~/.zprofile`, `~/.zshrc`, `~/.bash_profile`, `~/.bashrc`. Never allow writes to them.
+- **Why:** PoC run blocked `~/.profile` and broke login-shell startup UX.
+- **Date:** 2026-12-01
+
+## D014 — Managed-key tracking lives under ~/.scope only
+
+- **Decision:** Stop embedding `_scopeManaged` / `_scopeManagedKeys` in Cursor JSON. Track managed keys in `~/.scope/managed/cursor_user.json`. Migrate on next setup/profile apply or rollback/uninstall.
+- **Date:** 2026-12-01
+
+## D015 — Strict hook `ask` stays unverified
+
+- **Decision:** Do not advertise or emit `permission: ask` for `beforeShellExecution` until a verification check proves Cursor honors it. Status label: `configured-unverified`. Hook decisions remain allow/deny only.
 - **Date:** 2026-12-01
