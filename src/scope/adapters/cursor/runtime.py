@@ -1,18 +1,23 @@
 """Dedicated ~/.scope/runtime venv for the Cursor hook (D026).
 
 Never point hooks at a brew Cellar interpreter or PYTHONPATH into a source clone.
+Reuse the runtime when version + source hash + python match; prefer uv.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from scope.config.paths import ScopePaths
+
+RUNTIME_STAMP_NAME = ".scope-runtime.json"
 
 
 class RuntimeInstallError(RuntimeError):
@@ -27,9 +32,18 @@ def runtime_python(paths: ScopePaths) -> Path:
     return runtime_dir(paths) / "bin" / "python"
 
 
+def runtime_stamp_path(paths: ScopePaths) -> Path:
+    return runtime_dir(paths) / RUNTIME_STAMP_NAME
+
+
 def remove_runtime(paths: ScopePaths) -> None:
     root = runtime_dir(paths)
-    if root.exists():
+    if root.is_symlink():
+        try:
+            root.unlink()
+        except OSError:
+            pass
+    elif root.exists():
         shutil.rmtree(root, ignore_errors=True)
     shim_dir = paths.scope_home / "bin"
     shim = shim_dir / "scope"
@@ -99,7 +113,7 @@ def resolve_venv_base_python() -> Path:
 
 
 def _project_root_for_install() -> Path:
-    """Locate a pyproject.toml to `pip install` (non-editable)."""
+    """Locate a pyproject.toml to install from (non-editable)."""
     import scope
 
     here = Path(scope.__file__).resolve()
@@ -108,24 +122,145 @@ def _project_root_for_install() -> Path:
             return parent
         if (parent / "pyproject.toml").is_file() and (parent / "scope").is_dir():
             return parent
+    # Cwd fallback (running `scope setup` from a checkout via runtime shim).
+    cwd = Path.cwd()
+    if (cwd / "pyproject.toml").is_file() and (
+        (cwd / "src" / "scope").is_dir() or (cwd / "scope").is_dir()
+    ):
+        return cwd
     raise RuntimeInstallError(
         "Cannot locate Scope project root (pyproject.toml) to install into ~/.scope/runtime"
     )
 
 
-def _runtime_imports_ok(py: Path) -> bool:
-    check = subprocess.run(
-        [str(py), "-c", "import scope, pydantic, typer, yaml; print(scope.__version__)"],
+def _scope_version_from_project(project: Path) -> str:
+    init = project / "src" / "scope" / "__init__.py"
+    if not init.is_file():
+        init = project / "scope" / "__init__.py"
+    if init.is_file():
+        for line in init.read_text(encoding="utf-8").splitlines():
+            if line.startswith("__version__"):
+                return line.split("=", 1)[1].strip().strip("\"'")
+    try:
+        import tomllib
+    except ImportError:  # pragma: no cover
+        import tomli as tomllib  # type: ignore
+    data = tomllib.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
+    return str(data.get("project", {}).get("version") or "0")
+
+
+def compute_source_hash(project: Path) -> str:
+    """Stable hash of install identity (pyproject + package version module)."""
+    h = hashlib.sha256()
+    for rel in (
+        "pyproject.toml",
+        "src/scope/__init__.py",
+        "scope/__init__.py",
+        "uv.lock",
+    ):
+        path = project / rel
+        if path.is_file():
+            h.update(rel.encode())
+            h.update(b"\0")
+            h.update(path.read_bytes())
+            h.update(b"\0")
+    return h.hexdigest()
+
+
+def _python_version_string(py: Path) -> str:
+    proc = subprocess.run(
+        [str(py), "-c", "import sys; print(sys.version.split()[0])"],
         capture_output=True,
         text=True,
+        timeout=30,
     )
-    return check.returncode == 0
+    if proc.returncode != 0:
+        return ""
+    return (proc.stdout or "").strip()
+
+
+def _runtime_imports_ok(py: Path) -> tuple[bool, str]:
+    check = subprocess.run(
+        [
+            str(py),
+            "-c",
+            "import scope, pydantic, typer, yaml; print(scope.__version__)",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if check.returncode != 0:
+        return False, (check.stderr or check.stdout or "")[:300]
+    return True, (check.stdout or "").strip()
+
+
+def read_runtime_stamp(paths: ScopePaths) -> dict | None:
+    path = runtime_stamp_path(paths)
+    if not path.is_file():
+        # Migrate legacy .scope-src path marker → treat as miss (rebuild once).
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def write_runtime_stamp(paths: ScopePaths, stamp: dict) -> None:
+    runtime_stamp_path(paths).write_text(
+        json.dumps(stamp, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
+def expected_runtime_stamp(project: Path, *, python_version: str) -> dict:
+    return {
+        "scope_version": _scope_version_from_project(project),
+        "source_hash": compute_source_hash(project),
+        "python_version": python_version,
+        "project_root": str(project.resolve()),
+    }
+
+
+def runtime_stamp_matches(
+    existing: dict | None,
+    expected: dict,
+) -> bool:
+    if not existing:
+        return False
+    for key in ("scope_version", "source_hash", "python_version"):
+        if str(existing.get(key) or "") != str(expected.get(key) or ""):
+            return False
+    return True
+
+
+def _test_runtime_template() -> Path | None:
+    raw = os.environ.get("SCOPE_TEST_RUNTIME_TEMPLATE", "").strip()
+    if not raw:
+        return None
+    path = Path(raw)
+    if (path / "bin" / "python").is_file():
+        return path
+    return None
+
+
+def _link_or_copy_runtime(src: Path, dest: Path) -> None:
+    """Materialize template into dest (copy). Avoid shared-symlink stamp races in tests."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.is_symlink():
+        dest.unlink()
+    elif dest.exists():
+        shutil.rmtree(dest, ignore_errors=True)
+    shutil.copytree(src, dest, symlinks=True)
 
 
 def _create_venv(base: Path, root: Path) -> None:
-    """Create a venv; prefer uv (works without Debian ensurepip)."""
+    """Create a venv; prefer uv (cached, works without Debian ensurepip)."""
     root.parent.mkdir(parents=True, exist_ok=True)
-    if root.exists():
+    if root.is_symlink():
+        root.unlink()
+    elif root.exists():
         shutil.rmtree(root, ignore_errors=True)
     errors: list[str] = []
     uv = shutil.which("uv")
@@ -152,7 +287,7 @@ def _create_venv(base: Path, root: Path) -> None:
 
 
 def _pip_install(py: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Install into runtime via uv pip (preferred) or python -m pip."""
+    """Install into runtime via uv pip (preferred, wheel cache) or python -m pip."""
     uv = shutil.which("uv")
     if uv:
         return subprocess.run(
@@ -167,40 +302,80 @@ def _pip_install(py: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def ensure_runtime(paths: ScopePaths) -> Path:
-    """Create/update ~/.scope/runtime and install Scope + deps. Returns runtime python."""
+def ensure_runtime(paths: ScopePaths, *, rebuild: bool = False) -> Path:
+    """Create/update ~/.scope/runtime. Reuse when stamp + imports match."""
     paths.ensure()
     root = runtime_dir(paths)
     py = runtime_python(paths)
-    base = resolve_venv_base_python()
-    project = _project_root_for_install()
-    marker = root / ".scope-src"
-    src_s = str(project.resolve())
+    t0 = time.monotonic()
 
-    if (
-        py.is_file()
-        and marker.is_file()
-        and marker.read_text(encoding="utf-8").strip() == src_s
-        and _runtime_imports_ok(py)
-    ):
-        return py
-
-    if not py.is_file():
-        _create_venv(base, root)
+    if rebuild:
+        remove_runtime(paths)
         py = runtime_python(paths)
-        if not py.is_file():
-            raise RuntimeInstallError(f"runtime python missing after venv create: {py}")
 
-    # Non-editable install so the runtime does not depend on the source tree.
-    proc = _pip_install(py, "--upgrade", "pip", "wheel")
-    if proc.returncode != 0:
-        # uv may not need pip/wheel bootstrap; continue to project install.
-        pass
+    project: Path | None
+    try:
+        project = _project_root_for_install()
+    except RuntimeInstallError:
+        project = None
 
-    proc = _pip_install(py, "--reinstall", str(project))
-    if proc.returncode != 0:
-        # Older uv / pip may want --force-reinstall
-        proc = _pip_install(py, "--force-reinstall", str(project))
+    stamp = read_runtime_stamp(paths)
+    if py.is_file() and not rebuild:
+        ok, ver = _runtime_imports_ok(py)
+        if ok:
+            py_ver = _python_version_string(py)
+            if project is not None:
+                expected = expected_runtime_stamp(project, python_version=py_ver)
+                if runtime_stamp_matches(stamp, expected):
+                    return py
+            elif stamp and str(stamp.get("scope_version") or "") == ver:
+                # Invoked without a source tree (runtime shim); trust stamp + imports.
+                return py
+        # Stale or broken runtime — replace (seed or full rebuild below).
+        remove_runtime(paths)
+        py = runtime_python(paths)
+
+    # Seed from session test template (avoid per-test venv builds).
+    template = _test_runtime_template()
+    if not rebuild and template is not None and project is not None and not py.is_file():
+        _link_or_copy_runtime(template, root)
+        py = runtime_python(paths)
+        ok, _ = _runtime_imports_ok(py)
+        py_ver = _python_version_string(py) if ok else ""
+        expected = expected_runtime_stamp(project, python_version=py_ver)
+        tpl_stamp: dict | None = None
+        tpl_stamp_path = template / RUNTIME_STAMP_NAME
+        if tpl_stamp_path.is_file():
+            try:
+                loaded = json.loads(tpl_stamp_path.read_text(encoding="utf-8"))
+                tpl_stamp = loaded if isinstance(loaded, dict) else None
+            except (OSError, json.JSONDecodeError):
+                tpl_stamp = None
+        if ok and runtime_stamp_matches(tpl_stamp, expected):
+            write_runtime_stamp(paths, dict(tpl_stamp or expected))
+            return py
+        # Template unusable — fall through to full rebuild.
+        remove_runtime(paths)
+        py = runtime_python(paths)
+
+    if project is None:
+        raise RuntimeInstallError(
+            "Cannot build ~/.scope/runtime without a Scope source tree "
+            "(pyproject.toml). Re-run setup from a checkout, or pass --rebuild-runtime "
+            "after installing from source."
+        )
+
+    base = resolve_venv_base_python()
+    # Full rebuild on mismatch so we never mix partial installs.
+    if root.exists() or root.is_symlink():
+        remove_runtime(paths)
+    _create_venv(base, root)
+    py = runtime_python(paths)
+    if not py.is_file():
+        raise RuntimeInstallError(f"runtime python missing after venv create: {py}")
+
+    # Fresh install (uv uses wheel cache; avoid --reinstall on first fill).
+    proc = _pip_install(py, str(project))
     if proc.returncode != 0:
         remove_runtime(paths)
         raise RuntimeInstallError(
@@ -208,11 +383,24 @@ def ensure_runtime(paths: ScopePaths) -> Path:
             f"{(proc.stderr or proc.stdout or '')[:500]}"
         )
 
-    marker.write_text(src_s + "\n", encoding="utf-8")
-    if not _runtime_imports_ok(py):
+    ok, ver = _runtime_imports_ok(py)
+    if not ok:
         remove_runtime(paths)
-        raise RuntimeInstallError("runtime import check failed after pip install (missing deps?)")
+        raise RuntimeInstallError(f"runtime import check failed after install: {ver}")
+
+    py_ver = _python_version_string(py)
+    stamp_out = expected_runtime_stamp(project, python_version=py_ver)
+    stamp_out["built_s"] = round(time.monotonic() - t0, 3)
+    write_runtime_stamp(paths, stamp_out)
+    # Drop legacy marker if present.
+    legacy = root / ".scope-src"
+    if legacy.is_file():
+        try:
+            legacy.unlink()
+        except OSError:
+            pass
     return py
+
 
 def probe_hook_live(
     paths: ScopePaths,
@@ -287,11 +475,12 @@ def write_guard_launcher(
     *,
     profile_name: str,
     wrap_shell: bool,
+    rebuild_runtime: bool = False,
 ) -> Path:
     """Write ~/.scope/hooks/run_cursor_guard exec'ing runtime python -m guard."""
     import shlex
 
-    ensure_runtime(paths)
+    ensure_runtime(paths, rebuild=rebuild_runtime)
     from scope.adapters.cursor.wrap_shell import ensure_scope_shim
 
     ensure_scope_shim(paths)
