@@ -92,6 +92,9 @@ def setup_cmd(
 @app.command("status")
 def status_cmd() -> None:
     """Show honest agent / hook / OS coverage labels."""
+    from scope.config.profiles import DEFAULT_PROFILE
+    from scope.enforcement.hardlinks import decide_hardlink_preflight
+
     paths = _paths()
     state = load_state(paths)
     layout = detect_cursor(paths)
@@ -107,6 +110,19 @@ def status_cmd() -> None:
     typer.echo(format_status_table(cursor_status_rows(paths)))
     typer.echo("")
     typer.echo("Labels: enforced-verified | configured-unverified | advisory | unsupported | failed")
+    # Live cheap hardlink scan of cwd (D016) — warn/refuse policy depends on profile.
+    profile = state.profile if state else DEFAULT_PROFILE
+    live = decide_hardlink_preflight(
+        workspace=Path.cwd(), home=paths.home, profile=profile
+    )
+    if live.result.hits:
+        color = typer.colors.RED if live.action == "refuse" else typer.colors.YELLOW
+        typer.secho(
+            f"Hardlink preflight ({live.action}) on cwd: {live.result.detail}",
+            fg=color,
+        )
+        for msg in live.messages[:5]:
+            typer.secho(f"  {msg}", fg=color)
 
 
 @app.command("profile")
@@ -187,13 +203,48 @@ def run_cmd(
 ) -> None:
     """Run a command under Seatbelt (macOS) or Landlock (Linux). Fail closed if unavailable."""
     from scope.activity.recorder import ActivityRecorder
+    from scope.config.profiles import DEFAULT_PROFILE
     from scope.core.models import EvidenceKind
+    from scope.enforcement.hardlinks import decide_hardlink_preflight
     from scope.enforcement.wrap import run_sandboxed
 
     paths = _paths()
     if not command:
         typer.secho("No command provided.", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
+
+    state = load_state(paths)
+    profile = state.profile if state else DEFAULT_PROFILE
+    preflight = decide_hardlink_preflight(
+        workspace=workspace, home=paths.home, profile=profile
+    )
+    ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+        "hardlink_preflight",
+        evidence=EvidenceKind.OBSERVED,
+        action=preflight.action,
+        profile=preflight.profile.value,
+        hits=len(preflight.result.hits),
+        detail=preflight.result.detail,
+    )
+    if preflight.action == "refuse":
+        typer.secho(
+            "Hardlink preflight REFUSE (strict): workspace file(s) share an inode "
+            "with a protected path. Remove the alias or switch profile.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        for msg in preflight.messages:
+            typer.secho(f"  {msg}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    if preflight.action == "warn":
+        typer.secho(
+            "Hardlink preflight WARN: workspace file(s) may alias protected secrets.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+        for msg in preflight.messages:
+            typer.secho(f"  {msg}", fg=typer.colors.YELLOW, err=True)
+
     try:
         proc = run_sandboxed(list(command), workspace=workspace, home=paths.home)
     except Exception as exc:  # noqa: BLE001

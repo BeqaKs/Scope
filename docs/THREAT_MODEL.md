@@ -110,9 +110,10 @@ Updated for Phase 2 (2026-12-01).
 - Cursor app process itself is not OS-wrapped — only commands run via `scope run` / provider sandboxes.
 - Built-in agent file tools may bypass shell wraps (same class of gap as Claude Code Bash sandbox docs).
 - Strict hook `ask` is not emitted (D015).
-- **Hardlink / inode aliases** under the workspace can bypass path-based FS denies (see COMPATIBILITY.md).
+- **Hardlink / inode aliases** planted *before* the sandbox may still be readable via workspace paths. D016: deny create under wrap + cheap preflight (warn/refuse by profile). See COMPATIBILITY.md.
 - Landlock cannot express Seatbelt-style login-rc RO without widening `$HOME` reads.
 - Linux wrap does not enforce IP network deny.
+- In-workspace hardlink create may be blocked on some Seatbelt builds (trade-off vs protected create-deny).
 
 ## 10. Hardening evidence (Phase 2)
 

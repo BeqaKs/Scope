@@ -56,10 +56,12 @@ def test_enforced_verified_requires_probe_cache(fake_home: Path, scenario_report
         ok = ok and net_row.os_enforced == CoverageLabel.UNSUPPORTED
     else:
         ok = ok and net_row.os_enforced == CoverageLabel.ENFORCED_VERIFIED
+    hl_row = next(r for r in after if r.capability.startswith("Hardlink create deny"))
+    ok = ok and hl_row.os_enforced == CoverageLabel.ENFORCED_VERIFIED
     scenario_report(
         name,
         "PASS" if ok else "FAIL",
-        f"fs={fs_row.os_enforced.value};net={net_row.os_enforced.value}",
+        f"fs={fs_row.os_enforced.value};net={net_row.os_enforced.value};hl={hl_row.os_enforced.value}",
     )
     assert ok
 
