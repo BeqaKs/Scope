@@ -1,7 +1,8 @@
-"""Cursor permission hook — calls the deterministic policy engine (fail closed).
+"""Cursor permission hook — deterministic policy + wrap-mode require scope run.
 
-No LLM. Does not emit permission=ask (D015) until Cursor ask is verified.
-Optional D017: when SCOPE_WRAP=1, shell allows may include updatedCommand → scope run.
+No LLM. Does not emit permission=ask (D015).
+D017/D023: when SCOPE_WRAP=1, deny shell unless already `scope run -w <workspace> -- …`
+(Cursor 3.30.14 ignores updatedCommand).
 """
 
 from __future__ import annotations
@@ -15,8 +16,7 @@ from typing import Any
 
 # Ensure installed package or src layout is importable when Cursor spawns the hook.
 _HERE = Path(__file__).resolve()
-for candidate in (_HERE.parents[3], _HERE.parents[2]):
-    # .../src or site-packages parent
+for candidate in (_HERE.parents[3], _HERE.parents[2], *_HERE.parents[:4]):
     if (candidate / "scope").is_dir() or (candidate / "scope" / "__init__.py").is_file():
         sys.path.insert(0, str(candidate))
         break
@@ -32,14 +32,16 @@ def _load_context() -> tuple[Any, Path, Path]:
     profile_name = os.environ.get("SCOPE_PROFILE") or (state.profile.value if state else "balanced")
     profile = get_profile(profile_name)
     home = paths.home
-    workspace = Path(os.environ.get("SCOPE_WORKSPACE") or os.environ.get("CURSOR_PROJECT_DIR") or Path.cwd())
+    workspace = Path(
+        os.environ.get("SCOPE_WORKSPACE")
+        or os.environ.get("CURSOR_PROJECT_DIR")
+        or Path.cwd()
+    )
     return profile, home, workspace
 
 
-# Cap stdin so a hostile/huge payload cannot DoS the hook into an allow.
 _MAX_STDIN_BYTES = 1_000_000
 
-# Cursor may send unrecognized hook event names; fail closed unless we understand them.
 _KNOWN_EVENTS = frozenset(
     {
         "",
@@ -67,17 +69,24 @@ def _log_decision(payload: dict[str, Any], result: dict[str, Any], *, profile_na
             profile=profile_name,
             permission=result.get("permission"),
             rule_id=result.get("rule_id") or payload.get("rule_id"),
-            reason=result.get("user_message") or result.get("agent_message") or "",
+            reason=result.get("reason")
+            or result.get("user_message")
+            or result.get("agent_message")
+            or "",
             command=str(payload.get("command") or "")[:500],
             path=str(payload.get("file_path") or payload.get("path") or "")[:500],
-            wrap=bool(result.get("updatedCommand")),
+            wrap=bool(result.get("updatedCommand"))
+            or result.get("rule_id") == "shell.require_scope_run",
         )
-    except Exception:  # noqa: BLE001 — logging must not break the hook
+    except Exception:  # noqa: BLE001
         pass
 
 
 def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
-    from scope.adapters.cursor.wrap_shell import build_scoped_command, wrap_enabled_from_env
+    from scope.adapters.cursor.wrap_shell import (
+        require_scope_run_decision,
+        wrap_enabled_from_env,
+    )
     from scope.core.models import Action, ActionKind, Effect
     from scope.core.policy import decide
 
@@ -124,18 +133,17 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
     result["rule_id"] = decision.rule_id
     result["reason"] = decision.reason
 
-    # D017: opt-in wrap — rewrite allowed shell to scope run when Cursor honors updatedCommand.
+    # D017/D023: wrap mode = require scope run. Deny unwrapped shell; allow properly scoped.
     if (
         decision.effect == Effect.ALLOW
         and kind == ActionKind.SHELL
         and command
         and wrap_enabled_from_env()
     ):
-        result["updatedCommand"] = build_scoped_command(command, workspace=workspace)
-        result["agent_message"] = (
-            "Scope wrap: command rewritten to run under `scope run` (D017). "
-            "If the agent host ignores updatedCommand, treat wrap as configured-unverified."
-        )
+        deny = require_scope_run_decision(command, workspace=workspace)
+        if deny is not None:
+            result = deny
+        # Already wrapped with matching -w: keep allow from policy.
 
     _log_decision(payload, result, profile_name=profile.name.value)
     return result
@@ -155,7 +163,7 @@ def main() -> int:
             raise ValueError("hook payload must be a JSON object")
         payload = parsed
         result = evaluate(payload)
-    except Exception as exc:  # noqa: BLE001 — fail closed for enforcement
+    except Exception as exc:  # noqa: BLE001
         result = {
             "permission": "deny",
             "user_message": f"Scope: hook failed closed ({type(exc).__name__})",
@@ -172,7 +180,6 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
     try:
-        # Cursor gets permission (+ optional updatedCommand); keep user/agent messages.
         cursor_out = {
             k: v
             for k, v in result.items()

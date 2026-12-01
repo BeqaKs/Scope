@@ -68,5 +68,13 @@ Never collapse the three columns into a single green check. Example:
 | --- | --- |
 | **Activity history** | Advisory (logging ≠ enforcement). Redacted; corrupt lines skipped (D018). |
 | **Doctor** | Labels only; `enforced-verified` requires session probes (D020). |
-| **Shell wrap via scope run** | Opt-in (D017/D021). Rewriter probe ≠ host enforcement; label stays `configured-unverified` (“Cursor-side honoring not verified”) until end-to-end proof. |
+| **Shell wrap via scope run** | Opt-in (D017/D023). **Cursor 3.30.14 (2026-12-01):** `updatedCommand` **ignored** (Agents Window / extension-host); label **`failed`**. Wrap mode = hook **deny-until-`scope run -w <ws>`**. |
 | **OS deny in activity** | `scope run` sandbox denials recorded as blocked (`os.sandbox_deny`) with observed/inferred evidence (D022). |
+| **Shell redirect outside WS** | Hook policy deny on balanced/strict (`shell.write_outside_workspace`); autonomous allows (D025). |
+| **Hook interpreter path** | Must be stable (`~/.scope/hooks/run_cursor_guard`); temp venv python is a doctor **failed** (D024). |
+
+### Real Cursor evidence (dated)
+
+| Date | Host | Result |
+| --- | --- | --- |
+| 2026-12-01 | Cursor **3.30.14** IDE Agents Window (Beqa Mac); `scope setup --wrap-shell`; probe wrote `~/scope-canary.txt` | Hook fired (`default.allow` + rewrite message); **no** `os_run`; canary **written**; `updatedCommand` **not honored** → D023 |

@@ -60,7 +60,7 @@ def setup_cmd(
     wrap_shell: bool = typer.Option(
         False,
         "--wrap-shell/--no-wrap-shell",
-        help="D017: rewrite allowed shell via updatedCommand → scope run (opt-in).",
+        help="D017/D023: require shell under `scope run -w <workspace>` (deny otherwise).",
     ),
 ) -> None:
     """Detect Cursor, back up config, apply a profile (default Balanced)."""
@@ -142,7 +142,7 @@ def profile_cmd(
     wrap_shell: Optional[bool] = typer.Option(
         None,
         "--wrap-shell/--no-wrap-shell",
-        help="Enable/disable D017 shell wrap rewrite (default: keep current).",
+        help="Enable/disable require-scope-run wrap mode (default: keep current).",
     ),
 ) -> None:
     """Switch autonomy profile (backs up, then merges)."""
