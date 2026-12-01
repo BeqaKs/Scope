@@ -71,7 +71,7 @@ Never collapse the three columns into a single green check. Example:
 | **Shell wrap via scope run** | Opt-in (D017/D023). **Cursor 3.30.14 (2026-12-01):** `updatedCommand` **ignored** (Agents Window / extension-host); label **`failed`**. Wrap mode = hook **deny-until-`scope run -w <ws>`**. |
 | **OS deny in activity** | `scope run` sandbox denials recorded as blocked (`os.sandbox_deny`) with observed/inferred evidence (D022). |
 | **Shell redirect outside WS** | Hook policy deny on balanced/strict (`shell.write_outside_workspace`); autonomous allows (D025). |
-| **Hook interpreter path** | Must be stable (`~/.scope/hooks/run_cursor_guard`); temp venv python is a doctor **failed** (D024). |
+| **Hook interpreter path** | `~/.scope/hooks/run_cursor_guard` → `~/.scope/runtime/bin/python` (D024/D026). Cellar paths, source `PYTHONPATH`, and missing deps are doctor **failed**; `hook_live` must return allow/deny. |
 
 ### Real Cursor evidence (dated)
 

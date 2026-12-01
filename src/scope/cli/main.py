@@ -75,13 +75,17 @@ def setup_cmd(
         )
         raise typer.Exit(code=1)
 
-    result = apply_profile(
-        paths,
-        profile,
-        project_dir=project,
-        create_cursor_dir=create_cursor_dir,
-        wrap_shell=wrap_shell,
-    )
+    try:
+        result = apply_profile(
+            paths,
+            profile,
+            project_dir=project,
+            create_cursor_dir=create_cursor_dir,
+            wrap_shell=wrap_shell,
+        )
+    except RuntimeError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
     typer.echo(f"Applied profile: {result.profile.value}")
     typer.echo(f"Backup id:       {result.backup_id}")
     typer.echo(f"Wrap shell:      {wrap_shell}")
