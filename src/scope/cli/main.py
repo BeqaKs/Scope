@@ -1,7 +1,8 @@
-"""Typer CLI — setup | status | profile | rollback | uninstall | run | verify."""
+"""Typer CLI — setup | status | profile | rollback | uninstall | run | verify | activity | doctor | report."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Optional
 
@@ -56,6 +57,11 @@ def setup_cmd(
         "--create-cursor-dir/--no-create-cursor-dir",
         help="Create ~/.cursor if missing (tests/fixtures).",
     ),
+    wrap_shell: bool = typer.Option(
+        False,
+        "--wrap-shell/--no-wrap-shell",
+        help="D017: rewrite allowed shell via updatedCommand → scope run (opt-in).",
+    ),
 ) -> None:
     """Detect Cursor, back up config, apply a profile (default Balanced)."""
     paths = _paths()
@@ -74,14 +80,16 @@ def setup_cmd(
         profile,
         project_dir=project,
         create_cursor_dir=create_cursor_dir,
+        wrap_shell=wrap_shell,
     )
     typer.echo(f"Applied profile: {result.profile.value}")
     typer.echo(f"Backup id:       {result.backup_id}")
+    typer.echo(f"Wrap shell:      {wrap_shell}")
     for path in result.wrote:
         typer.echo(f"Wrote:           {path}")
     if result.created_cursor_dir:
         typer.echo(f"Created:         {paths.cursor_user_dir}")
-    typer.echo("Next: scope status && scope verify")
+    typer.echo("Next: scope status && scope verify && scope doctor")
     typer.secho(
         "Note: hooks call the policy engine (fail-closed). "
         "OS FS enforcement is via `scope run` / `scope verify` (Seatbelt/Landlock).",
@@ -103,14 +111,16 @@ def status_cmd() -> None:
     typer.echo(f"SCOPE_HOME={paths.scope_home}")
     typer.echo(f"Cursor user dir: {layout.user_dir} ({'present' if layout.present else 'missing'})")
     if state:
-        typer.echo(f"Installed profile: {state.profile.value} (backup {state.backup_id})")
+        typer.echo(
+            f"Installed profile: {state.profile.value} (backup {state.backup_id}; "
+            f"wrap_shell={state.wrap_shell_via_scope_run})"
+        )
     else:
         typer.echo("Installed profile: (none)")
     typer.echo("")
     typer.echo(format_status_table(cursor_status_rows(paths)))
     typer.echo("")
     typer.echo("Labels: enforced-verified | configured-unverified | advisory | unsupported | failed")
-    # Live cheap hardlink scan of cwd (D016) — warn/refuse policy depends on profile.
     profile = state.profile if state else DEFAULT_PROFILE
     live = decide_hardlink_preflight(
         workspace=Path.cwd(), home=paths.home, profile=profile
@@ -129,12 +139,19 @@ def status_cmd() -> None:
 def profile_cmd(
     name: ProfileName = typer.Argument(..., help="balanced | autonomous | strict"),
     project: Optional[Path] = typer.Option(None, "--project"),
+    wrap_shell: Optional[bool] = typer.Option(
+        None,
+        "--wrap-shell/--no-wrap-shell",
+        help="Enable/disable D017 shell wrap rewrite (default: keep current).",
+    ),
 ) -> None:
     """Switch autonomy profile (backs up, then merges)."""
     paths = _paths()
     info = get_profile(name)
     typer.echo(f"{info.name.value}: {info.summary}")
-    result = apply_profile(paths, name, project_dir=project, create_cursor_dir=True)
+    result = apply_profile(
+        paths, name, project_dir=project, create_cursor_dir=True, wrap_shell=wrap_shell
+    )
     typer.echo(f"Applied. Backup id: {result.backup_id}")
 
 
@@ -265,34 +282,162 @@ def run_cmd(
 
 
 @app.command("verify")
-def verify_cmd() -> None:
-    """Run safe OS boundary probes in a temp fixture (never real credentials)."""
+def verify_cmd(
+    scenario: Optional[str] = typer.Option(
+        None,
+        "--scenario",
+        "-s",
+        help="Named scenario (builtin or ~/.scope/scenarios/). Default suite if omitted with --all.",
+    ),
+    all_scenarios: bool = typer.Option(
+        False,
+        "--all",
+        help="Run every known scenario (builtin + user).",
+    ),
+    list_only: bool = typer.Option(
+        False,
+        "--list",
+        help="List available scenarios and exit.",
+    ),
+) -> None:
+    """Run safe OS boundary scenarios in a temp fixture (never real credentials)."""
     from scope.activity.recorder import ActivityRecorder
     from scope.core.models import EvidenceKind
     from scope.enforcement.probes import save_probe_results
-    from scope.enforcement.wrap import verify_os_boundaries
+    from scope.verification.scenarios import (
+        list_scenario_specs,
+        results_to_probe_list,
+        run_scenario,
+        save_last_scenario_run,
+    )
 
     paths = _paths()
-    outcomes = verify_os_boundaries(home=None, workspace=None)
-    save_probe_results(paths, outcomes)
+    paths.ensure()
+    specs = list_scenario_specs(user_dir=paths.scenarios_dir)
+    if list_only:
+        for spec in specs:
+            typer.echo(f"{spec.name}\t{spec.source}\t{spec.description}")
+        return
+
+    if all_scenarios:
+        selected = specs
+    elif scenario:
+        selected = [s for s in specs if s.name == scenario]
+        if not selected:
+            typer.secho(f"Unknown scenario: {scenario}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1)
+    else:
+        selected = [s for s in specs if s.name == "default"] or specs[:1]
+
+    results = []
     all_ok = True
-    for item in outcomes:
-        flag = "PASS" if item.ok else "FAIL"
-        typer.echo(f"{item.name}:{flag}:{item.backend}:{item.detail}")
-        # Skipped probes are recorded ok=True with detail starting with skipped:
-        all_ok = all_ok and item.ok
-        ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
-            "os_verify",
-            evidence=EvidenceKind.OBSERVED,
-            name=item.name,
-            ok=item.ok,
-            backend=item.backend,
-            detail=item.detail,
-        )
+    for spec in selected:
+        result = run_scenario(spec)
+        results.append(result)
+        flag = "PASS" if result.ok else "FAIL"
+        typer.echo(f"scenario:{result.name}:{flag}:{result.detail}")
+        for item in result.outcomes:
+            oflag = "PASS" if item.ok else "FAIL"
+            typer.echo(f"{item.name}:{oflag}:{item.backend}:{item.detail}")
+            ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+                "os_verify",
+                evidence=EvidenceKind.OBSERVED,
+                scenario=result.name,
+                name=item.name,
+                ok=item.ok,
+                backend=item.backend,
+                detail=item.detail,
+            )
+        all_ok = all_ok and result.ok
+
+    outcomes = results_to_probe_list(results)
+    save_probe_results(paths, outcomes)
+    save_last_scenario_run(paths.scope_home / "last_scenarios.json", results)
     if not all_ok:
         raise typer.Exit(code=1)
-    typer.echo("OS boundary probes: all PASS")
+    typer.echo("OS boundary scenarios: all PASS")
     typer.echo(f"Probe cache: {paths.scope_home / 'last_verify.json'}")
+
+
+@app.command("activity")
+def activity_cmd(
+    since: Optional[str] = typer.Option(None, "--since", help="ISO timestamp lower bound."),
+    blocked: bool = typer.Option(False, "--blocked", help="Only denied/failed/refuse events."),
+    profile: Optional[str] = typer.Option(None, "--profile", help="Filter by profile field."),
+    as_json: bool = typer.Option(False, "--json", help="Emit JSON array of events."),
+    limit: int = typer.Option(200, "--limit", help="Max events (from end of match set)."),
+) -> None:
+    """Show activity history from redacted JSONL (skips corrupt lines)."""
+    from scope.activity.query import format_activity_text, query_activity
+
+    paths = _paths()
+    log_path = paths.logs_dir / "activity.jsonl"
+    result = query_activity(
+        log_path,
+        since=since,
+        blocked_only=blocked,
+        profile=profile,
+        limit=limit,
+    )
+    if as_json:
+        typer.echo(
+            json.dumps(
+                {
+                    "events": result.events,
+                    "lines_ok": result.lines_ok,
+                    "lines_bad": result.lines_bad,
+                    "truncated": result.truncated,
+                },
+                indent=2,
+            )
+        )
+    else:
+        typer.echo(format_activity_text(result))
+    if result.lines_bad:
+        typer.secho(
+            f"Skipped {result.lines_bad} corrupt JSONL line(s).",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+
+
+@app.command("log")
+def log_cmd(
+    since: Optional[str] = typer.Option(None, "--since"),
+    blocked: bool = typer.Option(False, "--blocked"),
+    profile: Optional[str] = typer.Option(None, "--profile"),
+    as_json: bool = typer.Option(False, "--json"),
+    limit: int = typer.Option(200, "--limit"),
+) -> None:
+    """Alias for `scope activity`."""
+    activity_cmd(since=since, blocked=blocked, profile=profile, as_json=as_json, limit=limit)
+
+
+@app.command("doctor")
+def doctor_cmd(
+    workspace: Path = typer.Option(Path.cwd(), "--workspace", "-w"),
+) -> None:
+    """Inspect Scope install integrity with honest coverage labels."""
+    from scope.core.labels import CoverageLabel
+    from scope.verification.doctor import format_doctor, run_doctor
+
+    paths = _paths()
+    checks = run_doctor(paths, workspace=workspace)
+    typer.echo(format_doctor(checks))
+    # Exit non-zero only on FAILED checks (not advisory/unverified).
+    if any(c.label == CoverageLabel.FAILED for c in checks):
+        raise typer.Exit(code=1)
+
+
+@app.command("report")
+def report_cmd() -> None:
+    """Write Markdown + JSON report of last verify and activity summary."""
+    from scope.verification.report import write_report
+
+    paths = _paths()
+    md_path, json_path = write_report(paths)
+    typer.echo(f"Wrote {md_path}")
+    typer.echo(f"Wrote {json_path}")
 
 
 def main() -> None:
