@@ -1,0 +1,4 @@
+name: default
+description: Full OS boundary probe suite in a temp fake HOME/workspace
+include_network: true
+require_probes: []

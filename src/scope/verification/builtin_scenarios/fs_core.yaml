@@ -1,0 +1,12 @@
+name: fs_core
+description: Core filesystem allow/deny probes (no network)
+include_network: false
+require_probes:
+  - allow_workspace_write
+  - deny_ssh_read
+  - deny_outside_write
+  - deny_symlink_ssh_read
+  - deny_cursor_hooks_write
+  - deny_scope_state_write
+  - deny_hardlink_create_from_protected
+  - hardlink_preflight_detects_alias
