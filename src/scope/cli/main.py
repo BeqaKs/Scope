@@ -234,7 +234,7 @@ def run_cmd(
     from scope.config.profiles import DEFAULT_PROFILE
     from scope.core.models import EvidenceKind
     from scope.enforcement.hardlinks import decide_hardlink_preflight
-    from scope.enforcement.wrap import run_sandboxed
+    from scope.enforcement.wrap import effective_run_cwd, run_sandboxed
 
     paths = _paths()
     if not command:
@@ -281,8 +281,11 @@ def run_cmd(
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
 
+    run_cwd = effective_run_cwd(workspace)
     try:
-        proc = run_sandboxed(list(command), workspace=workspace, home=paths.home)
+        proc = run_sandboxed(
+            list(command), workspace=workspace, home=paths.home, cwd=run_cwd
+        )
     except Exception as exc:  # noqa: BLE001
         typer.secho(f"OS sandbox unavailable (fail closed): {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
@@ -299,6 +302,7 @@ def run_cmd(
         "argv": list(command),
         "returncode": proc.returncode,
         "workspace": str(workspace),
+        "cwd": str(run_cwd),
     }
     if denial:
         emit_kwargs.update(
