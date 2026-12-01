@@ -273,6 +273,14 @@ def run_cmd(
         for msg in preflight.messages:
             typer.secho(f"  {msg}", fg=typer.colors.YELLOW, err=True)
 
+    from scope.core.workspace_sanity import refuse_unsafe_workspace
+
+    try:
+        refuse_unsafe_workspace(workspace, home=paths.home)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
     try:
         proc = run_sandboxed(list(command), workspace=workspace, home=paths.home)
     except Exception as exc:  # noqa: BLE001

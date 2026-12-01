@@ -28,8 +28,11 @@ def run_sandboxed(
     allow_network: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Run argv inside the platform OS sandbox. Fail closed if backend missing."""
-    workspace = Path(os.path.realpath(str(workspace)))
+    from scope.core.workspace_sanity import refuse_unsafe_workspace
+
     home_path = Path(os.path.realpath(str(home or Path.home())))
+    refuse_unsafe_workspace(workspace, home=home_path)
+    workspace = Path(os.path.realpath(str(workspace)))
     if sys.platform == "darwin":
         return _run_seatbelt(
             argv,
