@@ -28,7 +28,7 @@ def _fake_env(tmp_path: Path, monkeypatch) -> Path:
 def test_help_lists_commands() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    for name in ("setup", "status", "profile", "rollback", "uninstall"):
+    for name in ("setup", "status", "profile", "rollback", "uninstall", "run", "verify"):
         assert name in result.stdout
 
 
@@ -52,7 +52,10 @@ def test_setup_status_rollback_round_trip(tmp_path: Path, monkeypatch) -> None:
     assert "beforeShellExecution" in hooks["hooks"]
     sandbox = json.loads((cursor / "sandbox.json").read_text(encoding="utf-8"))
     assert sandbox.get("customUserKey") is True
-    assert sandbox.get("_scopeManaged") is True
+    assert "_scopeManaged" not in sandbox
+    assert "_scopeManagedKeys" not in sandbox
+    managed = json.loads((home / ".scope" / "managed" / "cursor_user.json").read_text(encoding="utf-8"))
+    assert "type" in managed.get("sandbox_keys", [])
 
     paths = scope_paths()
     assert paths.state_file.is_file()
@@ -79,6 +82,7 @@ def test_setup_status_rollback_round_trip(tmp_path: Path, monkeypatch) -> None:
     assert restored_sandbox.get("customUserKey") is True
     assert "_scopeManaged" not in restored_sandbox
     assert not paths.state_file.is_file()
+    assert not (home / ".scope" / "managed" / "cursor_user.json").exists()
 
 
 def test_setup_on_empty_cursor_then_uninstall_removes_created_files(tmp_path: Path, monkeypatch) -> None:
