@@ -47,13 +47,22 @@ def _install_guard_script(paths: ScopePaths) -> Path:
     return dest
 
 
-def _guard_command(paths: ScopePaths, profile: Profile) -> str:
+def _guard_command(
+    paths: ScopePaths,
+    profile: Profile,
+    *,
+    wrap_shell: bool = False,
+) -> str:
     import shlex
     import sys
 
+    from scope.adapters.cursor.wrap_shell import WRAP_MARKER
+
     guard = paths.hooks_dir / "cursor_guard.py"
     # Use the interpreter that ran `scope setup` so `import scope` resolves.
+    wrap_env = f"{WRAP_MARKER} " if wrap_shell else ""
     return (
+        f"{wrap_env}"
         f"SCOPE_PROFILE={shlex.quote(profile.name.value)} "
         f"SCOPE_HOME={shlex.quote(str(paths.scope_home))} "
         f"{shlex.quote(sys.executable)} {shlex.quote(str(guard))}"
@@ -106,6 +115,7 @@ def apply_profile(
     *,
     project_dir: Path | None = None,
     create_cursor_dir: bool = True,
+    wrap_shell: bool | None = None,
 ) -> ApplyResult:
     profile = get_profile(profile_name)
     layout = detect_cursor(paths, project_dir=project_dir)
@@ -119,16 +129,23 @@ def apply_profile(
         layout.user_dir.mkdir(parents=True, exist_ok=True)
         created = True
 
+    prior = load_state(paths)
+    wrap = (
+        bool(wrap_shell)
+        if wrap_shell is not None
+        else bool(prior.wrap_shell_via_scope_run if prior else False)
+    )
+
     backup = create_backup(
         paths,
         _sources_for_backup(layout),
-        meta={"profile": profile.name.value, "adapter": "cursor"},
+        meta={"profile": profile.name.value, "adapter": "cursor", "wrap_shell": wrap},
     )
 
     _migrate_embedded_markers(layout, paths)
 
     guard_path = _install_guard_script(paths)
-    guard_cmd = _guard_command(paths, profile)
+    guard_cmd = _guard_command(paths, profile, wrap_shell=wrap)
     wrote: list[str] = []
 
     hooks_path = layout.user_dir / "hooks.json"
@@ -170,7 +187,6 @@ def apply_profile(
             record_permissions_keys(paths, perm_keys)
         wrote.append(str(perms_path))
 
-    prior = load_state(paths)
     original_id = (
         prior.original_backup_id if prior and prior.original_backup_id else backup.backup_id
     )
@@ -180,10 +196,12 @@ def apply_profile(
         backup_id=backup.backup_id,
         original_backup_id=original_id,
         project_cursor_dir=None,  # D011: user-level only
+        wrap_shell_via_scope_run=wrap,
         notes=[
             "Phase 2: hook→policy fail-closed; OS wrap via `scope run` / `scope verify`.",
             "Managed Cursor keys tracked in ~/.scope/managed/ (no _scopeManaged in Cursor files).",
             "Strict beforeShellExecution ask is configured-unverified (D015).",
+            "D017: wrap_shell_via_scope_run is opt-in; probe-gated in status/doctor.",
         ],
     )
     state.touch_installed()

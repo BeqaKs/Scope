@@ -1,6 +1,7 @@
 """Cursor permission hook — calls the deterministic policy engine (fail closed).
 
 No LLM. Does not emit permission=ask (D015) until Cursor ask is verified.
+Optional D017: when SCOPE_WRAP=1, shell allows may include updatedCommand → scope run.
 """
 
 from __future__ import annotations
@@ -53,8 +54,31 @@ _KNOWN_EVENTS = frozenset(
 )
 
 
+def _log_decision(payload: dict[str, Any], result: dict[str, Any], *, profile_name: str) -> None:
+    try:
+        from scope.activity.recorder import ActivityRecorder
+        from scope.config.paths import scope_paths
+        from scope.core.models import EvidenceKind
+
+        paths = scope_paths()
+        ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+            "policy_decision",
+            evidence=EvidenceKind.INFERRED,
+            profile=profile_name,
+            permission=result.get("permission"),
+            rule_id=result.get("rule_id") or payload.get("rule_id"),
+            reason=result.get("user_message") or result.get("agent_message") or "",
+            command=str(payload.get("command") or "")[:500],
+            path=str(payload.get("file_path") or payload.get("path") or "")[:500],
+            wrap=bool(result.get("updatedCommand")),
+        )
+    except Exception:  # noqa: BLE001 — logging must not break the hook
+        pass
+
+
 def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
-    from scope.core.models import Action, ActionKind
+    from scope.adapters.cursor.wrap_shell import build_scoped_command, wrap_enabled_from_env
+    from scope.core.models import Action, ActionKind, Effect
     from scope.core.policy import decide
 
     event = str(payload.get("hook_event_name") or payload.get("event") or "")
@@ -87,7 +111,25 @@ def evaluate(payload: dict[str, Any]) -> dict[str, Any]:
         home=home,
     )
     decision = decide(action, profile)
-    return decision.as_hook_response()
+    result = decision.as_hook_response()
+    result["rule_id"] = decision.rule_id
+    result["reason"] = decision.reason
+
+    # D017: opt-in wrap — rewrite allowed shell to scope run when Cursor honors updatedCommand.
+    if (
+        decision.effect == Effect.ALLOW
+        and kind == ActionKind.SHELL
+        and command
+        and wrap_enabled_from_env()
+    ):
+        result["updatedCommand"] = build_scoped_command(command, workspace=workspace)
+        result["agent_message"] = (
+            "Scope wrap: command rewritten to run under `scope run` (D017). "
+            "If the agent host ignores updatedCommand, treat wrap as configured-unverified."
+        )
+
+    _log_decision(payload, result, profile_name=profile.name.value)
+    return result
 
 
 def main() -> int:
@@ -113,7 +155,13 @@ def main() -> int:
         except OSError:
             pass
     try:
-        json.dump(result, sys.stdout)
+        # Cursor gets permission (+ optional updatedCommand); keep user/agent messages.
+        cursor_out = {
+            k: v
+            for k, v in result.items()
+            if k in {"permission", "user_message", "agent_message", "updatedCommand"}
+        }
+        json.dump(cursor_out, sys.stdout)
         sys.stdout.write("\n")
     except OSError:
         return 2

@@ -23,6 +23,8 @@ class ScopeState(BaseModel):
     installed_at: str | None = None
     project_cursor_dir: str | None = None
     notes: list[str] = Field(default_factory=list)
+    # D017: when true, shell allows may rewrite via updatedCommand → scope run.
+    wrap_shell_via_scope_run: bool = False
 
     def touch_installed(self) -> None:
         self.installed_at = datetime.now(timezone.utc).isoformat()
