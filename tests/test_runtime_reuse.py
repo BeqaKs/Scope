@@ -104,3 +104,52 @@ def test_rebuild_runtime_flag_forces_rebuild(
     after = read_runtime_stamp(paths)
     assert after is not None
     assert after.get("source_hash") == before.get("source_hash")
+
+
+def test_changing_package_source_triggers_rebuild(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D032: editing any package .py must invalidate the runtime stamp."""
+    from scope.adapters.cursor.runtime import (
+        _project_root_for_install,
+        compute_source_hash,
+        ensure_runtime,
+    )
+    from scope.verification.doctor import run_doctor
+    from scope.core.labels import CoverageLabel
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("SCOPE_HOME", raising=False)
+    os.environ["HOME"] = str(home)
+
+    assert runner.invoke(app, ["setup"]).exit_code == 0
+    paths = scope_paths()
+    before = read_runtime_stamp(paths)
+    assert before is not None
+    project = _project_root_for_install()
+    hash_before = compute_source_hash(project)
+    assert before.get("source_hash") == hash_before
+
+    sentinel = runtime_dir(paths) / "SENTINEL"
+    sentinel.write_text("stale-runtime", encoding="utf-8")
+    probe = project / "src" / "scope" / "_stamp_probe_d032.py"
+    try:
+        probe.write_text("# D032 stamp probe — temporary\n", encoding="utf-8")
+        assert compute_source_hash(project) != hash_before
+
+        # Doctor should flag stale before rebuild.
+        checks = {c.name: c for c in run_doctor(paths)}
+        assert checks["runtime_source"].label == CoverageLabel.FAILED
+        assert "stale" in checks["runtime_source"].detail.lower()
+
+        ensure_runtime(paths, rebuild=False)
+        after = read_runtime_stamp(paths)
+        assert after is not None
+        assert after.get("source_hash") != hash_before
+        assert after.get("source_hash") == compute_source_hash(project)
+        assert not sentinel.exists()
+    finally:
+        if probe.is_file():
+            probe.unlink()

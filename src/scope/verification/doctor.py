@@ -150,6 +150,44 @@ def _hook_live(paths: ScopePaths, *, workspace: Path | None) -> tuple[CoverageLa
     return CoverageLabel.CONFIGURED_UNVERIFIED, f"ok: live decision permission={perm}"
 
 
+def _runtime_source_fresh(paths: ScopePaths) -> tuple[CoverageLabel, str]:
+    """D032: flag when ~/.scope/runtime stamp does not match the checkout source."""
+    from scope.adapters.cursor.runtime import (
+        RuntimeInstallError,
+        _project_root_for_install,
+        _python_version_string,
+        expected_runtime_stamp,
+        read_runtime_stamp,
+        runtime_python,
+        runtime_stamp_matches,
+    )
+
+    py = runtime_python(paths)
+    if not py.is_file():
+        return CoverageLabel.UNSUPPORTED, "no ~/.scope/runtime (run scope setup)"
+    stamp = read_runtime_stamp(paths)
+    if not stamp:
+        return CoverageLabel.FAILED, "missing runtime stamp; run: scope setup --rebuild-runtime"
+    try:
+        project = _project_root_for_install()
+    except RuntimeInstallError:
+        return (
+            CoverageLabel.CONFIGURED_UNVERIFIED,
+            "runtime present but no checkout to compare (stamp not verified)",
+        )
+    py_ver = _python_version_string(py)
+    expected = expected_runtime_stamp(project, python_version=py_ver)
+    if runtime_stamp_matches(stamp, expected):
+        return (
+            CoverageLabel.CONFIGURED_UNVERIFIED,
+            "ok: runtime stamp matches package source hash",
+        )
+    return (
+        CoverageLabel.FAILED,
+        "runtime stale vs source; run: scope setup --rebuild-runtime",
+    )
+
+
 # Core probes that must pass before doctor may say last_verify is enforced-verified (D020).
 _CORE_VERIFY_PROBES = frozenset(
     {
@@ -434,6 +472,9 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             f"{pre.action}: {pre.result.detail}",
         )
     )
+
+    rs_label, rs_detail = _runtime_source_fresh(paths)
+    checks.append(DoctorCheck("runtime_source", rs_label, rs_detail))
 
     if cursor_installed:
         hi_label, hi_detail = _hook_interpreter_stable(paths)

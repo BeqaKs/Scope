@@ -184,3 +184,9 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** Claude Code and Codex hooks emit **deny** (exit 2 + JSON) or optional explicit **ask** only. Policy **allow** → exit **0** with **empty stdout** (documented no-decision / normal permission flow). Never emit `permissionDecision: "allow"`.
 - **Cursor:** Keep emitting `permission: "allow"` JSON. Cursor docs: exit 0 with invalid/empty JSON can block under `failClosed`. Forum evidence (Cursor staff): hook `allow`/`ask` do **not** reliably bypass Cursor’s own approval/allowlist — only `deny` is enforced. Prefer no-op if Cursor later documents a silent allow; until then JSON allow is required and does not loosen Cursor limits the way Claude’s allow does.
 - **Date:** 2026-12-01
+
+## D032 — Runtime stamp hashes all package .py files
+
+- **Context:** After pulling eb0d87c, Mac `scope setup` reused `~/.scope/runtime` (Rebuild runtime: False) with stale installed guard code that still emitted `permissionDecision: allow`. Stamp only hashed `pyproject.toml` + `__init__.py`.
+- **Decision:** `compute_source_hash` hashes `pyproject.toml`, optional `uv.lock`, and **every `*.py` under `src/scope` (or `scope/`)**. Stamp mismatch → rebuild. Doctor check `runtime_source` flags stale runtime vs checkout. Tests must not leak `SCOPE_*` across cases (autouse clear + monkeypatch).
+- **Date:** 2026-12-01

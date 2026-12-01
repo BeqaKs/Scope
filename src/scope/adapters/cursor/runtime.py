@@ -150,20 +150,43 @@ def _scope_version_from_project(project: Path) -> str:
 
 
 def compute_source_hash(project: Path) -> str:
-    """Stable hash of install identity (pyproject + package version module)."""
+    """Content hash of pyproject + every .py under the Scope package tree.
+
+    Non-editable ~/.scope/runtime installs a copy of the package; hashing only
+    __init__/version left guard/policy edits invisible and reused a stale runtime
+    (D032). Any .py change must invalidate the stamp.
+    """
     h = hashlib.sha256()
-    for rel in (
-        "pyproject.toml",
-        "src/scope/__init__.py",
-        "scope/__init__.py",
-        "uv.lock",
-    ):
-        path = project / rel
-        if path.is_file():
-            h.update(rel.encode())
-            h.update(b"\0")
+    files: list[Path] = []
+    pyproject = project / "pyproject.toml"
+    if pyproject.is_file():
+        files.append(pyproject)
+    lock = project / "uv.lock"
+    if lock.is_file():
+        files.append(lock)
+    pkg_roots = []
+    for cand in (project / "src" / "scope", project / "scope"):
+        if cand.is_dir():
+            pkg_roots.append(cand)
+    for root in pkg_roots:
+        files.extend(sorted(p for p in root.rglob("*.py") if p.is_file()))
+    # De-dupe while preserving order (src/scope preferred over scope/).
+    seen: set[str] = set()
+    for path in files:
+        try:
+            rel = path.resolve().relative_to(project.resolve()).as_posix()
+        except ValueError:
+            rel = path.name
+        if rel in seen:
+            continue
+        seen.add(rel)
+        h.update(rel.encode())
+        h.update(b"\0")
+        try:
             h.update(path.read_bytes())
-            h.update(b"\0")
+        except OSError:
+            continue
+        h.update(b"\0")
     return h.hexdigest()
 
 
