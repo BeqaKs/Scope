@@ -95,6 +95,8 @@ Useful explainers:
 
 **PoC choice for macOS:** Seatbelt profile applied with `sandbox-exec`, denying reads of a fake `~/.ssh`-like path and writes outside the workspace, while allowing a normal workspace write. Expected output is documented in `poc/README.md` and marked unverified until Beqa runs `scripts/poc_macos.sh`.
 
+**Mac run note (2026-12-01):** Beqa’s first `scripts/poc_macos.sh` on macOS 27.0.1 exited `returncode=-6` (SIGABRT) with empty stdout/stderr. `sandbox-exec` itself worked under `(allow default)`. The profile was rewritten (Cryptex/dyld paths, sysctl/mach, metadata traversal, `realpath` for `/var/folders`) — still **NOT YET VERIFIED ON macOS** pending rerun.
+
 ## 3. Linux enforcement options (lab observations)
 
 | Mechanism | Available on lab? | Observed result |
