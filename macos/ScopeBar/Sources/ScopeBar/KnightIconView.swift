@@ -16,6 +16,8 @@ struct KnightIconView: View {
     private var color: Color {
         switch presentation.mood {
         case .inactive:
+            return .gray
+        case .unknown:
             return .secondary
         case .block:
             return flashColor(presentation.flashSeverity ?? .medium)

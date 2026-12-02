@@ -35,6 +35,12 @@ struct PopoverView: View {
                 Text(model.cliMissing ? "scope CLI missing — install / PATH" : "Local · read-only")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if !model.cliMissing, model.doctor.unknown {
+                    Text(model.doctor.hint ?? DoctorSnapshot.cliTooOldHint)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                }
             }
             Spacer()
         }
@@ -79,7 +85,7 @@ struct PopoverView: View {
                 }
             }
             if model.doctor.agents.isEmpty {
-                Text("No doctor data yet")
+                Text(model.doctor.unknown ? "Protection status unknown" : "No doctor data yet")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -97,8 +103,14 @@ struct PopoverView: View {
 
     private var eventsList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Recent (medium+)")
-                .font(.subheadline.weight(.semibold))
+            HStack {
+                Text(model.recentHeader)
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Toggle("harmless", isOn: $model.showHarmless)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(model.groupedEvents.enumerated()), id: \.offset) { _, group in
@@ -117,7 +129,7 @@ struct PopoverView: View {
                         }
                     }
                     if model.groupedEvents.isEmpty {
-                        Text("No medium/high/severe events yet")
+                        Text(model.showHarmless ? "No events yet" : "No medium/high/severe events yet")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

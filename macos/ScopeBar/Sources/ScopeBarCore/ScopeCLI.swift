@@ -76,7 +76,24 @@ public enum ScopeCLI {
 
     public static func doctorJSON() -> DoctorSnapshot {
         let result = run(arguments: ["doctor", "--json"])
-        return DoctorParser.parse(stdout: result.stdout) ?? DoctorSnapshot(ok: false, anyInactive: true)
+        return snapshot(exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr)
+    }
+
+    /// Pure mapping used by `doctorJSON` (testable). `doctor --json` exits 1 when a check
+    /// FAILED but still prints valid JSON, so stdout is parsed regardless of exit code.
+    /// Anything unparseable (old CLI: "No such option", missing binary, timeout) is
+    /// `unknown` — never `inactive`.
+    public static func snapshot(exitCode: Int32, stdout: String, stderr: String = "") -> DoctorSnapshot {
+        if let parsed = DoctorParser.parse(stdout: stdout) {
+            return parsed
+        }
+        if exitCode == 127 {
+            return .unknownState(hint: "scope CLI not found — install / PATH")
+        }
+        if exitCode == 124 {
+            return .unknownState(hint: "scope doctor timed out")
+        }
+        return .unknownState(hint: DoctorSnapshot.cliTooOldHint)
     }
 
     /// Scope data root: `SCOPE_HOME` when set (tests / fake homes), else `~/.scope`.

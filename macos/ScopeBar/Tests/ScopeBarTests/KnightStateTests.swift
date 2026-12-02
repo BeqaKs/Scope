@@ -44,11 +44,58 @@ final class KnightStateTests: XCTestCase {
         XCTAssertTrue(KnightStateMapper.shouldForceInactive(doctor: doctor))
         machine.setInactiveProtection(true)
         XCTAssertEqual(machine.presentation.mood, .inactive)
+        // A fresh deny shows a block flash even while protection is inactive...
         machine.onEvent(
             ActivityEvent(severity: .high, permission: "deny", blocked: true)
         )
-        // Stays inactive while protection gap remains.
+        XCTAssertEqual(machine.presentation.mood, .block)
+        // ...then returns to the (still) inactive base mood (high = 8 flash + 12 block ticks).
+        for _ in 0..<20 { _ = machine.tick() }
         XCTAssertEqual(machine.presentation.mood, .inactive)
+    }
+
+    func testInactiveIsSingleStillFrame() {
+        var machine = KnightStateMachine()
+        machine.setInactiveProtection(true)
+        var frames = Set<String>()
+        for _ in 0..<10 {
+            let p = machine.tick()
+            XCTAssertEqual(p.mood, .inactive)
+            frames.insert(KnightSprite.symbolName(for: p))
+        }
+        XCTAssertEqual(frames, ["shield.slash"])
+    }
+
+    func testUnknownIsDistinctStillFrame() {
+        var machine = KnightStateMachine()
+        machine.setBaseMood(.unknown)
+        var frames = Set<String>()
+        for _ in 0..<10 {
+            let p = machine.tick()
+            XCTAssertEqual(p.mood, .unknown)
+            frames.insert(KnightSprite.symbolName(for: p))
+        }
+        XCTAssertEqual(frames.count, 1)
+        XCTAssertNotEqual(frames.first, "shield.slash")
+    }
+
+    func testSevereOverInactiveThenReturnsToInactive() {
+        var machine = KnightStateMachine()
+        machine.setInactiveProtection(true)
+        machine.onEvent(ActivityEvent(severity: .severe, permission: "deny", blocked: true))
+        XCTAssertEqual(machine.presentation.mood, .severityFlash)
+        // Doctor refresh mid-flash must not cut the flash short.
+        machine.setBaseMood(.inactive)
+        XCTAssertEqual(machine.presentation.mood, .severityFlash)
+        for _ in 0..<16 { _ = machine.tick() }
+        XCTAssertEqual(machine.presentation.mood, .inactive)
+    }
+
+    func testBaseMoodMapping() {
+        XCTAssertEqual(KnightStateMapper.baseMood(doctor: DoctorSnapshot(), cliMissing: false), .idle)
+        XCTAssertEqual(KnightStateMapper.baseMood(doctor: DoctorSnapshot(anyInactive: true), cliMissing: false), .inactive)
+        XCTAssertEqual(KnightStateMapper.baseMood(doctor: .unknownState(), cliMissing: false), .unknown)
+        XCTAssertEqual(KnightStateMapper.baseMood(doctor: DoctorSnapshot(), cliMissing: true), .unknown)
     }
 
     func testAllowNod() {

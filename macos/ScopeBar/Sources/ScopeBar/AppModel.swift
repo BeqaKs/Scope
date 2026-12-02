@@ -12,6 +12,7 @@ final class AppModel: ObservableObject {
     @Published var notificationsPaused = false
     @Published var cliMissing = false
     @Published var launchAtLogin = false
+    @Published var showHarmless = false
 
     private var machine = KnightStateMachine()
     private var follower: ActivityFollower?
@@ -62,7 +63,7 @@ final class AppModel: ObservableObject {
         let snap = ScopeCLI.doctorJSON()
         doctor = snap
         cliMissing = ScopeCLI.resolveBinary() == nil
-        machine.setInactiveProtection(KnightStateMapper.shouldForceInactive(doctor: snap) || cliMissing)
+        machine.setBaseMood(KnightStateMapper.baseMood(doctor: snap, cliMissing: cliMissing))
         knight = machine.presentation
     }
 
@@ -102,8 +103,13 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Header text matching what `groupedEvents` actually shows.
+    var recentHeader: String {
+        showHarmless ? "Recent (all)" : "Recent (medium+)"
+    }
+
     var groupedEvents: [(Severity, [ActivityEvent])] {
-        let order: [Severity] = [.severe, .high, .medium]
+        let order: [Severity] = showHarmless ? [.severe, .high, .medium, .harmless] : [.severe, .high, .medium]
         var buckets: [Severity: [ActivityEvent]] = [:]
         for event in events.reversed() {
             guard order.contains(event.severity) else { continue }
@@ -119,18 +125,18 @@ final class AppModel: ObservableObject {
         for event in newEvents {
             events.append(event)
             counts.add(event.severity)
-            machine.setInactiveProtection(false)
-            machine.onEvent(event)
+            // Replayed history only fills the list/counts; only fresh events animate/notify.
             if notify {
+                machine.onEvent(event)
                 notifier.consider(event)
             }
         }
         if events.count > maxEvents {
             events = Array(events.suffix(maxEvents))
         }
+        // Base mood (idle/inactive/unknown) is owned by refreshDoctor(); fresh events overlay it
+        // for a few seconds and the machine decays back on its own.
         knight = machine.presentation
-        // Recompute inactive after doctor-aware state.
-        machine.setInactiveProtection(KnightStateMapper.shouldForceInactive(doctor: doctor) || cliMissing)
     }
 
     private func tickKnight() {
