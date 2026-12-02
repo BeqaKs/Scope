@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **Phase 6d menu bar (D043):** SwiftPM `macos/ScopeBar/` + `build.sh`/`run.sh`;
+  MenuBarExtra knight + popover; `scope doctor --json` / `scope status --json`.
 - **Phase 6b `scope watch` (D042):** Textual TUI (`scope-guard[watch]`), live
   JSONL follow, severity colours, filters, protection header, ASCII knight
   idle/shield/severe; read-only; 80×24.

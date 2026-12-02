@@ -68,10 +68,11 @@ Identity: **Scope** — a pixel-art knight looking through a scope (OSS, playful
 - [x] **6a** Severity levels + `docs/SEVERITY.md` + JSONL fields + derive-on-read + `severity.toml` + `scope activity --min-severity` (lab unit-tested; review stop)
 - [x] **Pre-6b install packaging (D039/D041):** Scope Guard / `scope-guard`, `1.0.0rc1`, `Formula/scope-guard.rb` for `beqaks/tap`, Trusted Publishing workflow, INSTALL docs (Beqa still cuts tags, pushes tap, configures PyPI publishers)
 - [x] **6a review gate** — Beqa Mac-verified (2026-12-02)
-- [x] **6b** `scope watch` (Textual) — live feed, filters, ASCII/pixel knight idle + shield on deny (lab pytest + pilot; **Mac eyeball review pending**)
-- [ ] **6b review gate** ← Beqa reviews 6b before 6c/6d
+- [x] **6b** `scope watch` (Textual) — live feed, filters, ASCII/pixel knight idle + shield on deny (lab pytest + pilot; Mac-verified)
+- [x] **6b review gate** — Beqa approved (2026-12-02)
 - [ ] **6c** Pixel-art assets (deferred / non-blocking; Beqa sources art)
-- [ ] **6d** macOS MenuBarExtra — animated knight icon + popover (Swift on Beqa’s Mac only)
+- [x] **6d** macOS MenuBarExtra — SwiftPM `macos/ScopeBar/` + build/run scripts + `doctor`/`status --json` (Swift **build/test on Beqa’s Mac**; lab wrote sources only)
+- [ ] **6d review gate** ← Beqa builds/runs ScopeBar on Mac before 6e
 - [ ] **6e** Polish / demo GIF / signing plan / launch docs
 - [ ] **Human review gate** ← after each implemented sub-phase
 

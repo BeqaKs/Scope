@@ -1,0 +1,5 @@
+dist/
+ScopeBar/.build/
+ScopeBar/.swiftpm/
+*.xcodeproj/
+DerivedData/
