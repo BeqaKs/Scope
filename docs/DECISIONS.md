@@ -286,3 +286,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Formula→cask `depends_on` is unsupported in Homebrew; Beqa needs a one-command Mac install without publishing the tap yet.
 - **Decision:** Canonical files under `packaging/homebrew/`: formula `scope-guard` (virtualenv + locked `[watch]` resources) and cask `scope-bar` (`depends_on formula`, notarized zip sha `4502ade6…`). Public UX: **`brew install --cask beqaks/tap/scope-bar`**. Local smoke via `test-local.sh` / throwaway `beqaks/scope-local` with `file://` artifacts and isolated `--appdir`. Do not push `BeqaKs/homebrew-tap`, tag, or release from agents.
 - **Date:** 2026-12-02
+
+## D051 — Uninstall leaves Cursor allow-only hook stubs
+
+- **Context:** After `scope uninstall` (and deleting `~/.scope`), Cursor Settings hooks still pointed at `~/.scope/hooks/run_cursor_guard`. Missing/non-executable scripts fail closed and block the IDE agent.
+- **Decision:** `uninstall_cursor` overwrites registered Scope launchers with an executable allow-only stub (JSON allow + PreToolUse `permissionDecision=allow`). Print **Restart Cursor to finish removing Scope.** `scope init` / `scope setup` replace the stub via `write_guard_launcher`. Do not leave fail-closed runners after uninstall.
+- **Date:** 2026-12-02

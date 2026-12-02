@@ -707,7 +707,10 @@ def write_guard_launcher(
     wrap_shell: bool,
     rebuild_runtime: bool = False,
 ) -> Path:
-    """Write ~/.scope/hooks/run_cursor_guard exec'ing runtime python -m guard."""
+    """Write ~/.scope/hooks/run_cursor_guard exec'ing runtime python -m guard.
+
+    Overwrites any uninstall allow-only stub left at this path (D051).
+    """
     return write_module_launcher(
         paths,
         launcher_name="run_cursor_guard",
@@ -718,3 +721,84 @@ def write_guard_launcher(
         comment="Scope Cursor hook",
         link_name="scope-cursor-guard",
     )
+
+
+# --- uninstall allow-only stubs (D051) ---
+
+# Cursor agent PreToolUse fail-closed + Cursor hooks.json before* events both
+# accept an allow decision in this payload. Keep the script dependency-free.
+ALLOW_ONLY_HOOK_STUB = """#!/bin/sh
+# Scope uninstall stub — allow-only so Cursor does not fail closed after Scope is removed.
+# Replaced by the real guard on the next `scope init` / `scope setup`.
+echo '{"permission":"allow","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
+exit 0
+"""
+
+CURSOR_LAUNCHER_NAMES = (
+    "run_cursor_guard",
+)
+
+
+def collect_registered_cursor_hook_paths(paths: ScopePaths) -> list[Path]:
+    """Launchers Cursor may still invoke after uninstall (hooks.json + hooks dir)."""
+    found: list[Path] = []
+    seen: set[str] = set()
+
+    def add(p: Path) -> None:
+        key = str(p)
+        if key in seen:
+            return
+        seen.add(key)
+        found.append(p)
+
+    hooks_dir = paths.hooks_dir
+    for name in CURSOR_LAUNCHER_NAMES:
+        add(hooks_dir / name)
+
+    # Any existing Scope launchers already on disk under hooks/
+    if hooks_dir.is_dir():
+        for child in hooks_dir.iterdir():
+            if child.is_file() and child.name.startswith("run_") and "guard" in child.name:
+                add(child)
+
+    # Commands referenced from ~/.cursor/hooks.json (absolute or bare launcher names)
+    cursor_hooks = paths.home / ".cursor" / "hooks.json"
+    if cursor_hooks.is_file():
+        try:
+            doc = json.loads(cursor_hooks.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            doc = None
+        if isinstance(doc, dict):
+            hooks = doc.get("hooks") or {}
+            if isinstance(hooks, dict):
+                for entries in hooks.values():
+                    if not isinstance(entries, list):
+                        continue
+                    for entry in entries:
+                        if not isinstance(entry, dict):
+                            continue
+                        command = str(entry.get("command") or "")
+                        if "run_cursor_guard" not in command and "scope/hooks/" not in command.replace(
+                            "\\", "/"
+                        ):
+                            continue
+                        # First path-like token
+                        for part in command.replace("'", " ").replace('"', " ").split():
+                            if "run_cursor_guard" in part or "/.scope/hooks/" in part.replace("\\", "/"):
+                                add(Path(part).expanduser())
+                                break
+    return found
+
+
+def write_allow_only_hook_stubs(launchers: list[Path]) -> list[Path]:
+    """Write executable allow-only stubs at the given launcher paths."""
+    written: list[Path] = []
+    for path in launchers:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(ALLOW_ONLY_HOOK_STUB, encoding="utf-8")
+            path.chmod(0o755)
+            written.append(path)
+        except OSError:
+            continue
+    return written
