@@ -2,6 +2,7 @@ import Foundation
 
 /// Menu-bar knight mood — mirrors Phase 6 plan states; 6c sprites plug into KnightSprite.
 public enum KnightMood: String, Equatable, Sendable {
+    /// Protected / resting — single still frame in the menu bar.
     case idle
     case allow
     case block
@@ -44,7 +45,8 @@ public struct KnightStateMachine: Sendable {
         allowTicksRemaining = 0
     }
 
-    private var overlayActive: Bool {
+    /// True while a deny flash / block / allow nod is decaying — drives the menu-bar tick timer.
+    public var isAnimating: Bool {
         blockTicksRemaining > 0 || flashTicksRemaining > 0 || allowTicksRemaining > 0
     }
 
@@ -52,7 +54,7 @@ public struct KnightStateMachine: Sendable {
     public mutating func setBaseMood(_ mood: KnightMood) {
         let resolved: KnightMood = (mood == .inactive || mood == .unknown) ? mood : .idle
         baseMood = resolved
-        if !overlayActive {
+        if !isAnimating {
             presentation.mood = resolved
             presentation.flashSeverity = nil
             presentation.frameIndex = 0
@@ -135,8 +137,7 @@ public struct KnightStateMachine: Sendable {
             return presentation
         }
         presentation.mood = baseMood
-        // inactive / unknown are single still frames; only idle animates.
-        presentation.frameIndex = baseMood == .idle ? (presentation.frameIndex + 1) % 4 : 0
+        presentation.frameIndex = 0
         return presentation
     }
 

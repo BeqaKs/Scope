@@ -17,7 +17,7 @@ public enum KnightSprite {
         public var unknown: [String]
 
         public init(
-            idle: [String] = ["shield.lefthalf.filled", "shield", "shield.lefthalf.filled", "shield"],
+            idle: [String] = ["checkmark.shield.fill"],
             allow: [String] = ["shield", "checkmark.shield", "shield"],
             block: [String] = ["shield", "shield.righthalf.filled", "lock.shield", "shield.righthalf.filled"],
             severe: [String] = ["exclamationmark.shield.fill", "shield.fill", "exclamationmark.shield.fill", "shield.fill"],

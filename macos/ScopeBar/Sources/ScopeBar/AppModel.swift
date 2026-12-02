@@ -50,9 +50,8 @@ final class AppModel: ObservableObject {
             }
         }
         followerLive = true
-        knightTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tickKnight() }
-        }
+        // Knight timer only runs during overlay flash/decay; resting moods are static.
+        syncKnightAnimationTimer()
         // `scope doctor --json` runs a live hook probe that is itself logged, so poll gently.
         doctorTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refreshDoctor() }
@@ -69,6 +68,7 @@ final class AppModel: ObservableObject {
         follower?.stop()
         followerLive = false
         knightTimer?.invalidate()
+        knightTimer = nil
         doctorTimer?.invalidate()
         clockTimer?.invalidate()
     }
@@ -130,6 +130,7 @@ final class AppModel: ObservableObject {
         cliMissing = ScopeCLI.resolveBinary() == nil
         machine.setBaseMood(KnightStateMapper.baseMood(doctor: snap, cliMissing: cliMissing))
         knight = machine.presentation
+        syncKnightAnimationTimer()
     }
 
     func toggleFilter(_ s: Severity) {
@@ -217,10 +218,25 @@ final class AppModel: ObservableObject {
             }
         }
         knight = machine.presentation
+        syncKnightAnimationTimer()
     }
 
     private func tickKnight() {
         knight = machine.tick()
+        syncKnightAnimationTimer()
+    }
+
+    /// Runs the 0.35s knight tick only while an overlay is decaying; invalidated at rest.
+    private func syncKnightAnimationTimer() {
+        if machine.isAnimating {
+            guard knightTimer == nil else { return }
+            knightTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.tickKnight() }
+            }
+        } else {
+            knightTimer?.invalidate()
+            knightTimer = nil
+        }
     }
 
     // MARK: fixtures (debug renders)
