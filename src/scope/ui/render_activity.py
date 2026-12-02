@@ -22,7 +22,7 @@ from scope.ui.humanize import (
     relative_time,
 )
 from scope.ui.theme import FG, FG2, FG3, HAIR, SEV
-from scope.ui.widgets import section_label, severity_badge
+from scope.ui.widgets import BADGE_WIDTH, print_section, severity_badge
 
 
 def _day_bucket(ts: str | None, *, now: datetime) -> str:
@@ -63,7 +63,7 @@ def render_activity(
     raw_n = len(result.events)
     row_n = len(collapsed)
 
-    con.print(section_label("Watch log", w))
+    print_section(con, "Watch log", w)
     if not collapsed:
         con.print(Text("  No events.", style=Style(color=FG3)))
         con.print()
@@ -89,7 +89,7 @@ def render_activity(
         table = Table(box=None, show_header=False, pad_edge=False, expand=True, padding=(0, 0))
         table.add_column("title", ratio=4, no_wrap=True, overflow="ellipsis")
         table.add_column("meta", width=22, justify="right", no_wrap=True)
-        table.add_column("badge", width=11, justify="right", no_wrap=True)
+        table.add_column("badge", width=BADGE_WIDTH, justify="right", no_wrap=True)
         for event, count in rows:
             sev = str(event.get("severity") or "harmless")
             title = Text()

@@ -2,34 +2,45 @@
 
 from __future__ import annotations
 
-from rich.console import Group, RenderableType
+from rich.cells import cell_len
+from rich.console import Console
 from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
 from scope.ui.theme import (
-    CARD,
     FG,
     FG2,
     FG3,
     HAIR,
-    OK,
     SEV,
     agent_status_color,
     sev_style,
 )
 
+# Longest badge is [HARMLESS] (10 cells). Fixed column keeps ] edges aligned.
+BADGE_WIDTH = 10
+
 
 def section_label(label: str, width: int = 96) -> Text:
-    """Single-line section header: 'AGENTS ────' cropped to width (no wrap leftovers)."""
+    """Title + trailing hairline on ONE line, sized with cell_len (no wrap stub)."""
     pad = f"{label.upper()} "
-    # Keep one cell of margin so Rich never wraps a dangling '────' onto the next line.
-    dash = max(0, width - len(pad) - 1)
-    t = Text(overflow="ellipsis", no_wrap=True)
+    dash = max(0, width - cell_len(pad) - 1)
+    t = Text()
     t.append(pad, style=Style(bold=True, color=FG3))
     if dash:
         t.append("─" * dash, style=Style(color=HAIR))
     return t
+
+
+def print_section(console: Console, label: str, width: int) -> None:
+    """Print a section header that never wraps a leftover short rule."""
+    console.print(
+        section_label(label, width),
+        soft_wrap=False,
+        overflow="ignore",
+        crop=True,
+    )
 
 
 def cmd_chip(sentence: str) -> Text:
@@ -107,13 +118,18 @@ def severity_tiles(counts: dict[str, int], *, use_color: bool = True) -> Table:
 
 
 def severity_badge(sev: str, *, use_color: bool = True) -> Text:
-    """Clean [HIGH] text badge — no background fill."""
-    label = {"harmless": "HARMLESS", "medium": "MEDIUM", "high": "HIGH", "severe": "SEVERE"}.get(
-        sev, sev.upper()
-    )
+    """Fixed-width right-aligned [HIGH] so ] edges line up (HARMLESS is widest)."""
+    label = {
+        "harmless": "HARMLESS",
+        "medium": "MEDIUM",
+        "high": "HIGH",
+        "severe": "SEVERE",
+    }.get(sev, sev.upper())
+    token = f"[{label}]"
+    padded = token.rjust(BADGE_WIDTH)
     if use_color:
-        return Text(f"[{label}]", style=sev_style(sev))
-    return Text(f"[{label}]")
+        return Text(padded, style=sev_style(sev))
+    return Text(padded)
 
 
 def truncate(text: str, width: int) -> str:

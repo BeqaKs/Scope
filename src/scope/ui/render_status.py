@@ -21,6 +21,7 @@ from scope.config.state import load_state
 from scope.ui.console import console_width, get_console, use_color
 from scope.ui.headline import render_headline
 from scope.ui.humanize import (
+    abbreviate_path,
     agent_name,
     collapse_events,
     event_detail,
@@ -31,8 +32,9 @@ from scope.ui.humanize import (
 from scope.ui.knight import KNIGHT_MIN_WIDTH, render_knight
 from scope.ui.theme import CARD, DANGER, FG, FG2, FG3, HAIR, NEUTRAL, OK, WARN
 from scope.ui.widgets import (
+    BADGE_WIDTH,
     agent_pills,
-    section_label,
+    print_section,
     severity_badge,
     severity_tiles,
     status_pill,
@@ -99,7 +101,7 @@ def _event_rows(rows: list[tuple[dict, int]], *, home: str, colored: bool) -> Ta
     table = Table(box=None, show_header=False, pad_edge=False, expand=True, padding=(0, 0))
     table.add_column("title", ratio=4, no_wrap=True, overflow="ellipsis")
     table.add_column("meta", width=22, justify="right", no_wrap=True)
-    table.add_column("badge", width=11, justify="right", no_wrap=True)
+    table.add_column("badge", width=BADGE_WIDTH, justify="right", no_wrap=True)
     if not rows:
         table.add_row(Text("  Nothing in the last 24 hours.", style=Style(color=FG3)), Text(""), Text(""))
         return table
@@ -184,10 +186,10 @@ def render_status(
         )
     )
     con.print()
-    con.print(section_label("Severity · 24h", w))
+    print_section(con, "Severity · 24h", w)
     con.print(severity_tiles(counts, use_color=colored))
     con.print()
-    con.print(section_label("Agents", w))
+    print_section(con, "Agents", w)
     agents = [(agent_name(a.adapter), a.status) for a in snap.agents]
     # Always show three canonical agents
     by_key = {a.adapter: a for a in snap.agents}
@@ -205,15 +207,16 @@ def render_status(
         if note:
             con.print(Text("  ") + (cmd_chip(note) if colored else Text(note, style=Style(color=FG2))))
     con.print()
-    con.print(section_label("Watch · last 3", w))
+    print_section(con, "Watch · last 3", w)
     con.print(_event_rows(_last_events(paths), home=str(paths.home), colored=colored))
     con.print()
-    footer = f"{__version__} · profile {profile} · {paths.scope_home}"
+    home_disp = abbreviate_path(str(paths.scope_home), str(paths.home))
+    footer = f"{__version__} · profile {profile} · {home_disp}"
     con.print(Text(footer, style=Style(color=FG3)))
 
     if verbose and rows_matrix is not None:
         con.print()
-        con.print(section_label("Capability matrix", w))
+        print_section(con, "Capability matrix", w)
         # Plain matrix — keep honest labels for --verbose
         for line in format_status_table(rows_matrix).splitlines():
             con.print(Text(line, style=Style(color=FG2)))

@@ -14,7 +14,7 @@ from scope.ui.console import console_width, get_console, use_color
 from scope.ui.headline import render_headline
 from scope.ui.knight import KNIGHT_MIN_WIDTH, render_knight
 from scope.ui.theme import FG, FG2, FG3, HAIR, OK
-from scope.ui.widgets import cmd_chip, section_label, status_pill
+from scope.ui.widgets import cmd_chip, print_section, status_pill
 
 
 def render_init_success(
@@ -59,7 +59,7 @@ def render_init_success(
         )
     )
     con.print()
-    con.print(section_label("Installed", w))
+    print_section(con, "Installed", w)
     for result in results:
         name = ADAPTER_DISPLAY_NAMES.get(result.adapter, result.adapter.value)
         detail = f"{result.profile.value}"
@@ -74,7 +74,7 @@ def render_init_success(
         line.append(detail, style=Style(color=FG2))
         con.print(line)
     con.print()
-    con.print(section_label("Next", w))
+    print_section(con, "Next", w)
     con.print(Text("  scope status", style=Style(bold=True, color=FG) if colored else Style(bold=True)))
     con.print(Text("  scope watch", style=Style(bold=True, color=FG) if colored else Style(bold=True)))
 
