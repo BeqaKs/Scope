@@ -1,15 +1,27 @@
-# Installing Scope (Mac first)
+# Installing Scope Guard (Mac first)
 
-CLI command is always **`scope`**. The PyPI / dist name is **`scope-guard`** because [`scope` on PyPI](https://pypi.org/project/scope/) is an unrelated metrics package.
+**Product / dist name:** Scope Guard (`scope-guard` on PyPI and Homebrew).  
+**CLI command:** always **`scope`**.
+
+[`scope` on PyPI](https://pypi.org/project/scope/) is an unrelated metrics package — we use **`scope-guard`**.
+
+## Versioning
+
+| Stage | Version (PEP 440) | Git tag example | Publishes to |
+| --- | --- | --- | --- |
+| Pre-release / test | `1.0.0rcN` | `v1.0.0rc1` | TestPyPI (+ Homebrew smoke when Beqa pushes the tap) |
+| First public release | `1.0.0` | `v1.0.0` | PyPI + public Homebrew tap |
+
+Current tree version: **`1.0.0rc1`**. Agents must **not** create tags or GitHub Releases — Beqa cuts them when ready.
 
 ## Happy path (after Beqa publishes the tap)
 
 ```bash
-brew install beqaks/scope/scope
+brew install beqaks/tap/scope-guard
 scope init
 ```
 
-## Works today (no new repos / tags required)
+## Works today (no tags / public tap required)
 
 ```bash
 # pipx (recommended without brew tap)
@@ -38,25 +50,50 @@ scope init -y
 
 `scope uninstall --adapter all` restores those backups.
 
-## Homebrew tap layout (prepared in this repo)
+## Homebrew tap
 
 | Path in Scope repo | Purpose |
 | --- | --- |
-| `Formula/scope.rb` | Formula template (copy into the tap) |
-| `scripts/homebrew_update_formula.sh` | Fill `url` / `sha256` from a **existing** tag tarball |
+| `Formula/scope-guard.rb` | Formula template (`class ScopeGuard`) — copy into the tap |
+| `scripts/homebrew_update_formula.sh` | Fill `url` / `sha256` from an **existing** tag tarball |
 
-Recommended tap repo name: **`BeqaKs/homebrew-scope`**  
-Install line: **`brew install beqaks/scope/scope`**
+- Tap repo: **`BeqaKs/homebrew-tap`** (private for now; public at launch)
+- Install line: **`brew install beqaks/tap/scope-guard`**
+- Agents prepare the formula here; **do not push to the tap** until Beqa does.
 
-## One-time steps Beqa must approve / do
+## PyPI Trusted Publishing (OIDC)
 
-Do **not** automate these from agents — human gate:
+Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
 
-1. **Confirm dist name** `scope-guard` on PyPI (CLI stays `scope`). Create PyPI project when ready to publish (optional for brew-from-git).
-2. **Create empty GitHub repo** `BeqaKs/homebrew-scope` (Homebrew tap). Copy `Formula/scope.rb` into `Formula/scope.rb` on that repo.
-3. **Cut a git tag + GitHub Release** on `BeqaKs/Scope` (e.g. `v0.4.0`) when ready.
-4. **Run** `bash scripts/homebrew_update_formula.sh v0.4.0` and push the updated formula to `homebrew-scope`.
-5. **Smoke on Mac:** `brew install beqaks/scope/scope && scope init && scope doctor`.
-6. **Optional:** `pip publish` of `scope-guard` so `pipx install scope-guard` works without git.
+- Tag push `v*` → build sdist + wheel
+- Tag name contains `rc` → publish to **TestPyPI**
+- Otherwise → publish to **PyPI**
+- Auth: GitHub OIDC Trusted Publishing — **no API tokens in the repo**
 
-Until steps 2–4 land, use **pipx/uv from git** or `scripts/install.sh` (falls back automatically).
+### One-time steps Beqa does (human gate)
+
+Do **not** automate these from agents:
+
+#### A. Version / tags (when ready to smoke-test)
+
+1. Confirm `pyproject.toml` / `src/scope/__init__.py` version is `1.0.0rc1` (or next `rcN`).
+2. Cut tag `v1.0.0rc1` (and optional GitHub Release) on `BeqaKs/Scope`.
+3. Run `bash scripts/homebrew_update_formula.sh v1.0.0rc1`.
+4. Copy updated `Formula/scope-guard.rb` into `BeqaKs/homebrew-tap` and push **that** tap when you want brew smokers.
+5. Mac smoke: `brew install beqaks/tap/scope-guard && scope init && scope doctor`.
+
+#### B. PyPI / TestPyPI accounts + pending trusted publishers
+
+1. Create accounts on [pypi.org](https://pypi.org) and [test.pypi.org](https://test.pypi.org) (separate sites).
+2. On **TestPyPI** → Account settings → Publishing → **Add a new pending publisher**:
+   - PyPI project name: `scope-guard`
+   - Owner: `BeqaKs`
+   - Repository: `Scope`
+   - Workflow name: `release.yml`
+   - Environment name: `testpypi`
+3. On **PyPI** → same pending publisher, Environment name: `pypi`.
+4. In GitHub repo **Settings → Environments**, create environments **`testpypi`** and **`pypi`**. For **`pypi`**, require manual approval on each run.
+5. First successful tag workflow creates the project automatically via the pending publisher.
+6. First public release: bump to `1.0.0`, tag `v1.0.0` (no `rc`) → PyPI. Make `homebrew-tap` public at launch.
+
+Until A/B land, use **pipx/uv from git** or `scripts/install.sh` (falls back automatically).

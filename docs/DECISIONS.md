@@ -224,5 +224,11 @@ Format: short ADR-style entries. Append-only.
 ## D039 — Easy Mac install packaging (pre-6b)
 
 - **Context:** Before Phase 6b, Mac install should be one-liner friendly without agents creating repos/tags/releases or publishing PyPI.
-- **Decision:** Dist name on PyPI is **`scope-guard`** (`scope` is taken); CLI entry point stays **`scope`**. `requires-python >=3.11`. First-run is `scope init` (alias: `scope setup --interactive`) — detect agents, reuse existing apply/backup/doctor; `scope uninstall --adapter all` restores backups. Ship `Formula/scope.rb` + `scripts/homebrew_update_formula.sh` for tap **`BeqaKs/homebrew-scope`** (`brew install beqaks/scope/scope`). `scripts/install.sh` prefers brew → pipx → uv (no sudo, idempotent). Until Beqa creates the tap/tag/release, install via `pipx`/`uv tool` from the git URL. Docs: [`INSTALL.md`](./INSTALL.md).
+- **Decision (updated 2026-12-02 Beqa):** Product/dist name is **Scope Guard** / **`scope-guard`**; CLI stays **`scope`**. `requires-python >=3.11`. First public release will be **`1.0.0`**; current tree is **`1.0.0rc1`** (PEP 440); test builds use `v1.0.0rcN` tags. Homebrew formula is `Formula/scope-guard.rb` (`class ScopeGuard`) for tap **`BeqaKs/homebrew-tap`** (private until launch): `brew install beqaks/tap/scope-guard`. Agents must **not** push the tap. First-run: `scope init` (alias `setup --interactive`); `uninstall --adapter all` restores backups. `scripts/install.sh` prefers brew → pipx → uv (no sudo). Docs: [`INSTALL.md`](./INSTALL.md).
+- **Date:** 2026-12-02
+
+## D041 — PyPI Trusted Publishing (OIDC) for Scope Guard
+
+- **Context:** Windows/Linux will install from PyPI later; no API tokens in the repo.
+- **Decision:** `.github/workflows/release.yml` builds sdist+wheel on `v*` tag push. Tags containing `rc` publish to **TestPyPI**; final tags publish to **PyPI**, both via `pypa/gh-action-pypi-publish` + GitHub Environments `testpypi` / `pypi` and PyPI Trusted Publishing (OIDC). Beqa creates accounts and pending trusted publishers for project `scope-guard` (see [`INSTALL.md`](./INSTALL.md)). Agents do not cut tags or publish.
 - **Date:** 2026-12-02

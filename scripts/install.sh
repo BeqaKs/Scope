@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Scope one-line installer (Mac/Linux). No sudo. Idempotent.
+# Scope Guard one-line installer (Mac/Linux). No sudo. Idempotent.
 # Prefers Homebrew tap → pipx → uv tool. Installs CLI command `scope`.
 #
 #   curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.sh | bash
 set -euo pipefail
 
 REPO="${SCOPE_GIT_URL:-https://github.com/BeqaKs/Scope.git}"
-TAP="${SCOPE_BREW_TAP:-beqaks/scope}"
-FORMULA="${SCOPE_BREW_FORMULA:-scope}"
+TAP="${SCOPE_BREW_TAP:-beqaks/tap}"
+FORMULA="${SCOPE_BREW_FORMULA:-scope-guard}"
 GIT_SPEC="git+${REPO}"
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-echo "Scope installer — local AI agent security companion"
+echo "Scope Guard installer — local AI agent security companion"
 
 install_brew() {
   if ! have brew; then
@@ -22,7 +22,7 @@ install_brew() {
   if brew install "${TAP}/${FORMULA}"; then
     return 0
   fi
-  # Tap may not exist yet — not fatal.
+  # Tap may be private / empty until launch — not fatal.
   echo "Homebrew tap unavailable; trying pipx/uv…"
   return 1
 }

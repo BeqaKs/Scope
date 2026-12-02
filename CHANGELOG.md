@@ -3,15 +3,18 @@
 ## Unreleased
 
 ### Added
-- **Easy Mac install (D039):** dist name `scope-guard` (CLI stays `scope`);
-  `scope init` / `setup --interactive`; `uninstall --adapter all`;
-  `Formula/scope.rb` + `scripts/homebrew_update_formula.sh` +
-  `scripts/install.sh` (brew → pipx → uv); [`docs/INSTALL.md`](docs/INSTALL.md).
+- **Easy Mac install (D039/D041):** product **Scope Guard** / dist `scope-guard`
+  (CLI `scope`); version `1.0.0rc1`; `scope init`;
+  `Formula/scope-guard.rb` for `beqaks/tap/scope-guard`;
+  `scripts/install.sh` + Homebrew regen; GitHub Actions Trusted Publishing
+  (rc→TestPyPI, final→PyPI); [`docs/INSTALL.md`](docs/INSTALL.md).
 - **Phase 6a severity** (`docs/SEVERITY.md`, D037): deterministic
   `harmless|medium|high|severe` on activity events; derive-on-read for old
   JSONL; optional `~/.scope/severity.toml`; `scope activity --min-severity`.
 
 ### Changed
+- Homebrew formula renamed to `scope-guard.rb` (`class ScopeGuard`); tap is
+  `BeqaKs/homebrew-tap` (`brew install beqaks/tap/scope-guard`).
 - **README Install** is a 2-line curl + `scope init` happy path.
 - **Phase 6 UX plan** approved — mascot name **Scope** (knight + scope);
   art deferred; priorities 6a → 6b → 6d.
