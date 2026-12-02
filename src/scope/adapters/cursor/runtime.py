@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -55,8 +56,52 @@ def cli_version() -> str:
         return str(__version__)
 
 
+def homebrew_opt_python(py: Path | str) -> Path | None:
+    """Map Homebrew Cellar libexec python → stable ``$PREFIX/opt/<formula>/…``.
+
+    Cellar paths break on ``brew upgrade``; ``opt/<formula>`` survives. Also
+    honors ``HOMEBREW_PREFIX`` (Apple Silicon ``/opt/homebrew``, Intel
+    ``/usr/local``).
+    """
+    text = str(py).replace("\\", "/")
+    parts = text.split("/")
+    try:
+        cellar_i = next(i for i, part in enumerate(parts) if part.lower() == "cellar")
+    except StopIteration:
+        return None
+    # …/Cellar/<formula>/<version>/libexec/...
+    if cellar_i + 3 >= len(parts):
+        return None
+    formula = parts[cellar_i + 1]
+    rest = parts[cellar_i + 3 :]
+    if not rest or rest[0] != "libexec":
+        return None
+    prefixes: list[Path] = []
+    hb = os.environ.get("HOMEBREW_PREFIX", "").strip()
+    if hb:
+        prefixes.append(Path(hb))
+    prefix_from_path = Path("/".join(parts[:cellar_i])) if cellar_i > 0 else None
+    if prefix_from_path is not None:
+        prefixes.append(prefix_from_path)
+    for base in ("/opt/homebrew", "/usr/local"):
+        prefixes.append(Path(base))
+    seen: set[str] = set()
+    for prefix in prefixes:
+        key = str(prefix)
+        if key in seen:
+            continue
+        seen.add(key)
+        candidate = prefix / "opt" / formula / Path(*rest)
+        # Prefer the unreolved opt symlink path when the symlink exists.
+        if candidate.exists() or candidate.is_symlink():
+            return candidate
+    return None
+
+
 def cli_python() -> Path:
-    return Path(sys.executable)
+    """Interpreter for installed-dist hooks — prefer durable Homebrew opt path."""
+    py = Path(sys.executable)
+    return homebrew_opt_python(py) or py
 
 
 def effective_hook_python(paths: ScopePaths) -> Path | None:
@@ -127,8 +172,18 @@ def remove_runtime(paths: ScopePaths) -> None:
 
 
 def is_cellar_or_ephemeral(path: Path | str) -> bool:
+    """True for throwaway / versioned Cellar paths that must not be hooked.
+
+    Homebrew ``…/opt/<formula>/…`` paths are durable (survive upgrades) and are
+    accepted even when ``resolve()`` lands in Cellar.
+    """
     text = str(path).replace("\\", "/")
     lowered = text.lower()
+    # Stable brew opt prefixes (Apple Silicon + Intel).
+    if re.search(r"/opt/[^/]+/", lowered) and "/cellar/" not in lowered:
+        return False
+    if "/usr/local/opt/" in lowered and "/cellar/" not in lowered:
+        return False
     if "/cellar/" in lowered:
         return True
     needles = (
@@ -265,7 +320,7 @@ def _runtime_imports_ok(py: Path) -> tuple[bool, str]:
         [
             str(py),
             "-c",
-            "import scope, pydantic, typer, yaml; print(scope.__version__)",
+            "import scope, typer; print(scope.__version__)",
         ],
         capture_output=True,
         text=True,
@@ -417,12 +472,13 @@ def _pip_install(py: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def _ensure_cli_venv_hook_python(paths: ScopePaths, *, rebuild: bool) -> Path:
     """Installed dist (no source tree): point hooks at the CLI tool venv (D044)."""
-    py = cli_python()
+    py = cli_python()  # rewrites Homebrew Cellar → opt when possible (D052)
     if is_cellar_or_ephemeral(py):
         raise RuntimeInstallError(
             f"Installed CLI interpreter is ephemeral/Cellar ({py}); "
-            "cannot use it for durable hooks. Install Scope via pipx/uv tool "
-            "or run setup from a source checkout."
+            "cannot use it for durable hooks. On Homebrew, hooks must use "
+            "$HOMEBREW_PREFIX/opt/scope-guard/libexec/bin/python; otherwise "
+            "install via pipx/uv tool or run setup from a source checkout."
         )
     ok, imported = _runtime_imports_ok(py)
     if not ok:

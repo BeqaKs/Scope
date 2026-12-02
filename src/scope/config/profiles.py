@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Literal
-
-from pydantic import BaseModel, Field
 
 
 class ProfileName(str, Enum):
@@ -14,17 +13,18 @@ class ProfileName(str, Enum):
     STRICT = "strict"
 
 
-class Profile(BaseModel):
+@dataclass(frozen=True)
+class Profile:
     name: ProfileName
     summary: str
     # Cursor sandbox.json fragment (merged; never silent full overwrite of unknowns)
-    sandbox: dict[str, Any] = Field(default_factory=dict)
+    sandbox: dict[str, Any] = field(default_factory=dict)
     # Extra sensitive path markers for the Scope hook (substring match)
-    sensitive_markers: list[str] = Field(default_factory=list)
+    sensitive_markers: list[str] = field(default_factory=list)
     # Whether hook also flags destructive shell patterns (advisory until Phase 2 OS)
     block_destructive_shell: bool = False
     # permissions.json hints (merged allowlists stay additive; empty means leave alone)
-    terminal_allowlist_extra: list[str] = Field(default_factory=list)
+    terminal_allowlist_extra: list[str] = field(default_factory=list)
     # Stricter profiles may clear auto-broadening — documented as configured-unverified
     prefer_ask_for_unknown_shell: bool = False
     # Pre-existing hardlink aliases to protected inodes (D016): warn or refuse.

@@ -25,6 +25,10 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Changed
+- **D052 lean Homebrew + durable opt python:** drop pydantic/pyyaml
+  (dataclasses + tiny scenario YAML); formula no longer depends on rust/
+  llvm/libyaml. Homebrew Cellar `libexec` python is rewritten to
+  `$HOMEBREW_PREFIX/opt/scope-guard/libexec/…` for hooks/`scope init`.
 - **D051 uninstall Cursor stubs:** leave executable allow-only
   `~/.scope/hooks/run_cursor_guard` stubs so Cursor does not fail closed;
   print “Restart Cursor to finish removing Scope.”; `scope init` replaces
