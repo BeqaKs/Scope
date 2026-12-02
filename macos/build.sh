@@ -33,6 +33,10 @@ fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/$BIN_NAME"
 chmod +x "$APP/Contents/MacOS/$BIN_NAME"
+# Bundled Pixelify Sans (OFL) — loaded via CTFontManagerRegisterFontsForURL at launch.
+mkdir -p "$APP/Contents/Resources/Fonts"
+cp "$PKG/Sources/ScopeBar/Resources/Fonts/PixelifySans.ttf" "$PKG/Sources/ScopeBar/Resources/Fonts/OFL.txt" \
+  "$APP/Contents/Resources/Fonts/"
 
 cat >"$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

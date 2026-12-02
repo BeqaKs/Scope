@@ -1,8 +1,20 @@
+import AppKit
 import SwiftUI
 
 @main
 struct ScopeBarApp: App {
     @StateObject private var model = AppModel()
+
+    init() {
+        PixelFont.register()
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--render-previews") {
+            let dir = i + 1 < args.count ? args[i + 1] : "/tmp/scopebar-renders"
+            _ = NSApplication.shared
+            let code = PreviewRenderer.renderAll(to: URL(fileURLWithPath: dir, isDirectory: true))
+            exit(code)
+        }
+    }
 
     var body: some Scene {
         MenuBarExtra {

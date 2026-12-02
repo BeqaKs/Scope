@@ -18,7 +18,8 @@ let package = Package(
         .executableTarget(
             name: "ScopeBar",
             dependencies: ["ScopeBarCore"],
-            path: "Sources/ScopeBar"
+            path: "Sources/ScopeBar",
+            resources: [.copy("Resources/Fonts")]
         ),
         .testTarget(
             name: "ScopeBarTests",

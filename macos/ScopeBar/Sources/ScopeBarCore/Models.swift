@@ -37,6 +37,8 @@ public struct ActivityEvent: Equatable, Sendable {
     public var command: String?
     public var permission: String?
     public var blocked: Bool
+    /// Agent tool name when the adapter logs one (`Read`, `Write`, `Bash`, `apply_patch`…).
+    public var toolName: String?
 
     public init(
         ts: String? = nil,
@@ -49,7 +51,8 @@ public struct ActivityEvent: Equatable, Sendable {
         path: String? = nil,
         command: String? = nil,
         permission: String? = nil,
-        blocked: Bool = false
+        blocked: Bool = false,
+        toolName: String? = nil
     ) {
         self.ts = ts
         self.type = type
@@ -62,6 +65,7 @@ public struct ActivityEvent: Equatable, Sendable {
         self.command = command
         self.permission = permission
         self.blocked = blocked
+        self.toolName = toolName
     }
 
     public static func == (lhs: ActivityEvent, rhs: ActivityEvent) -> Bool {
@@ -75,6 +79,7 @@ public struct ActivityEvent: Equatable, Sendable {
             && lhs.command == rhs.command
             && lhs.permission == rhs.permission
             && lhs.blocked == rhs.blocked
+            && lhs.toolName == rhs.toolName
     }
 }
 
