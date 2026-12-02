@@ -60,15 +60,17 @@ See [`PHASE3_PLAN.md`](./PHASE3_PLAN.md).
 - [x] D035: Codex rollback ignores Scope `hooks.state` trust drift
 - [x] **Human review gate** (2026-12-02 Beqa Mac @ `e99afe1`: Codex 0.173 trusted hook denied `~/.ssh` + outside write, allowed in-workspace `apply_patch`; Claude Code 2.1.259 denied protected/outside writes, allowed in-workspace write — see VERIFICATION_LOG)
 
-## Phase 6 — UX (plan)
+## Phase 6 — UX (pixel guardian knight)
 
-See [`PHASE6_PLAN.md`](./PHASE6_PLAN.md). **Plan only — awaiting Beqa review.**
+See [`PHASE6_PLAN.md`](./PHASE6_PLAN.md). **Plan only — awaiting Beqa review.**  
+Identity: playful **pixel-art knight + shield** (OSS, memorable motion) — **not** bold fintech chrome.
 
-- [ ] **6a** Severity levels + activity schema + `scope activity --json --follow` / summary
-- [ ] **6b** `scope watch` (Textual optional extra)
-- [ ] **6c** macOS MenuBarExtra MVP (Swift on Beqa’s Mac; lab does not build Swift)
-- [ ] **6d** Allow once / always allow / pause via CLI grants + polish / signing plan
-- [ ] **Human review gate** ← after plan approval, then after each sub-phase
+- [ ] **6a** Severity levels (`harmless`/`medium`/`high`/`severe`) + schema + follow/summary API
+- [ ] **6b** `scope watch` (Textual) — live feed, filters, ASCII/pixel knight idle + shield on deny
+- [ ] **6c** Pixel-art assets (Aseprite/PNG sheets, palettes, README stills; may need Beqa art)
+- [ ] **6d** macOS MenuBarExtra — animated knight icon + popover (Swift on Beqa’s Mac only)
+- [ ] **6e** Polish / demo GIF / signing plan / launch docs
+- [ ] **Human review gate** ← approve this plan first; then stop after each sub-phase
 
 ## Phase 5 — After adoption (backlog)
 
