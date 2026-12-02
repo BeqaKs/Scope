@@ -784,6 +784,34 @@ def log_cmd(
     )
 
 
+@app.command("watch")
+def watch_cmd(
+    log_path: Optional[Path] = typer.Option(
+        None,
+        "--log",
+        help="Activity JSONL path (default: ~/.scope/logs/activity.jsonl).",
+    ),
+) -> None:
+    """Live Textual TUI for activity (read-only). Requires scope-guard[watch]."""
+    try:
+        import textual  # noqa: F401
+    except ImportError as exc:
+        typer.secho(
+            "scope watch needs Textual. Install with:\n"
+            "  pip install 'scope-guard[watch]'\n"
+            "  # or:  uv pip install 'scope-guard[watch]'",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1) from exc
+
+    from scope.watch.app import run_watch
+
+    paths = _paths()
+    paths.ensure()
+    run_watch(paths, log_path=log_path)
+
+
 @app.command("doctor")
 def doctor_cmd(
     workspace: Path = typer.Option(Path.cwd(), "--workspace", "-w"),

@@ -23,10 +23,22 @@ uv pip install -e ".[dev]"
 scope init -y               # detect agents, install hooks, doctor
 scope status
 scope activity --min-severity medium
+scope watch                 # live TUI (needs textual; included in .[dev] / [watch])
 scope uninstall --adapter all
 ```
 
 Legacy non-interactive: `scope setup --adapter cursor|claude-code|codex|all`.
+
+## Watch
+
+```bash
+pip install 'scope-guard[watch]'   # if not already
+scope watch
+```
+
+Keys: `q` quit · `f` adapter · `s` severity · `r` rule · `/` search · `p` pause · Enter detail · `c` clear view · `?` help.
+
+**Screenshot placeholder:** `docs/images/scope-watch.png` (Mac capture after 6b review — see [`docs/images/scope-watch-placeholder.md`](docs/images/scope-watch-placeholder.md)).
 
 ## Docs
 
@@ -35,7 +47,7 @@ Legacy non-interactive: `scope setup --adapter cursor|claude-code|codex|all`.
 ## Tests
 
 ```bash
-pytest tests/test_severity.py tests/test_install_init.py -q
+pytest tests/test_severity.py tests/test_install_init.py tests/test_cli_version.py tests/test_watch.py -q
 # macOS fake HOME:
 bash scripts/scenarios_macos.sh
 ```
