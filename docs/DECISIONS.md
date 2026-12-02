@@ -244,3 +244,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Beqa approved 6b on Mac. Menu bar is next (6c art still deferred).
 - **Decision:** Ship a **SwiftPM** executable under `macos/ScopeBar/` (no `.xcodeproj` required). `macos/build.sh` produces `ScopeBar.app` with `LSUIElement=true` and ad-hoc `codesign -s -`; `macos/run.sh` launches it. Homelab writes Swift only — **build/test on Beqa’s Mac** (macOS 13+, Swift 5.9+). App: SwiftUI `MenuBarExtra`, knight states via `KnightSprite`/`KnightStateMachine` (6c PNG drop-in), popover (counts, events, agent status, quick actions), UserNotifications for high/severe (pausable), read-only JSONL + `scope doctor --json`, CLI discovery (`SCOPE_CLI` / PATH / `~/.local/bin`), optional `SMAppService` login item. Python adds `scope doctor --json` and `scope status --json`.
 - **Date:** 2026-12-02
+
+## D044 — Installed CLI hooks use tool venv (no stale ~/.scope/runtime copy)
+
+- **Context:** Mac `scope init` from uv/pipx `1.0.0rc1` reused a leftover `~/.scope/runtime` stamped/imported as `0.4.0` (no severity). Cause: without a source tree, reuse compared the stamp only to the **runtime’s own** `scope.__version__` (always matches itself).
+- **Decision:** Always compare against the **invoking CLI** version (`importlib.metadata` `scope-guard` / `scope.__version__`). When no source tree is found (installed dist), do **not** keep a separate package copy: stamp `mode=cli_venv` and point hook launchers at `sys.executable` of the tool venv (reject Cellar/ephemeral). Dev checkouts still build `~/.scope/runtime` from the tree. `scope init` / `scope doctor` print a loud WARNING (and doctor `runtime_source` **failed**) when stamp/runtime version ≠ CLI; fix with `scope setup --rebuild-runtime` / `scope init -y --rebuild-runtime`.
+- **Date:** 2026-12-02

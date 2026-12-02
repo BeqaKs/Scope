@@ -25,6 +25,9 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Fixed
+- **D044 stale hook runtime on uv/pipx install:** installed CLIs use the tool
+  venv python (`cli_venv`) instead of reusing an old `~/.scope/runtime` copy;
+  stamp compared to CLI version; `init`/`doctor` warn on mismatch.
 - **`scope watch` Enter + detail pane:** ListView.Selected/Highlighted drive
   the detail pane (Enter was swallowed by ListView); primary fields ordered
   first; taller/scrollable bottom detail at 80×24 and right panel when wide.

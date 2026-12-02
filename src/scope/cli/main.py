@@ -830,6 +830,12 @@ def doctor_cmd(
     from scope.verification.status_json import doctor_payload
 
     paths = _paths()
+    from scope.adapters.cursor.runtime import runtime_cli_version_mismatch
+
+    mismatch = runtime_cli_version_mismatch(paths)
+    if mismatch and not as_json:
+        typer.secho(mismatch, fg=typer.colors.RED, err=True)
+
     if as_json:
         payload = doctor_payload(paths, workspace=workspace)
         typer.echo(json.dumps(payload, indent=2))
@@ -839,6 +845,8 @@ def doctor_cmd(
 
     checks = run_doctor(paths, workspace=workspace)
     typer.echo(format_doctor(checks))
+    if mismatch:
+        typer.secho(mismatch, fg=typer.colors.RED, err=True)
     # Exit non-zero only on FAILED checks (not advisory/unverified).
     if any(c.label == CoverageLabel.FAILED for c in checks):
         raise typer.Exit(code=1)
