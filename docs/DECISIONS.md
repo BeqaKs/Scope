@@ -292,3 +292,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** After `scope uninstall` (and deleting `~/.scope`), Cursor Settings hooks still pointed at `~/.scope/hooks/run_cursor_guard`. Missing/non-executable scripts fail closed and block the IDE agent.
 - **Decision:** `uninstall_cursor` overwrites registered Scope launchers with an executable allow-only stub (JSON allow + PreToolUse `permissionDecision=allow`). Print **Restart Cursor to finish removing Scope.** `scope init` / `scope setup` replace the stub via `write_guard_launcher`. Do not leave fail-closed runners after uninstall.
 - **Date:** 2026-12-02
+
+## D052 — Lean Homebrew install (no Rust/LLVM) + durable opt python
+
+- **Context:** Fresh `brew install beqaks/tap/scope-guard` pulled rust+llvm (~2.3GB+) to build `pydantic-core` from sdist. Separately, `scope init` failed closed because `sys.executable` was `/opt/homebrew/Cellar/scope-guard/…/libexec/bin/python` (ephemeral under D026/D044).
+- **Decision:** Drop **pydantic** and **pyyaml** from core deps (dataclasses + tiny YAML subset for scenarios). Homebrew formula depends only on `python@3.13` — pure-Python resource sdists, no `rust`/`libyaml`. For installed-dist hooks, rewrite Cellar `libexec` interpreters to `$HOMEBREW_PREFIX/opt/<formula>/libexec/…` (also `/usr/local`); keep rejecting true ephemeral paths.
+- **Date:** 2026-12-02

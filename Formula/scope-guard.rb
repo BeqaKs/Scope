@@ -30,6 +30,7 @@ class ScopeGuard < Formula
   def caveats
     <<~EOS
       Canonical formula+cask: packaging/homebrew/ (see docs/design/DISTRIBUTION.md).
+      CLI: brew install beqaks/tap/scope-guard
       One-step install once the tap is public:
         brew install --cask beqaks/tap/scope-bar
     EOS
