@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from scope.activity.probe import is_probe_event, probe_env_enabled
 from scope.activity.redact import redact_obj
 from scope.activity.severity import (
     annotate_event,
@@ -49,8 +50,14 @@ class ActivityRecorder:
         evidence: EvidenceKind | str = EvidenceKind.OBSERVED,
         **fields: Any,
     ) -> None:
-        """Append one event. Never raises to callers (logging fail-open)."""
+        """Append one event. Never raises to callers (logging fail-open).
+
+        Doctor/init live probes set ``SCOPE_PROBE=1`` so self-tests do not
+        pollute ``activity.jsonl`` (D045). Explicit ``probe=True`` is also skipped.
+        """
         try:
+            if probe_env_enabled() or is_probe_event({"probe": fields.get("probe")}):
+                return
             ev = evidence.value if isinstance(evidence, EvidenceKind) else str(evidence)
             record: dict[str, Any] = {
                 "ts": datetime.now(timezone.utc).isoformat(),
@@ -58,6 +65,8 @@ class ActivityRecorder:
                 "evidence": ev,
                 **redact_obj(fields),
             }
+            if is_probe_event(record):
+                return
             cfg = self._severity_config()
             recent = read_recent_high_events(
                 self.path, window_minutes=cfg.burst_window_minutes

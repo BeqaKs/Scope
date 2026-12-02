@@ -25,6 +25,8 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Fixed
+- **D045 doctor probe noise:** live hook self-tests set `SCOPE_PROBE=1` and
+  do not append to `activity.jsonl`; activity/summary/follow ignore probe tags.
 - **D044 stale hook runtime on uv/pipx install:** installed CLIs use the tool
   venv python (`cli_venv`) instead of reusing an old `~/.scope/runtime` copy;
   stamp compared to CLI version; `init`/`doctor` warn on mismatch.

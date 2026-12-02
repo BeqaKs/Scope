@@ -106,6 +106,8 @@ def _probe_claude_live(
     env = os.environ.copy()
     env["SCOPE_HOME"] = str(paths.scope_home)
     env.pop("PYTHONPATH", None)
+    # D045: live self-test must not append to activity.jsonl.
+    env["SCOPE_PROBE"] = "1"
     if wrap_shell:
         env["SCOPE_WRAP"] = "1"
     else:

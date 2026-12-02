@@ -104,6 +104,11 @@ class JsonlFollower:
             if not isinstance(obj, dict):
                 self.stats.lines_bad += 1
                 continue
+            # D045: ignore doctor/init self-test lines if any were tagged.
+            from scope.activity.probe import is_probe_event
+
+            if is_probe_event(obj):
+                continue
             self.stats.lines_ok += 1
             events.append(obj)
         return events

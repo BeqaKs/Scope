@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
 
+from scope.activity.probe import is_probe_event
 from scope.activity.redact import redact_obj
 from scope.activity.severity import (
     Severity,
@@ -115,9 +116,13 @@ def query_activity(
         result.lines_ok += 1
         raw_ok.append(event)
 
+    # Burst / derive context excludes probe-tagged self-test lines (D045).
+    recent_ctx = [e for e in raw_ok if not is_probe_event(e)]
     for event in raw_ok:
+        if is_probe_event(event):
+            continue
         annotated = (
-            annotate_event(event, config=cfg, recent=raw_ok)
+            annotate_event(event, config=cfg, recent=recent_ctx)
             if derive_severity
             else dict(event)
         )

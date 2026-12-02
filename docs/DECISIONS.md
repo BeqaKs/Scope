@@ -250,3 +250,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Mac `scope init` from uv/pipx `1.0.0rc1` reused a leftover `~/.scope/runtime` stamped/imported as `0.4.0` (no severity). Cause: without a source tree, reuse compared the stamp only to the **runtime’s own** `scope.__version__` (always matches itself).
 - **Decision:** Always compare against the **invoking CLI** version (`importlib.metadata` `scope-guard` / `scope.__version__`). When no source tree is found (installed dist), do **not** keep a separate package copy: stamp `mode=cli_venv` and point hook launchers at `sys.executable` of the tool venv (reject Cellar/ephemeral). Dev checkouts still build `~/.scope/runtime` from the tree. `scope init` / `scope doctor` print a loud WARNING (and doctor `runtime_source` **failed**) when stamp/runtime version ≠ CLI; fix with `scope setup --rebuild-runtime` / `scope init -y --rebuild-runtime`.
 - **Date:** 2026-12-02
+
+## D045 — Doctor/init hook probes must not write activity.jsonl
+
+- **Context:** `scope doctor` (and setup/init live probes) ran real hook self-tests that logged policy denials (e.g. `workspace.unsafe` when cwd is `$HOME`) into `~/.scope/logs/activity.jsonl`. ScopeBar polled doctor and the feed filled with fake medium events.
+- **Decision:** Live probes set ``SCOPE_PROBE=1``. `ActivityRecorder.emit` no-ops in probe mode (and when `probe=true`). `scope activity`, severity burst reads, watch follow, and summary counts skip probe-tagged lines. Probe results still appear in doctor output; the user activity log is unchanged.
+- **Date:** 2026-12-02
