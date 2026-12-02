@@ -477,9 +477,11 @@ def uninstall_cmd(
             typer.echo("Cancelled.")
             raise typer.Exit(code=0)
 
+    uninstalled_cursor = False
     for aid in targets:
         if aid == AdapterId.CURSOR:
             restored = uninstall_cursor(paths, restore=restore)
+            uninstalled_cursor = True
         elif aid == AdapterId.CLAUDE_CODE:
             from scope.adapters.claude_code.apply import uninstall_claude
 
@@ -493,6 +495,10 @@ def uninstall_cmd(
             typer.echo(f"Restored: {path}")
         if restore and not restored:
             typer.echo("No backup files to restore (or already clean).")
+
+    if uninstalled_cursor:
+        # D051: stubs keep running Cursor sessions from fail-closed; restart clears them.
+        typer.echo("Restart Cursor to finish removing Scope.")
 
     # Login item — never delete a non-brew .app ourselves.
     stamp = load_stamp(paths)

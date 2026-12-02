@@ -25,10 +25,15 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Changed
+- **D051 uninstall Cursor stubs:** leave executable allow-only
+  `~/.scope/hooks/run_cursor_guard` stubs so Cursor does not fail closed;
+  print “Restart Cursor to finish removing Scope.”; `scope init` replaces
+  stubs with the real guard.
 - **D050 Homebrew packaging (local only):** `packaging/homebrew/` formula
   `scope-guard` + cask `scope-bar` (cask depends on formula; `[watch]`
   resources). Recommended install: `brew install --cask beqaks/tap/scope-bar`.
-  No public tap push.
+  No public tap push. `packaging/homebrew/local-tap.sh` refreshes a private
+  local `beqaks/tap`.
 - **D049 ScopeBar signing/notarization:** `macos/release.sh` Developer ID
   (hardened runtime, timestamp, minimal entitlements), `notarytool` + staple,
   `ScopeBar-<version>.zip` + sha256; identity/profile via

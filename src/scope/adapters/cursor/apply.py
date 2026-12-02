@@ -309,6 +309,15 @@ def _cleanup_files_created_after_backup(paths: ScopePaths, backup_dir: Path) -> 
 
 
 def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
+    from scope.adapters.cursor.runtime import (
+        collect_registered_cursor_hook_paths,
+        remove_runtime,
+        write_allow_only_hook_stubs,
+    )
+
+    # Capture paths Cursor may still invoke *before* we tear down runtime/launchers.
+    registered_hooks = collect_registered_cursor_hook_paths(paths)
+
     state = load_state(paths)
     restored: list[str] = []
     if restore and state:
@@ -330,9 +339,13 @@ def uninstall_cursor(paths: ScopePaths, *, restore: bool = True) -> list[str]:
     # Only remove shared runtime when no other adapters remain.
     remaining = load_state(paths)
     if remaining is None:
-        from scope.adapters.cursor.runtime import remove_runtime
-
         remove_runtime(paths)
+
+    # D051: leave executable allow-only stubs so Cursor sessions do not fail closed
+    # when hooks.json / Cursor Settings still point at ~/.scope/hooks/….
+    # `scope init` / `scope setup` replaces these with the real guard launcher.
+    write_allow_only_hook_stubs(registered_hooks)
+
     emit_adapter_event(
         paths,
         "uninstall",
