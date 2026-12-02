@@ -220,3 +220,9 @@ Format: short ADR-style entries. Append-only.
 
 - **Decision:** Every activity event is classified `harmless` | `medium` | `high` | `severe` via `scope.activity.severity` (see [`SEVERITY.md`](./SEVERITY.md)). Writers add `severity`, `severity_reason`, `severity_version=1`. Readers **derive on read** for legacy JSONL. Optional validated `~/.scope/severity.toml` (`[rules]`, `[burst]`). Escalations: exfil-shape regex → severe; ≥5 highs / 10m / adapter → `burst_high`. `scope activity --min-severity` filters. No LLM.
 - **Date:** 2026-12-02
+
+## D039 — Easy Mac install packaging (pre-6b)
+
+- **Context:** Before Phase 6b, Mac install should be one-liner friendly without agents creating repos/tags/releases or publishing PyPI.
+- **Decision:** Dist name on PyPI is **`scope-guard`** (`scope` is taken); CLI entry point stays **`scope`**. `requires-python >=3.11`. First-run is `scope init` (alias: `scope setup --interactive`) — detect agents, reuse existing apply/backup/doctor; `scope uninstall --adapter all` restores backups. Ship `Formula/scope.rb` + `scripts/homebrew_update_formula.sh` for tap **`BeqaKs/homebrew-scope`** (`brew install beqaks/scope/scope`). `scripts/install.sh` prefers brew → pipx → uv (no sudo, idempotent). Until Beqa creates the tap/tag/release, install via `pipx`/`uv tool` from the git URL. Docs: [`INSTALL.md`](./INSTALL.md).
+- **Date:** 2026-12-02

@@ -1,11 +1,27 @@
 [project]
-name = "scope"
+# Dist name on PyPI: `scope` is taken (unrelated metrics package).
+# Import package and CLI command remain `scope`.
+name = "scope-guard"
 version = "0.4.0"
-description = "Local security companion for AI coding agents"
+description = "Local security companion for AI coding agents (CLI: scope)"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [{ name = "Beqa Ksovreli" }]
+keywords = ["security", "ai", "agents", "cursor", "codex", "claude", "sandbox"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+]
 dependencies = [
   "typer>=0.12",
   "pydantic>=2.0",
@@ -14,6 +30,13 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+watch = ["textual>=0.70"]
+
+[project.urls]
+Homepage = "https://github.com/BeqaKs/Scope"
+Repository = "https://github.com/BeqaKs/Scope"
+Documentation = "https://github.com/BeqaKs/Scope/tree/main/docs"
+Issues = "https://github.com/BeqaKs/Scope/issues"
 
 [project.scripts]
 scope = "scope.cli.main:app"
@@ -23,10 +46,23 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/scope", "poc"]
+packages = ["src/scope"]
 
 [tool.hatch.build.targets.wheel.sources]
 "src" = ""
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/docs",
+  "/tests",
+  "/scripts",
+  "/Formula",
+  "/README.md",
+  "/LICENSE",
+  "/CHANGELOG.md",
+  "/pyproject.toml",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

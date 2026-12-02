@@ -108,6 +108,51 @@ def version_cmd() -> None:
     typer.echo(__version__)
 
 
+@app.command("init")
+def init_cmd(
+    profile: ProfileName = typer.Option(
+        DEFAULT_PROFILE,
+        "--profile",
+        "-p",
+        help="Autonomy profile to apply (default: balanced).",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        "-y",
+        help="Non-interactive: install all detected agents (or all three if none found).",
+    ),
+    wrap_shell: bool = typer.Option(
+        False,
+        "--wrap-shell/--no-wrap-shell",
+        help="D017/D023: require shell under `scope run -w <workspace>` (deny otherwise).",
+    ),
+    rebuild_runtime: bool = typer.Option(
+        False,
+        "--rebuild-runtime/--no-rebuild-runtime",
+        help="Force a full rebuild of ~/.scope/runtime.",
+    ),
+) -> None:
+    """First-run wizard: detect agents, install hooks (with backups), doctor."""
+    from scope.cli.init_flow import run_init
+
+    paths = _paths()
+    try:
+        results = run_init(
+            paths,
+            profile=profile,
+            assume_yes=yes,
+            wrap_shell=wrap_shell,
+            rebuild_runtime=rebuild_runtime,
+            apply_one=_apply_one_adapter,
+        )
+    except (RuntimeError, FileNotFoundError, ValueError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    for result in results:
+        _echo_apply_result(result, wrap_shell=wrap_shell, rebuild_runtime=rebuild_runtime)
+
+
 @app.command("setup")
 def setup_cmd(
     profile: ProfileName = typer.Option(
@@ -148,8 +193,28 @@ def setup_cmd(
         "--rebuild-runtime/--no-rebuild-runtime",
         help="Force a full rebuild of ~/.scope/runtime (default: reuse when stamp matches).",
     ),
+    interactive: bool = typer.Option(
+        False,
+        "--interactive/--no-interactive",
+        help="Same as `scope init` (detect agents, confirm, doctor).",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        "-y",
+        help="With --interactive: non-interactive init (install detected agents).",
+    ),
 ) -> None:
     """Detect an agent, back up config, apply a profile (default Balanced)."""
+    if interactive:
+        init_cmd(
+            profile=profile,
+            yes=yes,
+            wrap_shell=wrap_shell,
+            rebuild_runtime=rebuild_runtime,
+        )
+        return
+
     paths = _paths()
     paths.ensure()
     try:
@@ -401,7 +466,7 @@ def uninstall_cmd(
         "cursor",
         "--adapter",
         "-a",
-        help="Adapter to uninstall: cursor | claude-code | codex.",
+        help="Adapter to uninstall: cursor | claude-code | codex | all.",
     ),
     restore: bool = typer.Option(
         True,
@@ -409,28 +474,30 @@ def uninstall_cmd(
         help="Restore the pre-install backup (default: restore).",
     ),
 ) -> None:
-    """Remove Scope install state for an adapter and optionally restore its config."""
+    """Remove Scope install state for an adapter and restore its backed-up config."""
     paths = _paths()
     try:
-        aid = parse_adapter_id(adapter)
+        targets = parse_adapter_ids(adapter)
     except ValueError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
-    if aid == AdapterId.CURSOR:
-        restored = uninstall_cursor(paths, restore=restore)
-    elif aid == AdapterId.CLAUDE_CODE:
-        from scope.adapters.claude_code.apply import uninstall_claude
 
-        restored = uninstall_claude(paths, restore=restore)
-    else:
-        from scope.adapters.codex.apply import uninstall_codex
+    for aid in targets:
+        if aid == AdapterId.CURSOR:
+            restored = uninstall_cursor(paths, restore=restore)
+        elif aid == AdapterId.CLAUDE_CODE:
+            from scope.adapters.claude_code.apply import uninstall_claude
 
-        restored = uninstall_codex(paths, restore=restore)
-    typer.echo(f"Scope uninstall complete ({aid.value}).")
-    for path in restored:
-        typer.echo(f"Restored: {path}")
-    if restore and not restored:
-        typer.echo("No backup files to restore (or already clean).")
+            restored = uninstall_claude(paths, restore=restore)
+        else:
+            from scope.adapters.codex.apply import uninstall_codex
+
+            restored = uninstall_codex(paths, restore=restore)
+        typer.echo(f"Scope uninstall complete ({aid.value}).")
+        for path in restored:
+            typer.echo(f"Restored: {path}")
+        if restore and not restored:
+            typer.echo("No backup files to restore (or already clean).")
 
 
 @app.command("run")
