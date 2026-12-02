@@ -37,7 +37,6 @@ public struct ActivityEvent: Equatable, Sendable {
     public var command: String?
     public var permission: String?
     public var blocked: Bool
-    public var raw: [String: Any]
 
     public init(
         ts: String? = nil,
@@ -50,8 +49,7 @@ public struct ActivityEvent: Equatable, Sendable {
         path: String? = nil,
         command: String? = nil,
         permission: String? = nil,
-        blocked: Bool = false,
-        raw: [String: Any] = [:]
+        blocked: Bool = false
     ) {
         self.ts = ts
         self.type = type
@@ -64,7 +62,6 @@ public struct ActivityEvent: Equatable, Sendable {
         self.command = command
         self.permission = permission
         self.blocked = blocked
-        self.raw = raw
     }
 
     public static func == (lhs: ActivityEvent, rhs: ActivityEvent) -> Bool {
@@ -121,6 +118,8 @@ public struct SeverityCounts: Equatable, Sendable {
     public var medium: Int = 0
     public var high: Int = 0
     public var severe: Int = 0
+
+    public init() {}
 
     public mutating func add(_ severity: Severity) {
         switch severity {

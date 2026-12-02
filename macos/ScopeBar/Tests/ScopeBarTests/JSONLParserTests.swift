@@ -15,6 +15,19 @@ final class JSONLParserTests: XCTestCase {
         XCTAssertEqual(event?.path, "~/.ssh/id_rsa")
     }
 
+    func testScopeHomeEnvOverride() {
+        setenv("SCOPE_HOME", "/tmp/scope-bar-fake-home/.scope", 1)
+        defer { unsetenv("SCOPE_HOME") }
+        XCTAssertEqual(
+            ScopeCLI.defaultLogURL().path,
+            "/tmp/scope-bar-fake-home/.scope/logs/activity.jsonl"
+        )
+        XCTAssertEqual(
+            ScopeCLI.defaultLogsDirectory().path,
+            "/tmp/scope-bar-fake-home/.scope/logs"
+        )
+    }
+
     func testParseCorruptLineReturnsNil() {
         XCTAssertNil(JSONLParser.parseLine("{not-json"))
         XCTAssertNil(JSONLParser.parseLine(""))

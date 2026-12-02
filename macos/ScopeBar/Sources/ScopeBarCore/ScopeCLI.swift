@@ -79,14 +79,21 @@ public enum ScopeCLI {
         return DoctorParser.parse(stdout: result.stdout) ?? DoctorSnapshot(ok: false, anyInactive: true)
     }
 
+    /// Scope data root: `SCOPE_HOME` when set (tests / fake homes), else `~/.scope`.
+    public static func scopeHome() -> URL {
+        if let env = ProcessInfo.processInfo.environment["SCOPE_HOME"], !env.isEmpty {
+            return URL(fileURLWithPath: (env as NSString).expandingTildeInPath, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".scope", isDirectory: true)
+    }
+
     public static func defaultLogURL() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".scope/logs/activity.jsonl")
+        scopeHome().appendingPathComponent("logs/activity.jsonl")
     }
 
     public static func defaultLogsDirectory() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".scope/logs", isDirectory: true)
+        scopeHome().appendingPathComponent("logs", isDirectory: true)
     }
 }
 
