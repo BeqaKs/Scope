@@ -4,6 +4,22 @@
 **Reference:** ScopeBar at `ceb5706` (`macos/ScopeBar`: Theme, HeroCard, Humanizer, Sections).  
 **Mocks:** `docs/design/cli_mock.py` → `docs/design/cli/*.svg` (+ PNG).
 
+## Iteration notes (post-ef58c62 review)
+
+Chromium was blanking the knight because half-blocks without `bgcolor` emitted almost no SVG nodes.
+Mocks now paint every cell as `▀` with `Style(color=…, bgcolor=…)` (transparent = terminal `#1C1C1F`).
+PNGs are **Playwright Chromium screenshots at 2×**, not cairosvg.
+
+Status default (100 cols): hero (knight + reticle + headline + pill + speech) → severity tiles → agent pills → last 3 events.
+Degrade sample: `status_*_80.svg`.
+
+Activity: severity mapping matches bar risk (destructive=SEVERE, protected read=HIGH, outside write=MEDIUM); `[HIGH]`-style badges; Today/Yesterday; filter footer.
+
+Doctor: Agents / Protection / Runtime plain language; raw ids only via `--verbose` tip; all three agents shown.
+
+Init: hero + ✓ checklist + `scope status` / `scope watch`. Error: three lines, no Typer box.
+
+
 Beqa: the CLI “looks horrible” next to ScopeBar. Bar is bold and modern; CLI must match that language without AI-slop (no emoji spam, no purple glow, no loose cards). Aligned grid, restrained color, real data.
 
 ---
