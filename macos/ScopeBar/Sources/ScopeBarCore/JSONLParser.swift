@@ -33,7 +33,7 @@ public enum JSONLParser {
     public static func event(from obj: [String: Any]) -> ActivityEvent {
         let permission = string(obj["permission"]) ?? string(obj["effect"])
         let blocked =
-            bool(obj["blocked"])
+            (bool(obj["blocked"]) ?? false)
             || permission == "deny"
             || string(obj["action"]) == "refuse"
             || (bool(obj["ok"]) == false)
@@ -51,8 +51,7 @@ public enum JSONLParser {
             path: string(obj["path"]),
             command: string(obj["command"]),
             permission: permission,
-            blocked: blocked,
-            raw: obj
+            blocked: blocked
         )
     }
 
