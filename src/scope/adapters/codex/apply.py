@@ -145,7 +145,8 @@ def apply_codex_profile(
         write_hooks(layout.hooks_path, merged_hooks)
         wrote.append(str(layout.hooks_path))
         notes.append(
-            "hooks.json PreToolUse installed (Bash + apply_patch/Edit/Write matcher)."
+            "hooks.json HooksFile installed under hooks.PreToolUse "
+            "(Bash + apply_patch/Edit/Write; statusMessage 'Scope guard')."
         )
 
     state = prior or ScopeState()

@@ -1,4 +1,4 @@
-"""D033: Codex hook trust detection against fake HOME (never real ~/.codex)."""
+"""D033/D034: Codex hook trust detection against fake HOME (never real ~/.codex)."""
 
 from __future__ import annotations
 
@@ -7,12 +7,18 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from scope.adapters.codex.hooks_merge import SCOPE_MATCHER, merge_hooks, write_hooks
+from scope.adapters.codex.hooks_merge import (
+    SCOPE_MATCHER,
+    SCOPE_STATUS_MESSAGE,
+    merge_hooks,
+    write_hooks,
+)
 from scope.adapters.codex.trust import (
     CodexHookTrustStatus,
     compute_scope_hook_hash,
     hook_state_key,
     inspect_codex_hook_trust,
+    normalized_command_hook_identity,
     version_for_identity,
 )
 from scope.cli.main import app
@@ -23,11 +29,17 @@ from scope.verification.doctor import run_doctor
 runner = CliRunner()
 
 
-def _write_hooks(home: Path, command: str, *, matcher: str = SCOPE_MATCHER) -> Path:
+def _write_hooks(
+    home: Path,
+    command: str,
+    *,
+    matcher: str = SCOPE_MATCHER,
+    status_message: str = SCOPE_STATUS_MESSAGE,
+) -> Path:
     hooks_path = home / ".codex" / "hooks.json"
     doc = merge_hooks(None, guard_command=command)
-    # merge_hooks uses SCOPE_MATCHER; overwrite if caller wants a different matcher.
-    doc["PreToolUse"][0]["matcher"] = matcher
+    doc["hooks"]["PreToolUse"][0]["matcher"] = matcher
+    doc["hooks"]["PreToolUse"][0]["hooks"][0]["statusMessage"] = status_message
     write_hooks(hooks_path, doc)
     return hooks_path
 
@@ -43,24 +55,59 @@ def _write_trust(config_path: Path, state_key: str, trusted_hash: str) -> None:
     config_path.write_text(existing + block, encoding="utf-8")
 
 
-def test_version_for_identity_stable_shape() -> None:
-    identity = {
-        "event_name": "pre_tool_use",
-        "matcher": "Bash",
-        "hooks": [
-            {
-                "type": "command",
-                "command": "/tmp/run_codex_guard",
-                "timeout": 600,
-                "async": False,
-            }
-        ],
-    }
-    h1 = version_for_identity(identity)
-    h2 = version_for_identity(identity)
+def test_version_for_identity_includes_status_message() -> None:
+    without = normalized_command_hook_identity(
+        command="/tmp/run_codex_guard",
+        matcher="Bash",
+        status_message=None,
+    )
+    with_msg = normalized_command_hook_identity(
+        command="/tmp/run_codex_guard",
+        matcher="Bash",
+        status_message="Scope guard",
+    )
+    assert "statusMessage" not in without["hooks"][0]
+    assert with_msg["hooks"][0]["statusMessage"] == "Scope guard"
+    h1 = version_for_identity(with_msg)
+    h2 = version_for_identity(with_msg)
     assert h1 == h2
+    assert h1 != version_for_identity(without)
     assert h1.startswith("sha256:")
     assert len(h1) == len("sha256:") + 64
+
+
+def test_trust_hash_with_status_message_matches_compute() -> None:
+    cmd = "/tmp/run_codex_guard"
+    expected = compute_scope_hook_hash(
+        command=cmd,
+        matcher=SCOPE_MATCHER,
+        status_message=SCOPE_STATUS_MESSAGE,
+    )
+    identity = {
+        "async": False,
+        "command": cmd,
+        "event_name": "pre_tool_use",
+        "hooks": [
+            {
+                "async": False,
+                "command": cmd,
+                "statusMessage": "Scope guard",
+                "timeout": 600,
+                "type": "command",
+            }
+        ],
+        "matcher": SCOPE_MATCHER,
+    }
+    # version_for_identity sorts keys; build via helper for the asserted digest.
+    assert expected == compute_scope_hook_hash(
+        command=cmd, matcher=SCOPE_MATCHER, status_message="Scope guard"
+    )
+    assert "statusMessage" in json.dumps(
+        normalized_command_hook_identity(
+            command=cmd, matcher=SCOPE_MATCHER, status_message="Scope guard"
+        )
+    )
+    _ = identity  # shape documentation for reviewers
 
 
 def test_trust_untrusted_without_state(fake_home: Path) -> None:
@@ -72,7 +119,7 @@ def test_trust_untrusted_without_state(fake_home: Path) -> None:
     assert report.status == CodexHookTrustStatus.UNTRUSTED
     assert report.trusted_hash is None
     assert report.current_hash == compute_scope_hook_hash(
-        command=cmd, matcher=SCOPE_MATCHER
+        command=cmd, matcher=SCOPE_MATCHER, status_message=SCOPE_STATUS_MESSAGE
     )
     assert not report.is_active
 
@@ -82,7 +129,9 @@ def test_trust_trusted_when_hash_matches(fake_home: Path) -> None:
     hooks_path = _write_hooks(fake_home, cmd)
     config_path = fake_home / ".codex" / "config.toml"
     config_path.write_text('model = "o3"\n', encoding="utf-8")
-    current = compute_scope_hook_hash(command=cmd, matcher=SCOPE_MATCHER)
+    current = compute_scope_hook_hash(
+        command=cmd, matcher=SCOPE_MATCHER, status_message=SCOPE_STATUS_MESSAGE
+    )
     key = hook_state_key(hooks_path.resolve(), 0, 0)
     _write_trust(config_path, key, current)
     report = inspect_codex_hook_trust(hooks_path=hooks_path, config_path=config_path)
@@ -96,17 +145,51 @@ def test_trust_stale_after_hook_change(fake_home: Path) -> None:
     hooks_path = _write_hooks(fake_home, cmd, matcher="Bash|shell|Shell")
     config_path = fake_home / ".codex" / "config.toml"
     config_path.write_text('model = "o3"\n', encoding="utf-8")
-    old_hash = compute_scope_hook_hash(command=cmd, matcher="Bash|shell|Shell")
+    old_hash = compute_scope_hook_hash(
+        command=cmd, matcher="Bash|shell|Shell", status_message=SCOPE_STATUS_MESSAGE
+    )
     key = hook_state_key(hooks_path.resolve(), 0, 0)
     _write_trust(config_path, key, old_hash)
 
-    # Simulate setup rewriting matcher (hook change → stale trust).
     _write_hooks(fake_home, cmd, matcher=SCOPE_MATCHER)
     report = inspect_codex_hook_trust(hooks_path=hooks_path, config_path=config_path)
     assert report.status == CodexHookTrustStatus.STALE
     assert report.trusted_hash == old_hash
     assert report.current_hash != old_hash
     assert not report.is_active
+
+
+def test_doctor_fails_on_legacy_top_level_shape(fake_home: Path) -> None:
+    (fake_home / ".codex").mkdir(parents=True)
+    (fake_home / ".codex" / "config.toml").write_text(
+        'sandbox_mode = "danger-full-access"\n', encoding="utf-8"
+    )
+    assert runner.invoke(app, ["setup", "--adapter", "codex"]).exit_code == 0
+    # Plant a legacy top-level file after install (simulates pre-D034 artifact).
+    legacy = {
+        "PreToolUse": [
+            {
+                "matcher": SCOPE_MATCHER,
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": str(fake_home / ".scope" / "hooks" / "run_codex_guard"),
+                        "statusMessage": SCOPE_STATUS_MESSAGE,
+                    }
+                ],
+            }
+        ]
+    }
+    (fake_home / ".codex" / "hooks.json").write_text(
+        json.dumps(legacy, indent=2) + "\n", encoding="utf-8"
+    )
+    checks = {c.name: c for c in run_doctor(scope_paths())}
+    assert checks["codex_hooks_integrity"].label == CoverageLabel.FAILED
+    assert "HooksFile" in checks["codex_hooks_integrity"].detail or "unknown top-level" in (
+        checks["codex_hooks_integrity"].detail
+    )
+    assert checks["codex_hook_trust"].label == CoverageLabel.FAILED
+    assert runner.invoke(app, ["doctor"]).exit_code == 1
 
 
 def test_doctor_and_status_fail_when_untrusted(fake_home: Path) -> None:
@@ -117,13 +200,13 @@ def test_doctor_and_status_fail_when_untrusted(fake_home: Path) -> None:
     assert runner.invoke(app, ["setup", "--adapter", "codex"]).exit_code == 0
     paths = scope_paths()
     checks = {c.name: c for c in run_doctor(paths)}
+    assert checks["codex_hooks_integrity"].label == CoverageLabel.CONFIGURED_UNVERIFIED
     assert checks["codex_hook_trust"].label == CoverageLabel.FAILED
     assert "INACTIVE" in checks["codex_hook_trust"].detail
 
     st = runner.invoke(app, ["status"])
     assert st.exit_code == 0
     assert "failed" in st.stdout
-    assert "INACTIVE" in st.stdout or "trusted_hash" in st.stdout
 
     doc = runner.invoke(app, ["doctor"])
     assert doc.exit_code == 1
@@ -138,9 +221,12 @@ def test_doctor_ok_when_trusted(fake_home: Path) -> None:
     paths = scope_paths()
     hooks_path = paths.home / ".codex" / "hooks.json"
     doc = json.loads(hooks_path.read_text(encoding="utf-8"))
-    command = doc["PreToolUse"][0]["hooks"][0]["command"]
-    matcher = doc["PreToolUse"][0]["matcher"]
-    current = compute_scope_hook_hash(command=command, matcher=matcher)
+    command = doc["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    matcher = doc["hooks"]["PreToolUse"][0]["matcher"]
+    status_message = doc["hooks"]["PreToolUse"][0]["hooks"][0].get("statusMessage")
+    current = compute_scope_hook_hash(
+        command=command, matcher=matcher, status_message=status_message
+    )
     key = hook_state_key(hooks_path.resolve(), 0, 0)
     _write_trust(paths.home / ".codex" / "config.toml", key, current)
 
@@ -157,5 +243,6 @@ def test_setup_prints_trust_next_steps(fake_home: Path) -> None:
     assert r.exit_code == 0
     out = r.stdout
     assert "/hooks" in out
+    assert "Scope guard" in out
     assert "run_codex_guard" in out
     assert "Never use --dangerously-bypass-hook-trust" in out

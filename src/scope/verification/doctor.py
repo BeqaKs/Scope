@@ -345,11 +345,15 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
 
     if codex_installed:
         from scope.adapters.codex.detect import detect_codex
-        from scope.adapters.codex.hooks_merge import read_hooks
+        from scope.adapters.codex.hooks_merge import read_hooks, validate_hooks_file
         from scope.adapters.codex.trust import CodexHookTrustStatus, inspect_codex_hook_trust
 
         layout = detect_codex(paths)
         hooks = read_hooks(layout.hooks_path)
+        shape_ok = True
+        shape_detail = "no hooks.json"
+        if hooks is not None:
+            shape_ok, shape_detail = validate_hooks_file(hooks)
         trust = inspect_codex_hook_trust(
             hooks_path=layout.hooks_path,
             config_path=layout.config_path,
@@ -372,18 +376,31 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
                 ),
             )
         )
-        checks.append(
-            DoctorCheck(
-                "codex_hooks_integrity",
-                CoverageLabel.CONFIGURED_UNVERIFIED if ok_x else CoverageLabel.UNSUPPORTED,
-                (
-                    "ok: hooks.json Scope entry present"
-                    if ok_x
-                    else "no Scope hooks.json (sandbox mapping only)"
-                ),
+        if hooks is not None and not shape_ok:
+            checks.append(
+                DoctorCheck(
+                    "codex_hooks_integrity",
+                    CoverageLabel.FAILED,
+                    shape_detail,
+                )
             )
-        )
-        if ok_x:
+        else:
+            checks.append(
+                DoctorCheck(
+                    "codex_hooks_integrity",
+                    (
+                        CoverageLabel.CONFIGURED_UNVERIFIED
+                        if ok_x
+                        else CoverageLabel.UNSUPPORTED
+                    ),
+                    (
+                        "ok: hooks.json Scope entry present (HooksFile shape)"
+                        if ok_x
+                        else "no Scope hooks.json (sandbox mapping only)"
+                    ),
+                )
+            )
+        if ok_x and shape_ok:
             trust_label = (
                 CoverageLabel.CONFIGURED_UNVERIFIED
                 if trust.is_active
@@ -394,6 +411,14 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
                     "codex_hook_trust",
                     trust_label,
                     trust.detail,
+                )
+            )
+        elif ok_x and not shape_ok:
+            checks.append(
+                DoctorCheck(
+                    "codex_hook_trust",
+                    CoverageLabel.FAILED,
+                    "INACTIVE: hooks.json shape invalid — Codex cannot load/trust the hook",
                 )
             )
         else:

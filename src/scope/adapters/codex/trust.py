@@ -1,4 +1,4 @@
-"""Codex hook trust detection (D033) — read-only; never auto-write trust.
+"""Codex hook trust detection (D033/D034) — read-only; never auto-write trust.
 
 Codex 0.173 stores per-hook trust in ``~/.codex/config.toml`` under
 ``hooks.state."<key>"``. ``trusted_hash`` must equal the current declaration
@@ -10,9 +10,12 @@ Hash recipe (codex-rs 0.173):
   recursively sorted object keys, compact encode, ``sha256:<hex>``).
 
 Command hooks normalize ``timeout`` to 600 when unset; ``async`` defaults
-false; ``None`` Option fields are omitted by the TOML serializer. Event label
-in the state key is snake_case ``pre_tool_use`` (``hook_event_key_label``).
-State key: ``{hooks.json abs path}:pre_tool_use:{group_index}:{handler_index}``.
+false; ``statusMessage`` is part of ``HookHandlerConfig`` and is included in
+the identity when set (serde rename ``statusMessage``). ``None`` Option fields
+are omitted by the TOML serializer. Event label in the state key is snake_case
+``pre_tool_use``. State key:
+``{hooks.json abs path}:pre_tool_use:{group_index}:{handler_index}``
+(indices within ``hooks.PreToolUse``).
 
 Scope never writes ``trusted_hash`` and never suggests
 ``--dangerously-bypass-hook-trust``.
@@ -29,8 +32,10 @@ from pathlib import Path
 from typing import Any
 
 from scope.adapters.codex.hooks_merge import (
+    SCOPE_STATUS_MESSAGE,
     is_scope_group,
     is_scope_hook_handler,
+    pretooluse_groups,
     read_hooks,
 )
 
@@ -41,8 +46,9 @@ TRUST_NEXT_STEPS = (
     "Codex will skip the Scope hook until you trust it:",
     "  1. Run: codex",
     "  2. Type: /hooks",
-    "  3. Trust the Scope run_codex_guard hook",
-    "  4. Re-trust after any hook change (matcher or command)",
+    "  3. Open PreToolUse, select 'Scope guard'",
+    "  4. Check Command is run_codex_guard, then trust",
+    "  5. Re-trust after any hook change (matcher, command, or statusMessage)",
     "Never use --dangerously-bypass-hook-trust; Scope never auto-writes trust.",
 )
 
@@ -66,6 +72,7 @@ class CodexHookTrustReport:
     handler_index: int | None
     matcher: str | None
     command: str | None
+    status_message: str | None
     detail: str
 
     @property
@@ -98,14 +105,21 @@ def normalized_command_hook_identity(
     event_name: str = HOOK_EVENT_LABEL,
     timeout_sec: int = DEFAULT_COMMAND_TIMEOUT_SEC,
     async_: bool = False,
+    status_message: str | None = None,
 ) -> dict[str, Any]:
-    """Build the NormalizedHookIdentity shape Codex hashes for a command hook."""
+    """Build the NormalizedHookIdentity shape Codex hashes for a command hook.
+
+    ``statusMessage`` is a real ``HookHandlerConfig`` field (0.173) and is
+    included in the hash when set — see discovery.rs ``hook_hash``.
+    """
     handler: dict[str, Any] = {
         "type": "command",
         "command": command,
         "timeout": timeout_sec,
         "async": async_,
     }
+    if status_message is not None:
+        handler["statusMessage"] = status_message
     identity: dict[str, Any] = {
         "event_name": event_name,
         "hooks": [handler],
@@ -115,9 +129,18 @@ def normalized_command_hook_identity(
     return identity
 
 
-def compute_scope_hook_hash(*, command: str, matcher: str | None) -> str:
+def compute_scope_hook_hash(
+    *,
+    command: str,
+    matcher: str | None,
+    status_message: str | None = SCOPE_STATUS_MESSAGE,
+) -> str:
     return version_for_identity(
-        normalized_command_hook_identity(command=command, matcher=matcher)
+        normalized_command_hook_identity(
+            command=command,
+            matcher=matcher,
+            status_message=status_message,
+        )
     )
 
 
@@ -128,13 +151,9 @@ def hook_state_key(hooks_path: Path, group_index: int, handler_index: int) -> st
 
 def find_scope_hook_indices(
     hooks_doc: dict[str, Any] | None,
-) -> tuple[int, int, str | None, str] | None:
-    """Return (group_index, handler_index, matcher, command) for the Scope hook."""
-    if not isinstance(hooks_doc, dict):
-        return None
-    groups = hooks_doc.get("PreToolUse")
-    if not isinstance(groups, list):
-        return None
+) -> tuple[int, int, str | None, str, str | None] | None:
+    """Return (group_index, handler_index, matcher, command, status_message)."""
+    groups = pretooluse_groups(hooks_doc)
     for group_index, group in enumerate(groups):
         if not is_scope_group(group):
             continue
@@ -153,7 +172,11 @@ def find_scope_hook_indices(
             command = str(handler.get("command") or "")
             if not command:
                 continue
-            return group_index, handler_index, matcher_s, command
+            status_raw = handler.get("statusMessage")
+            if status_raw is None:
+                status_raw = handler.get("status_message")
+            status_s = str(status_raw) if status_raw is not None else None
+            return group_index, handler_index, matcher_s, command, status_s
     return None
 
 
@@ -172,7 +195,6 @@ def read_trusted_hash(config_text: str, state_key: str) -> str | None:
     try:
         data = tomllib.loads(config_text)
     except Exception:  # noqa: BLE001
-        # Fall back to a surgical scan if TOML is partially invalid.
         return _scan_trusted_hash(config_text, state_key)
 
     hooks = data.get("hooks")
@@ -189,7 +211,6 @@ def read_trusted_hash(config_text: str, state_key: str) -> str | None:
 
 
 def _scan_trusted_hash(config_text: str, state_key: str) -> str | None:
-    # Bracket header may quote the key; match a following trusted_hash assignment.
     escaped = re.escape(state_key)
     header = re.compile(
         rf'(?ms)^[ \t]*\[hooks\.state\.(?:"{escaped}"|\'{escaped}\'|{re.escape(state_key)})\][ \t]*\n(.*?)(?=^[ \t]*\[|\Z)'
@@ -223,14 +244,18 @@ def inspect_codex_hook_trust(
             handler_index=None,
             matcher=None,
             command=None,
+            status_message=None,
             detail="no Scope hooks.json PreToolUse entry",
         )
 
-    group_index, handler_index, matcher, command = found
-    # Codex key_source is the hooks file path as displayed (absolute when under ~/.codex).
+    group_index, handler_index, matcher, command, status_message = found
     resolved_hooks = hooks_path if hooks_path.is_absolute() else hooks_path.resolve()
     state_key = hook_state_key(resolved_hooks, group_index, handler_index)
-    current_hash = compute_scope_hook_hash(command=command, matcher=matcher)
+    current_hash = compute_scope_hook_hash(
+        command=command,
+        matcher=matcher,
+        status_message=status_message,
+    )
 
     trusted_hash: str | None = None
     if config_path.is_file():
@@ -242,13 +267,13 @@ def inspect_codex_hook_trust(
         status = CodexHookTrustStatus.UNTRUSTED
         detail = (
             "INACTIVE: no matching hooks.state trusted_hash for the Scope hook; "
-            "Codex skips untrusted hooks — open /hooks and trust run_codex_guard"
+            "Codex skips untrusted hooks — open /hooks, select 'Scope guard', trust"
         )
     elif trusted_hash != current_hash:
         status = CodexHookTrustStatus.STALE
         detail = (
             "INACTIVE: hooks.state trusted_hash is stale after a hook change; "
-            "re-open /hooks and re-trust run_codex_guard"
+            "re-open /hooks and re-trust 'Scope guard'"
         )
     else:
         status = CodexHookTrustStatus.TRUSTED
@@ -268,5 +293,6 @@ def inspect_codex_hook_trust(
         handler_index=handler_index,
         matcher=matcher,
         command=command,
+        status_message=status_message,
         detail=detail,
     )

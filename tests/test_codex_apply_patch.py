@@ -23,7 +23,8 @@ def test_matcher_covers_apply_patch_aliases() -> None:
     assert "Edit" in SCOPE_MATCHER
     assert "Write" in SCOPE_MATCHER
     doc = merge_hooks(None, guard_command="/tmp/run_codex_guard")
-    assert doc["PreToolUse"][0]["matcher"] == SCOPE_MATCHER
+    assert doc["hooks"]["PreToolUse"][0]["matcher"] == SCOPE_MATCHER
+    assert doc["hooks"]["PreToolUse"][0]["hooks"][0]["statusMessage"] == "Scope guard"
 
 
 def test_extract_paths_add_update_delete_move() -> None:

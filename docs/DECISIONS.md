@@ -196,3 +196,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Live Codex 0.173.0 (Mac, Scope b7758c2): Scope hook listed but never invoked — no `hooks.state` `trusted_hash`. A `sed ~/.ssh/known_hosts` read went through. Matcher was `Bash|shell|Shell` only; file edits via `apply_patch` (aliases Edit/Write) bypassed Scope.
 - **Decision:** `scope status` / `scope doctor` compute the current Scope hook declaration hash (Codex 0.173 `NormalizedHookIdentity` → TOML → sorted JSON → `sha256:<hex>`) and require a matching `hooks.state."<hooks.json>:pre_tool_use:g:h".trusted_hash`. Missing or stale → **FAILED / INACTIVE** (doctor exits non-zero). Never auto-write trust; never suggest `--dangerously-bypass-hook-trust`. After `scope setup --adapter codex`, print `/hooks` trust steps. Widen matcher to `Bash|shell|Shell|apply_patch|Edit|Write`. Guard parses apply_patch path headers (Add/Update/Delete/Move), deny sensitive/outside-workspace, fail closed on unparseable patches.
 - **Date:** 2026-12-02
+
+## D034 — Codex hooks.json must be HooksFile-shaped
+
+- **Context:** Live Mac on 7b725f5: Scope wrote `PreToolUse` at the **top level** of `~/.codex/hooks.json`. Codex 0.173 parses that file as `HooksFile` (`deny_unknown_fields`; only `description` + `hooks`). Parse failed; `/hooks` showed only an Issues warning; the hook could never be trusted.
+- **Decision:** Always write/merge under `{"hooks":{"PreToolUse":[...]}}`. Preserve `description` and other events. Migrate legacy top-level Scope files on setup; rollback restores the pre-setup bytes. Set handler `statusMessage: "Scope guard"` (valid 0.173 field; included in `NormalizedHookIdentity` / trust hash). Doctor validates HooksFile shape and **fails** on unknown top-level keys. Setup next-steps: `/hooks` → PreToolUse → select **Scope guard** → confirm `run_codex_guard` → trust.
+- **Date:** 2026-12-02
