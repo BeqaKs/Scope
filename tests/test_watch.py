@@ -161,13 +161,7 @@ def test_knight_state_machine_idle_block_severe() -> None:
     assert "·" in k.tick() or "." in k.tick()
 
 
-def test_textual_pilot_filters_and_pause(fake_home: Path) -> None:
-    pytest.importorskip("textual")
-    from scope.watch.app import ScopeWatchApp
-
-    paths = scope_paths()
-    paths.ensure()
-    log = paths.logs_dir / "activity.jsonl"
+def _seed_watch_log(log: Path) -> None:
     _write_jsonl(
         log,
         [
@@ -188,12 +182,16 @@ def test_textual_pilot_filters_and_pause(fake_home: Path) -> None:
                 "severity_reason": "rule:fs.protected",
                 "rule_id": "fs.protected",
                 "permission": "deny",
+                "reason": "protected path",
                 "path": "~/.ssh/id_rsa",
+                "command": "cat ~/.ssh/id_rsa",
             },
         ],
     )
 
-    snap = ProtectionSnapshot(
+
+def _protection_snap() -> ProtectionSnapshot:
+    return ProtectionSnapshot(
         agents=[
             AgentProtection("cursor", "ok"),
             AgentProtection("claude", "missing"),
@@ -201,6 +199,51 @@ def test_textual_pilot_filters_and_pause(fake_home: Path) -> None:
         ],
         any_inactive=True,
     )
+
+
+def test_format_event_detail_puts_primary_fields_first() -> None:
+    from scope.watch.app import format_event_detail
+
+    text = format_event_detail(
+        {
+            "ts": "2026-12-02T00:00:01Z",
+            "type": "policy",
+            "profile": "balanced",
+            "adapter": "codex",
+            "severity": "high",
+            "severity_reason": "rule:fs.protected",
+            "rule_id": "fs.protected",
+            "permission": "deny",
+            "reason": "protected path",
+            "path": "~/.ssh/id_rsa",
+            "command": "cat ~/.ssh/id_rsa",
+        }
+    )
+    # Primary block ordering (labels), before secondary keys like type/permission.
+    primary = [
+        "severity: high",
+        "rule: fs.protected",
+        "reason: protected path",
+        "path: ~/.ssh/id_rsa",
+        "command: cat ~/.ssh/id_rsa",
+        "adapter: codex",
+        "time: 2026-12-02T00:00:01Z",
+        "severity_reason: rule:fs.protected",
+    ]
+    positions = [text.index(line) for line in primary]
+    assert positions == sorted(positions)
+    assert text.index("severity: high") < text.index("type: policy")
+
+
+def test_textual_pilot_filters_and_pause(fake_home: Path) -> None:
+    pytest.importorskip("textual")
+    from scope.watch.app import ScopeWatchApp
+
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    _seed_watch_log(log)
+    snap = _protection_snap()
     app = ScopeWatchApp(
         paths,
         log_path=log,
@@ -231,7 +274,6 @@ def test_textual_pilot_filters_and_pause(fake_home: Path) -> None:
             await pilot.press("question_mark")
             assert app.show_help_banner is True
 
-            # Seed one deny to drive knight state machine while mounted.
             app.knight.set_inactive(False)
             app.knight.on_event(
                 {
@@ -241,6 +283,119 @@ def test_textual_pilot_filters_and_pause(fake_home: Path) -> None:
                 }
             )
             assert app.knight.mood == KnightMood.BLOCK
+
+    asyncio.run(_run())
+
+
+def _assert_primary_fields_visible(app, *, size: tuple[int, int]) -> None:
+    """Primary detail lines must fit in the visible detail pane at ``size``."""
+    from textual.widgets import Static
+
+    detail = app.query_one("#detail")
+    body = app.query_one("#detail-body", Static)
+    text = str(body.content)
+    for needle in (
+        "severity: high",
+        "rule: fs.protected",
+        "reason: protected path",
+        "path: ~/.ssh/id_rsa",
+        "command: cat ~/.ssh/id_rsa",
+        "adapter: codex",
+        "time: 2026-12-02T00:00:01Z",
+        "severity_reason: rule:fs.protected",
+    ):
+        assert needle in text, f"missing {needle!r} in detail content"
+
+    # Visible slice: first N content lines that fit in the panel height.
+    visible_lines = max(1, detail.region.height - 1)
+    visible_text = "\n".join(text.splitlines()[:visible_lines])
+    for needle in (
+        "severity: high",
+        "rule: fs.protected",
+        "reason: protected path",
+        "path: ~/.ssh/id_rsa",
+        "command: cat ~/.ssh/id_rsa",
+        "adapter: codex",
+        "time: 2026-12-02T00:00:01Z",
+    ):
+        assert needle in visible_text, (
+            f"{needle!r} not in first {visible_lines} lines at {size}; "
+            f"detail.height={detail.region.height} layout_wide={app.has_class('wide-layout')}"
+        )
+
+
+def test_enter_opens_detail_and_fields_visible_80x24(fake_home: Path) -> None:
+    pytest.importorskip("textual")
+    from scope.watch.app import ScopeWatchApp
+    from textual.widgets import ListView, Static
+
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    _seed_watch_log(log)
+    app = ScopeWatchApp(
+        paths,
+        log_path=log,
+        poll_interval=0.05,
+        knight_interval=0.05,
+        doctor_fn=_protection_snap,
+    )
+
+    async def _run() -> None:
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause(0.3)
+            assert len(app.events) >= 2
+            assert not app.has_class("wide-layout")
+            feed = app.query_one("#feed", ListView)
+            feed.focus()
+            feed.index = 1  # high / fs.protected row
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app._selected is not None
+            assert app._selected.get("severity") == "high"
+            assert app._selected.get("rule_id") == "fs.protected"
+            body = str(app.query_one("#detail-body", Static).content)
+            assert "severity: high" in body
+            assert "rule: fs.protected" in body
+            detail = app.query_one("#detail")
+            assert detail.region.height >= 8
+            _assert_primary_fields_visible(app, size=(80, 24))
+
+    asyncio.run(_run())
+
+
+def test_detail_fields_visible_120x40_wide_layout(fake_home: Path) -> None:
+    pytest.importorskip("textual")
+    from scope.watch.app import ScopeWatchApp
+    from textual.widgets import ListView
+
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    _seed_watch_log(log)
+    app = ScopeWatchApp(
+        paths,
+        log_path=log,
+        poll_interval=0.05,
+        knight_interval=0.05,
+        doctor_fn=_protection_snap,
+    )
+
+    async def _run() -> None:
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.3)
+            assert app.has_class("wide-layout")
+            feed = app.query_one("#feed", ListView)
+            feed.focus()
+            feed.index = 1
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            detail = app.query_one("#detail")
+            assert detail.region.width >= 30
+            assert detail.region.height >= 10
+            _assert_primary_fields_visible(app, size=(120, 40))
 
     asyncio.run(_run())
 

@@ -23,6 +23,9 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Fixed
+- **`scope watch` Enter + detail pane:** ListView.Selected/Highlighted drive
+  the detail pane (Enter was swallowed by ListView); primary fields ordered
+  first; taller/scrollable bottom detail at 80×24 and right panel when wide.
 - **D035 Codex rollback + `/hooks` trust:** `hooks.state` for Scope’s own
   PreToolUse key is expected drift — rollback no longer requires `--force`.
 - **Phase 4 live gate:** recorded in `docs/VERIFICATION_LOG.md` (2026-12-02).

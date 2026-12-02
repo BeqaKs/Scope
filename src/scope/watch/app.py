@@ -7,7 +7,8 @@ from typing import Any, Callable
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Input, Label, ListItem, ListView, Static
@@ -33,6 +34,29 @@ HELP_TEXT = (
     "p pause · enter detail · c clear · ? help"
 )
 
+# Wide layout: detail as a right-hand panel (terminal columns).
+_WIDE_MIN_COLUMNS = 100
+
+# Primary fields first so they fit a short 80×24 bottom pane.
+_DETAIL_PRIMARY: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("severity", ("severity",)),
+    ("rule", ("rule_id",)),
+    ("reason", ("reason", "detail", "user_message")),
+    ("path", ("path",)),
+    ("command", ("command",)),
+    ("adapter", ("adapter", "agent")),
+    ("time", ("ts",)),
+    ("severity_reason", ("severity_reason",)),
+)
+
+_DETAIL_SECONDARY: tuple[str, ...] = (
+    "type",
+    "permission",
+    "effect",
+    "action",
+    "profile",
+)
+
 
 def format_event_row(event: dict[str, Any]) -> str:
     sev = str(event.get("severity") or "?")
@@ -49,30 +73,35 @@ def format_event_row(event: dict[str, Any]) -> str:
 
 
 def format_event_detail(event: dict[str, Any]) -> str:
-    keys = (
-        "ts",
-        "type",
-        "adapter",
-        "agent",
-        "severity",
-        "severity_reason",
-        "rule_id",
-        "permission",
-        "effect",
-        "action",
-        "reason",
-        "path",
-        "command",
-        "detail",
-        "user_message",
-        "profile",
-    )
+    """Important fields first; remaining keys after a blank line."""
     lines = ["Event detail (read-only)"]
-    for key in keys:
+    seen: set[str] = set()
+    for label, keys in _DETAIL_PRIMARY:
+        for key in keys:
+            val = event.get(key)
+            if val is None or val == "":
+                continue
+            lines.append(f"{label}: {val}")
+            seen.update(keys)
+            break
+    extras: list[str] = []
+    for key in _DETAIL_SECONDARY:
+        if key in seen:
+            continue
         val = event.get(key)
         if val is None or val == "":
             continue
-        lines.append(f"{key}: {val}")
+        extras.append(f"{key}: {val}")
+        seen.add(key)
+    for key, val in event.items():
+        if key in seen or val is None or val == "":
+            continue
+        if key.startswith("_"):
+            continue
+        extras.append(f"{key}: {val}")
+    if extras:
+        lines.append("")
+        lines.extend(extras)
     return "\n".join(lines)
 
 
@@ -119,6 +148,7 @@ class ScopeWatchApp(App[None]):
     CSS = """
     Screen { layout: vertical; }
     #header { height: 3; dock: top; padding: 0 1; }
+    #main { height: 1fr; layout: vertical; }
     #body { height: 1fr; }
     #knight {
         width: 12;
@@ -127,8 +157,22 @@ class ScopeWatchApp(App[None]):
         border: solid #445566;
     }
     #feed { width: 1fr; height: 1fr; border: solid #334455; }
-    #detail { height: 6; border: solid #334455; padding: 0 1; }
+    /* Narrow (80×24): taller scrollable bottom detail so primary fields fit. */
+    #detail {
+        height: 10;
+        border: solid #334455;
+        padding: 0 1;
+    }
+    #detail-body { width: 1fr; height: auto; }
     #help { height: 1; dock: bottom; padding: 0 1; color: #8899aa; }
+    /* Wide: detail as a right-hand panel beside the feed. */
+    Screen.wide-layout #main { layout: horizontal; }
+    Screen.wide-layout #body { width: 1fr; height: 1fr; }
+    Screen.wide-layout #detail {
+        width: 42;
+        height: 1fr;
+        dock: right;
+    }
     .sev-harmless { color: #7d9b8a; }
     .sev-medium { color: #d4a017; }
     .sev-high { color: #d35400; }
@@ -148,7 +192,7 @@ class ScopeWatchApp(App[None]):
         Binding("p", "toggle_pause", "Pause", show=True),
         Binding("c", "clear_view", "Clear", show=True),
         Binding("question_mark", "toggle_help", "Help", show=True),
-        Binding("enter", "show_detail", "Detail", show=True),
+        # Enter is handled via ListView.Selected — ListView binds enter→select_cursor.
     ]
 
     TITLE = "Scope Watch"
@@ -185,14 +229,21 @@ class ScopeWatchApp(App[None]):
     def compose(self) -> ComposeResult:
         # markup=False: filter text uses [brackets] that Textual would parse.
         yield Static(id="header", markup=False)
-        with Horizontal(id="body"):
-            yield Static(id="knight", markup=False)
-            yield ListView(id="feed")
-        yield Static("Select an event · Enter for detail", id="detail", markup=False)
+        with Vertical(id="main"):
+            with Horizontal(id="body"):
+                yield Static(id="knight", markup=False)
+                yield ListView(id="feed")
+            with VerticalScroll(id="detail"):
+                yield Static(
+                    "Select an event · Enter / highlight for detail",
+                    id="detail-body",
+                    markup=False,
+                )
         yield Static(HELP_TEXT, id="help", markup=False)
         yield Footer()
 
     def on_mount(self) -> None:
+        self._apply_layout_mode()
         self._refresh_protection()
         self.set_interval(self.poll_interval, self._poll_log)
         self.set_interval(self.knight_interval, self._tick_knight)
@@ -200,6 +251,14 @@ class ScopeWatchApp(App[None]):
         self._last_knight_frame = self.knight.tick()
         self._paint_knight(self._last_knight_frame)
         self.query_one("#help", Static).update(HELP_TEXT)
+        self.query_one("#feed", ListView).focus()
+
+    def on_resize(self) -> None:
+        self._apply_layout_mode()
+
+    def _apply_layout_mode(self) -> None:
+        wide = self.size.width >= _WIDE_MIN_COLUMNS
+        self.set_class(wide, "wide-layout")
 
     def _annotate(self, event: dict[str, Any]) -> dict[str, Any]:
         return annotate_event(
@@ -208,12 +267,45 @@ class ScopeWatchApp(App[None]):
             recent=self.events,
         )
 
+    def _detail_body(self) -> Static:
+        return self.query_one("#detail-body", Static)
+
+    def _alive(self) -> bool:
+        return self.is_mounted and self.is_running
+
+    def _set_detail_text(self, text: str) -> None:
+        if not self._alive():
+            return
+        try:
+            self._detail_body().update(text)
+        except NoMatches:
+            return
+
+    def _show_event_detail(self, event: dict[str, Any] | None) -> None:
+        if event is None:
+            return
+        self._selected = event
+        self._set_detail_text(format_event_detail(event))
+
+    def _event_from_list_item(self, item: ListItem | None) -> dict[str, Any] | None:
+        if isinstance(item, EventListItem):
+            return item.event
+        return None
+
+    def on_list_view_selected(self, message: ListView.Selected) -> None:
+        """Enter on a row — ListView owns enter; use Selected instead of an app binding."""
+        self._show_event_detail(self._event_from_list_item(message.item))
+
+    def on_list_view_highlighted(self, message: ListView.Highlighted) -> None:
+        """Live-update detail as the highlight moves (arrows)."""
+        self._show_event_detail(self._event_from_list_item(message.item))
+
     def _refresh_protection(self) -> None:
         try:
             self.protection = self._doctor_fn()
         except Exception as exc:  # noqa: BLE001 — UI must stay up
             self.protection = ProtectionSnapshot(any_inactive=True, agents=[])
-            self.query_one("#detail", Static).update(f"doctor error: {exc}")
+            self._set_detail_text(f"doctor error: {exc}")
         # Dim knight only when inactive and feed empty.
         self.knight.set_inactive(self.protection.any_inactive and not self.events)
 
@@ -221,6 +313,8 @@ class ScopeWatchApp(App[None]):
         return filter_events(self.events, self.filters)
 
     def _render_header(self) -> None:
+        if not self._alive():
+            return
         summary = summarize_events(self._visible_events())
         sev = summary.by_severity
         pause = " PAUSED" if self.paused else ""
@@ -233,16 +327,37 @@ class ScopeWatchApp(App[None]):
             f"{self.protection.header_bits()}  "
             f"[{self.filters.describe()}]"
         )
-        self.query_one("#header", Static).update(text)
+        try:
+            self.query_one("#header", Static).update(text)
+        except NoMatches:
+            return
 
     def _render_feed(self) -> None:
-        feed = self.query_one("#feed", ListView)
+        if not self._alive():
+            return
+        try:
+            feed = self.query_one("#feed", ListView)
+        except NoMatches:
+            return
+        previous = self._selected
         feed.clear()
-        for event in self._visible_events()[-200:]:
-            feed.append(EventListItem(event))
+        items = [EventListItem(event) for event in self._visible_events()[-200:]]
+        for item in items:
+            feed.append(item)
+        if previous is not None:
+            for idx, item in enumerate(items):
+                if item.event is previous or item.event == previous:
+                    feed.index = idx
+                    self._show_event_detail(item.event)
+                    break
 
     def _paint_knight(self, art: str) -> None:
-        widget = self.query_one("#knight", Static)
+        if not self._alive():
+            return
+        try:
+            widget = self.query_one("#knight", Static)
+        except NoMatches:
+            return
         widget.update(art)
         widget.remove_class("flash-medium", "flash-high", "flash-severe")
         flash = self.knight.flash_severity
@@ -250,7 +365,7 @@ class ScopeWatchApp(App[None]):
             widget.add_class(f"flash-{flash}")
 
     def _poll_log(self) -> None:
-        if self.paused:
+        if not self._alive() or self.paused:
             return
         new_events = self.follower.poll()
         if not new_events:
@@ -268,6 +383,8 @@ class ScopeWatchApp(App[None]):
         self._render_header()
 
     def _tick_knight(self) -> None:
+        if not self._alive():
+            return
         if self.paused:
             self._paint_knight(self._last_knight_frame)
             return
@@ -292,7 +409,7 @@ class ScopeWatchApp(App[None]):
         """Clear in-memory view only — never deletes the log file."""
         self.events.clear()
         self._selected = None
-        self.query_one("#detail", Static).update("View cleared (log untouched)")
+        self._set_detail_text("View cleared (log untouched)")
         self._render_feed()
         self._render_header()
 
@@ -306,17 +423,6 @@ class ScopeWatchApp(App[None]):
             )
         else:
             help_w.update(HELP_TEXT)
-
-    def action_show_detail(self) -> None:
-        feed = self.query_one("#feed", ListView)
-        if feed.index is None:
-            return
-        visible = self._visible_events()[-200:]
-        if feed.index < 0 or feed.index >= len(visible):
-            return
-        event = visible[feed.index]
-        self._selected = event
-        self.query_one("#detail", Static).update(format_event_detail(event))
 
     def action_prompt_search(self) -> None:
         self.push_screen(
