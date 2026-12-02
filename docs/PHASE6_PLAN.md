@@ -1,6 +1,6 @@
 # Scope — Phase 6 Plan (UX)
 
-**Status:** plan **approved** (Beqa). **6a implemented** — stop for 6a review before 6b.  
+**Status:** plan **approved** (Beqa). **6a Mac-verified.** **6b implemented** — stop for 6b review before 6c/6d.  
 **Design direction (Beqa, 2026-12-02):** **not** bold fintech. Mascot is simply **Scope** — a pixel-art knight looking through a scope — playful, memorable, OSS-friendly. Art deferred (Beqa sources); **6c is not a blocker**. Priorities: **6a → 6b → 6d**.
 
 Phases 0–4 are shipped (live Mac gate 2026-12-02). Phase 5 stays after-adoption backlog. Phase 6 is local UX on the existing deterministic core.
@@ -324,6 +324,7 @@ docs/VERIFICATION_LOG.md  # Mac UX checklist entries
 | D039 | Easy Mac install: Scope Guard / `scope-guard`, `homebrew-tap`, `scope init`, install.sh |
 | D040 | Pixel knight is the product mascot; assets versioned under `assets/knight/` |
 | D041 | PyPI Trusted Publishing (OIDC): rc→TestPyPI, final→PyPI; no API tokens |
+| D042 | `scope watch` Textual TUI; optional `[watch]`; knight module swappable for 6c |
 | — | Swift menu bar only on Beqa’s Mac (see D036) |
 
 ## Exit (this planning delivery)

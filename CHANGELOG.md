@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **Phase 6b `scope watch` (D042):** Textual TUI (`scope-guard[watch]`), live
+  JSONL follow, severity colours, filters, protection header, ASCII knight
+  idle/shield/severe; read-only; 80×24.
 - **Easy Mac install (D039/D041):** product **Scope Guard** / dist `scope-guard`
   (CLI `scope`); version `1.0.0rc1`; `scope init`;
   `Formula/scope-guard.rb` for `beqaks/tap/scope-guard`;

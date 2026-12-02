@@ -232,3 +232,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Windows/Linux will install from PyPI later; no API tokens in the repo.
 - **Decision:** `.github/workflows/release.yml` builds sdist+wheel on `v*` tag push. Tags containing `rc` publish to **TestPyPI**; final tags publish to **PyPI**, both via `pypa/gh-action-pypi-publish` + GitHub Environments `testpypi` / `pypi` and PyPI Trusted Publishing (OIDC). Beqa creates accounts and pending trusted publishers for project `scope-guard` (see [`INSTALL.md`](./INSTALL.md)). Agents do not cut tags or publish.
 - **Date:** 2026-12-02
+
+## D042 — Phase 6b `scope watch` (Textual)
+
+- **Context:** Beqa approved 6a (Mac-verified). Next UX surface is a live terminal feed with the Scope knight.
+- **Decision:** `scope watch` is a **read-only** Textual TUI (`scope-guard[watch]` optional extra; graceful install hint if missing; `textual` also listed under `dev` for tests). Lives under `src/scope/watch/` with knight art/state in `knight.py` (6c sprites swap frames only). Shared JSONL follow in `activity/follow.py` handles missing/truncate/rotate. Filters: adapter cycle, min severity, rule substring, text search. Header: severity counts + doctor protection (incl Codex INACTIVE). Knight: idle / shield-raise on deny / severe flash / inactive. Keys: `q f s r / p enter c ?`. Target **80×24**. No config or log writes from the UI.
+- **Date:** 2026-12-02
