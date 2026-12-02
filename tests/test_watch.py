@@ -244,19 +244,31 @@ def test_present_humanized_detail_and_feed_row() -> None:
         "severity_reason": "rule:fs.protected",
         "rule_id": "fs.protected",
         "permission": "deny",
-        "path": "~/.ssh/id_rsa",
+        "path": "/home/user/.ssh/id_rsa",
         "command": "cat ~/.ssh/id_rsa",
     }
-    plain = format_event_detail(event, use_color=False).plain
+    plain = format_event_detail(event, home="/home/user", use_color=False).plain
     assert "Blocked read of SSH key" in plain
     assert "Attempted:" in plain
-    assert "Agent: Codex" in plain
+    assert "~/.ssh/id_rsa" in plain
+    assert "/home/user" not in plain.split("rule_id:")[0]
+    assert "Agent:" in plain and "Codex" in plain
     assert "Severity:" in plain
-    assert "[HIGH]" in plain
+    # Compact pill at the aligned value column (not the feed badge's rjust pad).
+    sev_line = [ln for ln in plain.splitlines() if "Severity:" in ln][0]
+    assert sev_line.rstrip().endswith("[HIGH]")
+    assert sev_line.index("[") == 11
     assert "Touched a protected path" in plain
-    assert "Decision: deny" in plain
+    assert "Decision:" in plain and "deny" in plain
     assert "rule_id: fs.protected" in plain
     assert plain.index("Blocked read") < plain.index("rule_id:")
+    # Aligned label column.
+    labels = ["Attempted:", "Agent:", "Severity:", "Decision:"]
+    positions = [plain.index(lab) for lab in labels]
+    # Each label starts a line — same column (0 after title).
+    for lab in labels:
+        line = [ln for ln in plain.splitlines() if ln.startswith(lab[: lab.index(":")])][0]
+        assert line.index(":") == len(lab) - 1 or line[:10].endswith(":")
 
     row = format_feed_row(event, 2, use_color=False).plain
     assert event_title(event) in row
@@ -275,7 +287,9 @@ def test_watch_headline_states() -> None:
         [{"severity": "high", "permission": "deny", "blocked": True}],
     )
     assert hold[0] == "HOLD THE LINE!"
-    assert "Medium" in empty_state_message(Severity.MEDIUM)
+    msg = empty_state_message(Severity.MEDIUM)
+    assert "Medium" in msg
+    assert "or above" in msg
 
 
 def test_textual_pilot_default_hides_harmless(fake_home: Path, monkeypatch) -> None:
@@ -308,8 +322,8 @@ def test_textual_pilot_default_hides_harmless(fake_home: Path, monkeypatch) -> N
 
             from textual.widgets import Static
 
-            help_text = str(app.query_one("#help", Static).content)
-            assert "hiding" in help_text and "harmless" in help_text
+            hint = str(app.query_one("#filter-hint", Static).content)
+            assert "hiding" in hint and "harmless" in hint and "s to show" in hint
             assert "● Cursor" in str(app.query_one("#agents", Static).content)
             detail = str(app.query_one("#detail-body", Static).content)
             assert "Blocked" in detail or "Flagged" in detail or "Allowed" in detail
@@ -325,6 +339,12 @@ def test_textual_pilot_default_hides_harmless(fake_home: Path, monkeypatch) -> N
             assert app.events == []
             empty = str(app.query_one("#empty", Static).content)
             assert "All quiet" in empty
+            assert "press s to show harmless" in empty
+            assert "▀" not in empty and "█" not in empty
+            assert app.query_one("#detail").display is False
+            assert "Nothing to inspect" in str(
+                app.query_one("#detail-body", Static).content
+            )
             await pilot.press("question_mark")
             assert app.show_help_banner is True
 
@@ -375,14 +395,52 @@ def test_highlight_shows_humanized_detail_120x30(fake_home: Path, monkeypatch) -
             body = str(app.query_one("#detail-body", Static).content)
             assert "Blocked read of SSH key" in body
             assert "Attempted:" in body
-            assert "Agent: Codex" in body
+            assert "Agent:" in body and "Codex" in body
             assert "[HIGH]" in body
             assert "Touched a protected path" in body
-            assert "Decision: deny" in body
+            assert "Decision:" in body and "deny" in body
             assert "rule_id: fs.protected" in body
             detail = app.query_one("#detail")
             assert detail.region.width < app.size.width
             assert detail.region.width >= 30
+
+    asyncio.run(_run())
+
+
+def test_headline_widget_rows_match_render_headline(
+    fake_home: Path, monkeypatch
+) -> None:
+    pytest.importorskip("textual")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    from scope.watch.app import ScopeWatchApp
+    from textual.widgets import Static
+
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    _seed_watch_log(log)
+    app = ScopeWatchApp(
+        paths,
+        log_path=log,
+        poll_interval=0.05,
+        knight_interval=0.05,
+        doctor_fn=_protection_ok,
+        colored=True,
+    )
+
+    async def _run() -> None:
+        async with app.run_test(size=(120, 30)) as pilot:
+            await pilot.pause(0.35)
+            got = app.headline_row_strings()
+            expected = app.expected_headline_row_strings()
+            assert got == expected
+            assert got, "headline rows should not be empty"
+            # Widget shows the same half-block strings (NBSP normalized to space).
+            assert app.headline_widget_row_strings() == expected
+            assert any("█" in line or "▀" in line or "ON GUARD" in line for line in got)
+            styles = app.query_one("#headline", Static).styles
+            wrap = str(styles.text_wrap)
+            assert "nowrap" in wrap.lower() or getattr(styles.text_wrap, "name", "") == "NOWRAP"
 
     asyncio.run(_run())
 
