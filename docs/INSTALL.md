@@ -23,6 +23,11 @@ scope init
 
 ## Works today (no tags / public tap required)
 
+Installing from a **git URL** needs the Scope repo to be **public**, or a local
+`gh`/`git` auth that can clone it. Until launch (while the repo is private), use
+a checkout you already have, or authenticate first (`gh auth login`, SSH key, or
+a token), then:
+
 ```bash
 # pipx (recommended without brew tap)
 pipx install "git+https://github.com/BeqaKs/Scope.git"
@@ -35,6 +40,8 @@ curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.s
 
 scope init
 ```
+
+(`curl … | bash` also needs the raw script URL to be reachable — same public-or-auth rule.)
 
 Dev checkout:
 
@@ -76,7 +83,7 @@ Do **not** automate these from agents:
 
 #### A. Version / tags (when ready to smoke-test)
 
-1. Confirm `pyproject.toml` / `src/scope/__init__.py` version is `1.0.0rc1` (or next `rcN`).
+1. Confirm `pyproject.toml` `project.version` is `1.0.0rc1` (or next `rcN`) — single source of truth; CLI reads package metadata.
 2. Cut tag `v1.0.0rc1` (and optional GitHub Release) on `BeqaKs/Scope`.
 3. Run `bash scripts/homebrew_update_formula.sh v1.0.0rc1`.
 4. Copy updated `Formula/scope-guard.rb` into `BeqaKs/homebrew-tap` and push **that** tap when you want brew smokers.
