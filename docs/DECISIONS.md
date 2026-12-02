@@ -175,7 +175,7 @@ Format: short ADR-style entries. Append-only.
 
 ## D030 — Codex sandbox mapping + optional hooks
 
-- **Decision:** Map Scope profiles onto Codex `sandbox_mode` / `approval_policy` in `~/.codex/config.toml` with tighten-only semantics. Detect **CLI and app separately** and report honestly when `codex` is missing from PATH. Optionally install `~/.codex/hooks.json` PreToolUse; Codex requires `/hooks` trust — per-command Scope policy stays `configured-unverified` / `unsupported` until a trusted live session. Never loosen existing Codex settings.
+- **Decision:** Map Scope profiles onto Codex `sandbox_mode` / `approval_policy` in `~/.codex/config.toml` with tighten-only semantics. Detect **CLI and app separately** and report honestly when `codex` is missing from PATH. Optionally install `~/.codex/hooks.json` PreToolUse; Codex requires `/hooks` trust (see D033). Never loosen existing Codex settings.
 - **Date:** 2026-12-01
 
 ## D031 — Never emit PreToolUse permissionDecision allow (preserve provider limits)
@@ -190,3 +190,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** After pulling eb0d87c, Mac `scope setup` reused `~/.scope/runtime` (Rebuild runtime: False) with stale installed guard code that still emitted `permissionDecision: allow`. Stamp only hashed `pyproject.toml` + `__init__.py`.
 - **Decision:** `compute_source_hash` hashes `pyproject.toml`, optional `uv.lock`, and **every `*.py` under `src/scope` (or `scope/`)**. Stamp mismatch → rebuild. Doctor check `runtime_source` flags stale runtime vs checkout. Tests must not leak `SCOPE_*` across cases (autouse clear + monkeypatch).
 - **Date:** 2026-12-01
+
+## D033 — Codex hook trust detection + apply_patch matcher
+
+- **Context:** Live Codex 0.173.0 (Mac, Scope b7758c2): Scope hook listed but never invoked — no `hooks.state` `trusted_hash`. A `sed ~/.ssh/known_hosts` read went through. Matcher was `Bash|shell|Shell` only; file edits via `apply_patch` (aliases Edit/Write) bypassed Scope.
+- **Decision:** `scope status` / `scope doctor` compute the current Scope hook declaration hash (Codex 0.173 `NormalizedHookIdentity` → TOML → sorted JSON → `sha256:<hex>`) and require a matching `hooks.state."<hooks.json>:pre_tool_use:g:h".trusted_hash`. Missing or stale → **FAILED / INACTIVE** (doctor exits non-zero). Never auto-write trust; never suggest `--dangerously-bypass-hook-trust`. After `scope setup --adapter codex`, print `/hooks` trust steps. Widen matcher to `Bash|shell|Shell|apply_patch|Edit|Write`. Guard parses apply_patch path headers (Add/Update/Delete/Move), deny sensitive/outside-workspace, fail closed on unparseable patches.
+- **Date:** 2026-12-02

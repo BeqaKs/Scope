@@ -1,10 +1,11 @@
-"""Honest Codex status — distinguish CLI vs app; never claim hook trust."""
+"""Honest Codex status — CLI vs app; hook trust via D033 (never claim active without hash)."""
 
 from __future__ import annotations
 
 from scope.adapters.base import AdapterId, StatusRow
 from scope.adapters.codex.detect import detect_codex
-from scope.adapters.codex.hooks_merge import is_scope_group, read_hooks
+from scope.adapters.codex.hooks_merge import read_hooks
+from scope.adapters.codex.trust import CodexHookTrustStatus, inspect_codex_hook_trust
 from scope.config.paths import ScopePaths
 from scope.config.state import load_state
 from scope.core.labels import CoverageLabel
@@ -17,11 +18,13 @@ def codex_status_rows(paths: ScopePaths) -> list[StatusRow]:
     installed = bool(rec and rec.backup_id)
 
     hooks_doc = read_hooks(layout.hooks_path)
-    scope_hook = False
-    if isinstance(hooks_doc, dict):
-        groups = hooks_doc.get("PreToolUse") or []
-        if isinstance(groups, list):
-            scope_hook = any(is_scope_group(g) for g in groups)
+    trust = inspect_codex_hook_trust(
+        hooks_path=layout.hooks_path,
+        config_path=layout.config_path,
+        hooks_doc=hooks_doc,
+    )
+    scope_hook = trust.status != CodexHookTrustStatus.ABSENT
+    trust_active = trust.is_active
 
     aid = AdapterId.CODEX
     detect_bits = []
@@ -36,6 +39,29 @@ def codex_status_rows(paths: ScopePaths) -> list[StatusRow]:
     else:
         detect_bits.append("app=absent")
     detect_bits.append(str(layout.user_dir))
+
+    if not scope_hook:
+        hook_label = CoverageLabel.UNSUPPORTED
+        hook_detail = "no Scope hooks.json entry"
+        policy_label = CoverageLabel.UNSUPPORTED
+        policy_detail = "no Scope PreToolUse hook"
+        agent_policy = CoverageLabel.UNSUPPORTED
+    elif trust_active:
+        hook_label = CoverageLabel.CONFIGURED_UNVERIFIED
+        hook_detail = trust.detail
+        policy_label = CoverageLabel.CONFIGURED_UNVERIFIED
+        policy_detail = (
+            "trusted_hash matches; live CLI enforcement still unverified"
+        )
+        agent_policy = CoverageLabel.ADVISORY
+    else:
+        hook_label = CoverageLabel.FAILED
+        hook_detail = trust.detail
+        policy_label = CoverageLabel.FAILED
+        policy_detail = (
+            "INACTIVE: Codex skips untrusted/stale Scope hooks — trust via /hooks"
+        )
+        agent_policy = CoverageLabel.FAILED
 
     rows = [
         StatusRow(
@@ -69,29 +95,18 @@ def codex_status_rows(paths: ScopePaths) -> list[StatusRow]:
         ),
         StatusRow(
             capability="PreToolUse Scope hook",
-            agent=CoverageLabel.ADVISORY,
-            hook=(
-                CoverageLabel.CONFIGURED_UNVERIFIED if scope_hook else CoverageLabel.UNSUPPORTED
-            ),
+            agent=CoverageLabel.ADVISORY if scope_hook else CoverageLabel.UNSUPPORTED,
+            hook=hook_label,
             os_enforced=CoverageLabel.UNSUPPORTED,
-            detail=(
-                "hooks.json present but Codex requires `/hooks` trust before run; "
-                "per-command Scope policy unsupported until trusted live session"
-                if scope_hook
-                else "no Scope hooks.json entry"
-            ),
+            detail=hook_detail,
             adapter=aid,
         ),
         StatusRow(
             capability="Per-command Scope policy",
-            agent=CoverageLabel.UNSUPPORTED if not scope_hook else CoverageLabel.ADVISORY,
-            hook=(
-                CoverageLabel.CONFIGURED_UNVERIFIED if scope_hook else CoverageLabel.UNSUPPORTED
-            ),
+            agent=agent_policy,
+            hook=policy_label,
             os_enforced=CoverageLabel.UNSUPPORTED,
-            detail=(
-                "Depends on trusted Codex hooks; without CLI login/trust → not enforced-verified"
-            ),
+            detail=policy_detail,
             adapter=aid,
         ),
     ]

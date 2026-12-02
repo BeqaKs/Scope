@@ -46,7 +46,7 @@ See [`PHASE3_PLAN.md`](./PHASE3_PLAN.md).
 - [x] Named `scope verify` scenarios (builtin YAML + `~/.scope/scenarios/`)
 - [x] Readable reports (`scope report` → `~/.scope/reports/`)
 - [x] Opt-in shell wrap via `scope run` (D017)
-- [ ] **Human review gate** ← stop here after Phase 3 delivery / Mac scenarios
+- [x] **Human review gate** (Beqa approved 2026-12-01; Phase 4 proceeded)
 
 ## Phase 4 — Multi-agent
 
@@ -55,7 +55,8 @@ See [`PHASE3_PLAN.md`](./PHASE3_PLAN.md).
 - [x] Codex adapter (detect CLI+app; tighten-only config.toml; optional hooks)
 - [x] Standardized events + COMPATIBILITY multi-adapter matrix
 - [x] Fake-HOME scenarios (`p4.*`); live CLI sessions SKIP pending Mac review
-- [ ] **Human review gate** ← supervised Claude Code test on Beqa Mac
+- [x] D033: Codex `/hooks` trust detection + apply_patch matcher/parse (fixture-tested)
+- [ ] **Human review gate** ← live Codex 0.173 retest on Beqa Mac (trust + apply_patch)
 
 ## Phase 5 — After adoption
 

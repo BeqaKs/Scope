@@ -3,6 +3,9 @@
 Requires the user to trust the hook via Codex `/hooks` before it runs.
 Policy allow → empty stdout / exit 0 so Codex's own approval_policy still applies.
 Never emit permissionDecision allow (would loosen provider limits).
+
+apply_patch (0.173): tool_input.command is the patch body; paths come from
+Add/Update/Delete/Move headers — fail closed when unparseable.
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ _MAX_STDIN_BYTES = 1_000_000
 
 
 def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
+    from scope.adapters.codex.apply_patch import is_apply_patch_tool
+
     tool_name = str(raw.get("tool_name") or raw.get("toolName") or "")
     tool_input = raw.get("tool_input") or raw.get("toolInput") or raw.get("arguments") or {}
     if not isinstance(tool_input, dict):
@@ -40,10 +45,11 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {
         "hook_event_name": "PreToolUse",
         "tool_name": tool_name or "Bash",
-        "command": command,
+        "command": "" if is_apply_patch_tool(tool_name) else command,
         "file_path": file_path,
         "action": "write" if file_path and not command else "",
         "cwd": cwd,
+        "patch_command": command if is_apply_patch_tool(tool_name) else "",
     }
     if roots is not None:
         out["workspace_roots"] = roots
@@ -71,7 +77,7 @@ def _log_decision(payload: dict[str, Any], result: dict[str, Any], *, profile_na
             or result.get("user_message")
             or result.get("agent_message")
             or "",
-            command=str(payload.get("command") or "")[:500],
+            command=str(payload.get("command") or payload.get("patch_command") or "")[:500],
             path=str(payload.get("file_path") or "")[:500],
             wire="deny" if result.get("permission") == "deny" else "passthrough",
         )
@@ -79,11 +85,59 @@ def _log_decision(payload: dict[str, Any], result: dict[str, Any], *, profile_na
         pass
 
 
+def _evaluate_apply_patch(payload: dict[str, Any]) -> dict[str, Any]:
+    from scope.adapters.codex.apply_patch import extract_apply_patch_paths, resolve_patch_path
+    from scope.adapters.policy_hook import evaluate_policy_payload
+
+    patch = str(payload.get("patch_command") or "")
+    paths = extract_apply_patch_paths(patch)
+    if paths is None:
+        return {
+            "permission": "deny",
+            "user_message": "Scope: unparseable apply_patch payload",
+            "agent_message": "Scope fail-closed: could not parse apply_patch targets.",
+            "rule_id": "hook.apply_patch_unparseable",
+            "reason": "unparseable apply_patch",
+            "_profile_name": "unknown",
+        }
+
+    cwd_raw = payload.get("cwd")
+    cwd = Path(str(cwd_raw)) if cwd_raw else None
+    last_allow: dict[str, Any] | None = None
+    for raw_path in paths:
+        target = resolve_patch_path(raw_path, cwd=cwd)
+        file_payload = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "apply_patch",
+            "file_path": str(target),
+            "action": "write",
+            "cwd": payload.get("cwd"),
+        }
+        if "workspace_roots" in payload:
+            file_payload["workspace_roots"] = payload["workspace_roots"]
+        result = evaluate_policy_payload(file_payload)
+        if result.get("permission") == "deny":
+            result["file_path"] = str(target)
+            return result
+        last_allow = result
+    return last_allow or {
+        "permission": "allow",
+        "rule_id": "hook.apply_patch_empty",
+        "reason": "no paths",
+        "_profile_name": "unknown",
+    }
+
+
 def evaluate(raw: dict[str, Any]) -> dict[str, Any]:
+    from scope.adapters.codex.apply_patch import is_apply_patch_tool
     from scope.adapters.policy_hook import evaluate_policy_payload
 
     payload = _normalize_payload(raw)
-    result = evaluate_policy_payload(payload)
+    tool_name = str(payload.get("tool_name") or "")
+    if is_apply_patch_tool(tool_name):
+        result = _evaluate_apply_patch(payload)
+    else:
+        result = evaluate_policy_payload(payload)
     profile_name = str(result.pop("_profile_name", None) or "unknown")
     result.pop("_workspace_source", None)
     _log_decision(payload, result, profile_name=profile_name)

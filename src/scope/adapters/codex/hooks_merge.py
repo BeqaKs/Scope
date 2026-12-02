@@ -1,7 +1,8 @@
 """Optional Codex hooks.json merge (documented PreToolUse).
 
 Codex requires non-managed hooks to be reviewed/trusted via `/hooks` before
-they run — status stays configured-unverified until a live trusted session.
+they run (D033). Matcher covers Bash (incl. unified exec) and apply_patch
+aliases Edit/Write per Codex 0.173 hooks docs.
 """
 
 from __future__ import annotations
@@ -11,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 SCOPE_HOOK_MARKER = "scope-codex-guard"
-SCOPE_MATCHER = "Bash|shell|Shell"
+# Bash|shell|Shell → exec_command; apply_patch|Edit|Write → file edits (0.173).
+SCOPE_MATCHER = "Bash|shell|Shell|apply_patch|Edit|Write"
 
 
 def is_scope_hook_handler(entry: Any) -> bool:

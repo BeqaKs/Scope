@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Fixed
+- **D033 Codex hook trust + apply_patch:** `scope status`/`doctor` report
+  Codex protection **INACTIVE** (`failed`) unless `hooks.state` `trusted_hash`
+  matches the current `run_codex_guard` declaration. Matcher widened for
+  `apply_patch`/`Edit`/`Write`; guard parses patch path headers fail-closed.
 - **Wrap hints use non-login `/bin/bash -c`** so Seatbelt no longer prints
   `~/.profile` / `~/.cargo/env: Operation not permitted` on every wrapped
   command. Legacy `-lc` remains accepted by the wrap matcher.

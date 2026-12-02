@@ -114,11 +114,13 @@ def apply_codex_profile(
     write_toml(layout.config_path, new_text)
     wrote = [str(layout.config_path)]
 
+    from scope.adapters.codex.trust import TRUST_NEXT_STEPS
+
     notes = [
         f"Codex sandbox/approval tightened only (changed: {changed or 'none'}).",
         "Never loosens existing sandbox_mode or approval_policy.",
-        "Per-command Scope policy via hooks requires Codex `/hooks` trust — "
-        "configured-unverified until live CLI session.",
+        "Per-command Scope policy is INACTIVE until Codex trusts the Scope hook.",
+        *TRUST_NEXT_STEPS,
     ]
     if not layout.has_cli and layout.has_app:
         notes.append(
@@ -143,7 +145,7 @@ def apply_codex_profile(
         write_hooks(layout.hooks_path, merged_hooks)
         wrote.append(str(layout.hooks_path))
         notes.append(
-            "hooks.json PreToolUse installed; trust via Codex `/hooks` before enforcement."
+            "hooks.json PreToolUse installed (Bash + apply_patch/Edit/Write matcher)."
         )
 
     state = prior or ScopeState()

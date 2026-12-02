@@ -345,15 +345,17 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
 
     if codex_installed:
         from scope.adapters.codex.detect import detect_codex
-        from scope.adapters.codex.hooks_merge import is_scope_group, read_hooks
+        from scope.adapters.codex.hooks_merge import read_hooks
+        from scope.adapters.codex.trust import CodexHookTrustStatus, inspect_codex_hook_trust
 
         layout = detect_codex(paths)
         hooks = read_hooks(layout.hooks_path)
-        ok_x = False
-        if isinstance(hooks, dict):
-            groups = hooks.get("PreToolUse") or []
-            if isinstance(groups, list):
-                ok_x = any(is_scope_group(g) for g in groups)
+        trust = inspect_codex_hook_trust(
+            hooks_path=layout.hooks_path,
+            config_path=layout.config_path,
+            hooks_doc=hooks,
+        )
+        ok_x = trust.status != CodexHookTrustStatus.ABSENT
         checks.append(
             DoctorCheck(
                 "codex_config",
@@ -375,12 +377,33 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
                 "codex_hooks_integrity",
                 CoverageLabel.CONFIGURED_UNVERIFIED if ok_x else CoverageLabel.UNSUPPORTED,
                 (
-                    "ok: hooks.json Scope entry (trust via /hooks still required)"
+                    "ok: hooks.json Scope entry present"
                     if ok_x
                     else "no Scope hooks.json (sandbox mapping only)"
                 ),
             )
         )
+        if ok_x:
+            trust_label = (
+                CoverageLabel.CONFIGURED_UNVERIFIED
+                if trust.is_active
+                else CoverageLabel.FAILED
+            )
+            checks.append(
+                DoctorCheck(
+                    "codex_hook_trust",
+                    trust_label,
+                    trust.detail,
+                )
+            )
+        else:
+            checks.append(
+                DoctorCheck(
+                    "codex_hook_trust",
+                    CoverageLabel.UNSUPPORTED,
+                    "no Scope hook to trust",
+                )
+            )
     else:
         checks.append(
             DoctorCheck(
