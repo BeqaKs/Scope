@@ -4,7 +4,8 @@
 
 ### Changed
 - **Phase 6 UX plan** (`docs/PHASE6_PLAN.md`) — severity, `scope watch`, macOS
-  menu bar; awaiting review (no implementation yet).
+  menu bar with **pixel-art knight** mascot (not fintech chrome); awaiting
+  review (docs only, no product code yet).
 
 ### Fixed
 - **D035 Codex rollback + `/hooks` trust:** `hooks.state` for Scope’s own
