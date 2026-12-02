@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- **Phase 6 UX plan** (`docs/PHASE6_PLAN.md`) — severity, `scope watch`, macOS
+  menu bar; awaiting review (no implementation yet).
+
 ### Fixed
 - **D035 Codex rollback + `/hooks` trust:** `hooks.state` for Scope’s own
   PreToolUse key is expected drift — rollback no longer requires `--force`.
