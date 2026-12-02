@@ -83,19 +83,39 @@ One command should reverse install for non-technical users:
 
 ## Open questions
 
-### Q1 — Code signing & notarization (**approved — account exists**)
+### Q1 — Code signing & notarization (**approved — account exists**; **D049 scripted**)
 
-Beqa **has** an Apple Developer account. Public ScopeBar builds use **Developer ID Application** + notarization. Local `macos/build.sh` may stay ad-hoc for day-to-day Mac work.
+Beqa **has** an Apple Developer account. Public ScopeBar builds use **Developer ID Application** + notarization. Local `macos/build.sh` stays **ad-hoc** for day-to-day Mac work; **`macos/release.sh`** produces the notarized cask zip.
 
 | Step | Detail |
 | --- | --- |
 | Certificate | **Developer ID Application** (not Mac App Distribution / App Store) |
-| Hardened runtime | `codesign … --options runtime` |
-| Entitlements | Minimal plist (start with empty/`com.apple.security.*` only if a capability is proven necessary; menu-bar + `SMAppService` usually need no special sandbox entitlements) |
-| Notary | `xcrun notarytool submit ScopeBar.zip --keychain-profile <name> --wait` |
-| Keychain profile | Create once on the Mac: `xcrun notarytool store-credentials <name> --apple-id … --team-id … --password <app-specific-password>` — **credentials live only in the Mac keychain / CI secrets, never in the repo** |
-| Staple | `xcrun stapler staple ScopeBar.app` after approved notarization |
-| Cask | Ship the stapled zip; leave Homebrew `quarantine` on (default) |
+| Hardened runtime | `codesign … --options runtime` + `--timestamp` |
+| Entitlements | `macos/ScopeBar.entitlements` — empty dict today; add `com.apple.security.*` only if proven necessary |
+| Sign order | Inside-out: nested frameworks/dylibs → `Contents/MacOS/ScopeBar` → `.app` (**no `--deep`**) |
+| Notary | `ditto -c -k --keepParent` → `xcrun notarytool submit … --wait` → `stapler staple` → re-zip stapled app |
+| Keychain profile | Stored once on the Mac (`notarytool store-credentials`) — **credentials never in the repo / never printed by scripts** |
+| Cask artifact | `macos/dist/ScopeBar-<version>.zip` + printed `sha256` (do not commit the zip) |
+| Cask policy | Leave Homebrew `quarantine` on (default) |
+
+**Release command (Beqa’s Mac):**
+
+```bash
+bash macos/release.sh
+# optional overrides:
+#   SCOPE_SIGN_IDENTITY='Developer ID Application: Beqa (TEAMID)'
+#   SCOPE_NOTARY_PROFILE=scope-notary
+```
+
+| Env var | Default | Purpose |
+| --- | --- | --- |
+| `SCOPE_SIGN_IDENTITY` | `Developer ID Application: Beqa (TEAMID)` | codesign identity in the login keychain |
+| `SCOPE_NOTARY_PROFILE` | `scope-notary` | `notarytool` keychain profile name (team `TEAMID`) |
+| `SCOPE_BAR_DIST` | `macos/dist` | output directory for `.app` / zip |
+| `SCOPE_NOTARY_SUBMISSION` | _(unset)_ | Resume: wait/staple an existing notary submission id (skips build/sign/submit) |
+| `SCOPE_SKIP_BUILD` | `0` | If `1`, re-sign the existing `dist/ScopeBar.app` without rebuilding |
+
+Verify after `release.sh`: `codesign --verify --deep --strict --verbose=2`, `spctl -a -vvv -t exec` (expect **accepted**, source **Notarized Developer ID**), `xcrun stapler validate`.
 
 **CI secrets list (for a later macOS job — do not add yet):**
 
@@ -177,7 +197,7 @@ Today: app probes `SCOPE_CLI`, `~/.local/bin/scope`, `~/.scope/runtime/bin/scope
 | **D2 — Cask stub + discovery stamp** | Cask formula pointing at a placeholder/ad-hoc zip for private tap; `~/.scope/install.json`; CLI↔app path helpers; formula `depends_on cask` | Cask metadata **Linux OK**; real `.app` zip needs **Mac** |
 | **D3 — Init / uninstall UX** | Prompts, verify, one next step, uninstall login + brew hints, `install.json` | **CLI done (Linux)**; live SMAppService **Mac review** |
 | **D4 — ScopeBar version + update hint** | Plist from `pyproject.toml`; version compare UI; argv/URL login-item contract + single-instance forward | Swift **Mac** (D048) |
-| **D5 — Signing & notarization** | Developer ID, notarytool, staple; replace ad-hoc for release artifacts | **Mac only** (+ Apple account) |
+| **D5 — Signing & notarization** | Developer ID, notarytool, staple; replace ad-hoc for release artifacts | **Mac** via `macos/release.sh` (D049) |
 | **D6 — CI outline → implement** | macOS GHA job, release asset, tap bump script | Implement when D0–D5 approved; secrets on Mac/Apple side |
 | **D7 — PyPI Linux/Windows copy** | Init messaging for no menu bar; INSTALL.md cross-platform | **Linux OK** |
 

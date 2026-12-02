@@ -101,7 +101,9 @@ cat >"$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Ad-hoc sign for local Mac runs (Developer ID / notarize later — do not use here).
-codesign --force --deep --sign - "$APP"
-echo "Built $APP ($VERSION)"
+# Ad-hoc sign for local Mac runs. Public/release artifacts use macos/release.sh
+# (Developer ID + hardened runtime + notarize) — see docs/design/DISTRIBUTION.md.
+codesign --force --sign - "$APP"
+echo "Built $APP ($VERSION) [ad-hoc]"
 echo "Run:  open \"$APP\"   or   bash \"$ROOT/run.sh\""
+echo "Release (Developer ID + notary): bash \"$ROOT/release.sh\""
