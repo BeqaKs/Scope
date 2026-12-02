@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import textwrap
 from datetime import datetime, timezone
 from typing import Any
 
@@ -169,6 +170,26 @@ def filter_hint_text(hidden: int) -> Text:
     )
 
 
+def _clip_cells(text: str, max_cells: int) -> str:
+    """Truncate ``text`` to ``max_cells``, appending … when clipped."""
+    if max_cells <= 0:
+        return ""
+    if cell_len(text) <= max_cells:
+        return text
+    if max_cells == 1:
+        return "…"
+    keep = max_cells - 1
+    used = 0
+    end = 0
+    for i, ch in enumerate(text):
+        w = cell_len(ch)
+        if used + w > keep:
+            break
+        used += w
+        end = i + 1
+    return text[:end] + "…"
+
+
 def format_feed_row(
     event: dict[str, Any],
     count: int = 1,
@@ -178,51 +199,44 @@ def format_feed_row(
     use_color: bool = True,
     row_width: int = 72,
 ) -> Text:
-    """Title · fixed meta column · fixed right-aligned severity badge."""
+    """Flexible title + fixed meta column + fixed right-aligned severity badge.
+
+    Layout (right edges fixed across rows)::
+
+        <title…  ×N> <pad> <meta rjust META> <gap> <badge rjust BADGE>
+
+    ``×N`` is reserved before truncating the title phrase. Total plain length is
+    always ``row_width`` so ] edges share a column.
+    """
     sev = str(event.get("severity") or "harmless")
     color = SEV.get(sev, FG2)
-    title = Text()
-    if use_color:
-        title.append("● ", style=Style(color=color))
-        title.append(event_title(event), style=Style(bold=True, color=FG))
-    else:
-        title.append(f"* {event_title(event)}")
-    if count > 1:
-        title.append(f"  ×{count}", style=Style(color=FG2))
+    phrase = event_title(event)
+    repeat = f"  ×{count}" if count > 1 else ""
 
     agent = agent_name(str(event.get("adapter") or "")).strip()
     when = relative_time(str(event.get("ts") or "") or None, now=now).strip()
     meta = f"{agent} · {when}" if when else agent
     if cell_len(meta) > FEED_META_WIDTH:
-        # Keep the right edge; trim the left of the meta string.
-        overflow = cell_len(meta) - FEED_META_WIDTH
-        meta = meta[overflow:]
+        meta = _clip_cells(meta, FEED_META_WIDTH)
     meta_padded = meta.rjust(FEED_META_WIDTH)
     badge = severity_badge(sev, use_color=use_color)
 
-    # title | meta | gap | badge — pad title so meta/badge columns line up.
     right_cols = FEED_META_WIDTH + BADGE_GAP + BADGE_WIDTH
-    title_budget = max(8, row_width - right_cols)
+    title_budget = max(10, row_width - right_cols)
+    bullet = "● " if use_color else "* "
+    # Reserve the repeat suffix first so ×N is never eaten by truncation.
+    phrase_budget = max(1, title_budget - cell_len(bullet) - cell_len(repeat))
+    phrase_shown = _clip_cells(phrase, phrase_budget)
+
+    title = Text()
+    if use_color:
+        title.append(bullet, style=Style(color=color))
+        title.append(phrase_shown, style=Style(bold=True, color=FG))
+        if repeat:
+            title.append(repeat, style=Style(color=FG2))
+    else:
+        title.append(f"{bullet}{phrase_shown}{repeat}")
     title_len = cell_len(title.plain)
-    if title_len > title_budget:
-        keep = max(1, title_budget - 1)
-        used = 0
-        end = 0
-        for i, ch in enumerate(title.plain):
-            ch_w = cell_len(ch)
-            if used + ch_w > keep:
-                break
-            used += ch_w
-            end = i + 1
-        clipped = title.plain[:end] + "…"
-        # Overflow is rare; keep the bullet color, dim the rest.
-        title = Text()
-        if use_color and clipped.startswith("● "):
-            title.append("● ", style=Style(color=color))
-            title.append(clipped[2:], style=Style(bold=True, color=FG))
-        else:
-            title.append(clipped, style=Style(bold=True, color=FG) if use_color else Style())
-        title_len = cell_len(title.plain)
     pad = max(0, title_budget - title_len)
 
     row = Text()
@@ -235,6 +249,10 @@ def format_feed_row(
         row.append(meta_padded)
     row.append(" " * BADGE_GAP)
     row.append_text(badge)
+    # Guarantee fixed width (trailing pad if badge/meta used fewer cells).
+    trailing = row_width - cell_len(row.plain)
+    if trailing > 0:
+        row.append(" " * trailing)
     return row
 
 
@@ -277,12 +295,46 @@ def _detail_label(label: str, *, use_color: bool) -> Text:
     return Text(padded)
 
 
+def _append_labeled_value(
+    out: Text,
+    label: str,
+    value: str | Text,
+    *,
+    use_color: bool,
+    value_style: Style | None = None,
+    value_width: int = 40,
+) -> None:
+    """Label + value with hang-indent so wraps stay under the value column."""
+    out.append_text(_detail_label(label, use_color=use_color))
+    style = value_style or (Style(color=FG2) if use_color else Style())
+    if isinstance(value, Text):
+        # Single-line rich value (severity pill) — no wrap.
+        out.append_text(value)
+        out.append("\n")
+        return
+    width = max(8, value_width)
+    lines = textwrap.wrap(
+        value,
+        width=width,
+        break_long_words=True,
+        break_on_hyphens=True,
+    ) or [""]
+    hang = " " * DETAIL_LABEL_WIDTH
+    for i, line in enumerate(lines):
+        if i:
+            out.append("\n")
+            out.append(hang)
+        out.append(line, style=style)
+    out.append("\n")
+
+
 def format_event_detail(
     event: dict[str, Any],
     *,
     home: str = "",
     now: datetime | None = None,
     use_color: bool = True,
+    value_width: int = 40,
 ) -> Text:
     """Humanized detail pane for the highlighted event."""
     sev = str(event.get("severity") or "harmless")
@@ -294,7 +346,7 @@ def format_event_detail(
         out.append(title)
     out.append("\n")
 
-    attempted = event_detail(event, home=home, max_len=72)
+    attempted = event_detail(event, home=home, max_len=max(24, value_width + 20))
     if not attempted:
         path = event.get("path")
         cmd = event.get("command")
@@ -303,41 +355,70 @@ def format_event_detail(
         elif cmd:
             attempted = abbreviate_path(str(cmd), home)
     if attempted:
-        out.append_text(_detail_label("Attempted", use_color=use_color))
-        out.append(attempted, style=Style(color=FG2) if use_color else Style())
-        out.append("\n")
+        _append_labeled_value(
+            out,
+            "Attempted",
+            attempted,
+            use_color=use_color,
+            value_style=Style(color=FG2) if use_color else Style(),
+            value_width=value_width,
+        )
 
     agent = agent_name(str(event.get("adapter") or "")).strip()
     when = (
         relative_time(str(event.get("ts") or "") or None, now=now)
         or str(event.get("ts") or "")
     ).strip()
-    out.append_text(_detail_label("Agent", use_color=use_color))
     agent_value = f"{agent} · {when}" if when else agent
-    out.append(agent_value, style=Style(color=FG) if use_color else Style())
-    out.append("\n")
+    _append_labeled_value(
+        out,
+        "Agent",
+        agent_value,
+        use_color=use_color,
+        value_style=Style(color=FG) if use_color else Style(),
+        value_width=value_width,
+    )
 
-    out.append_text(_detail_label("Severity", use_color=use_color))
-    out.append_text(severity_pill(sev, use_color=use_color))
-    out.append("\n")
+    _append_labeled_value(
+        out,
+        "Severity",
+        severity_pill(sev, use_color=use_color),
+        use_color=use_color,
+        value_width=value_width,
+    )
 
-    why = _why_line(event)
-    out.append_text(_detail_label("Why", use_color=use_color))
-    out.append(why, style=Style(color=FG2) if use_color else Style())
-    out.append("\n")
+    _append_labeled_value(
+        out,
+        "Why",
+        _why_line(event),
+        use_color=use_color,
+        value_style=Style(color=FG2) if use_color else Style(),
+        value_width=value_width,
+    )
 
     decision = str(event.get("permission") or event.get("effect") or "").lower()
     if event.get("blocked") is True and not decision:
         decision = "deny"
     if decision:
-        out.append_text(_detail_label("Decision", use_color=use_color))
-        out.append(decision, style=Style(color=FG) if use_color else Style())
-        out.append("\n")
+        _append_labeled_value(
+            out,
+            "Decision",
+            decision,
+            use_color=use_color,
+            value_style=Style(color=FG) if use_color else Style(),
+            value_width=value_width,
+        )
 
     rule = str(event.get("rule_id") or "").strip()
     if rule:
-        out.append_text(_detail_label("Rule", use_color=use_color))
-        out.append(rule, style=Style(color=FG3) if use_color else Style())
+        _append_labeled_value(
+            out,
+            "Rule",
+            rule,
+            use_color=use_color,
+            value_style=Style(color=FG3) if use_color else Style(),
+            value_width=value_width,
+        )
     return out
 
 

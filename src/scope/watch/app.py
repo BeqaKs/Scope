@@ -127,10 +127,10 @@ class ScopeWatchApp(App[None]):
         color: {FG};
     }}
     #hero {{
-        height: 12;
+        height: 13;
         dock: top;
         layout: horizontal;
-        padding: 0 1;
+        padding: 1 1 0 1;
         background: {BG};
     }}
     #knight {{
@@ -149,7 +149,6 @@ class ScopeWatchApp(App[None]):
         width: 1fr;
         height: 3;
         text-wrap: nowrap;
-        overflow: hidden;
         overflow-x: hidden;
         overflow-y: hidden;
     }}
@@ -222,9 +221,12 @@ class ScopeWatchApp(App[None]):
     ListView {{
         background: {BG};
     }}
+    /* Always reserve the accent gutter so highlight does not shift columns. */
     ListView > ListItem {{
         background: {BG};
         color: {FG};
+        border-left: wide {BG};
+        padding-left: 0;
     }}
     ListView > ListItem.-highlight {{
         background: #2A2F3A;
@@ -345,10 +347,13 @@ class ScopeWatchApp(App[None]):
         self._render_feed()
         self._update_help_line()
         self.query_one("#feed", ListView).focus()
+        # First layout may report stale widths — refresh columns once settled.
+        self.call_after_refresh(self._render_feed)
 
     def on_resize(self) -> None:
         self._apply_layout_mode()
         self._render_hero()
+        self._render_feed()
 
     def _apply_layout_mode(self) -> None:
         wide = self.size.width >= _WIDE_MIN_COLUMNS
@@ -378,13 +383,29 @@ class ScopeWatchApp(App[None]):
     def _set_detail_text(self, content: Text | str) -> None:
         self._set_static("detail-body", content)
 
+    def _detail_value_width(self) -> int:
+        fallback = 44 if self.size.width >= _WIDE_MIN_COLUMNS else max(40, self.size.width - 4)
+        try:
+            detail = self.query_one("#detail")
+            # Prefer outer region; size can lag on the first paint.
+            width = detail.region.width or detail.size.width
+        except NoMatches:
+            width = fallback
+        if width < 24:
+            width = fallback
+        # border + horizontal padding + label column
+        return max(16, width - 4 - 11)
+
     def _show_event_detail(self, event: dict[str, Any] | None) -> None:
         if event is None:
             return
         self._selected = event
         self._set_detail_text(
             _format_event_detail_rich(
-                event, home=self._home(), use_color=self._use_color
+                event,
+                home=self._home(),
+                use_color=self._use_color,
+                value_width=self._detail_value_width(),
             )
         )
 
@@ -453,13 +474,14 @@ class ScopeWatchApp(App[None]):
     def _feed_row_width(self) -> int:
         try:
             feed = self.query_one("#feed", ListView)
-            width = feed.size.width or feed.region.width
+            width = feed.region.width or feed.size.width
         except NoMatches:
             width = 0
         if width <= 0:
             # Wide layout reserves ~44 for detail; leave a little for borders.
             width = max(40, self.size.width - (48 if self.size.width >= _WIDE_MIN_COLUMNS else 4))
-        return max(40, width - 2)
+        # ListItem wide border-left consumes one cell of the feed width.
+        return max(40, width - 1)
 
     def headline_row_strings(self) -> list[str]:
         """Plain half-block rows the header is based on (ASCII spaces)."""
