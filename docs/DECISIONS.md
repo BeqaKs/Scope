@@ -238,3 +238,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Beqa approved 6a (Mac-verified). Next UX surface is a live terminal feed with the Scope knight.
 - **Decision:** `scope watch` is a **read-only** Textual TUI (`scope-guard[watch]` optional extra; graceful install hint if missing; `textual` also listed under `dev` for tests). Lives under `src/scope/watch/` with knight art/state in `knight.py` (6c sprites swap frames only). Shared JSONL follow in `activity/follow.py` handles missing/truncate/rotate. Filters: adapter cycle, min severity, rule substring, text search. Header: severity counts + doctor protection (incl Codex INACTIVE). Knight: idle / shield-raise on deny / severe flash / inactive. Keys: `q f s r / p enter c ?`. Target **80×24**. No config or log writes from the UI.
 - **Date:** 2026-12-02
+
+## D043 — Phase 6d macOS menu bar (SwiftPM ScopeBar)
+
+- **Context:** Beqa approved 6b on Mac. Menu bar is next (6c art still deferred).
+- **Decision:** Ship a **SwiftPM** executable under `macos/ScopeBar/` (no `.xcodeproj` required). `macos/build.sh` produces `ScopeBar.app` with `LSUIElement=true` and ad-hoc `codesign -s -`; `macos/run.sh` launches it. Homelab writes Swift only — **build/test on Beqa’s Mac** (macOS 13+, Swift 5.9+). App: SwiftUI `MenuBarExtra`, knight states via `KnightSprite`/`KnightStateMachine` (6c PNG drop-in), popover (counts, events, agent status, quick actions), UserNotifications for high/severe (pausable), read-only JSONL + `scope doctor --json`, CLI discovery (`SCOPE_CLI` / PATH / `~/.local/bin`), optional `SMAppService` login item. Python adds `scope doctor --json` and `scope status --json`.
+- **Date:** 2026-12-02

@@ -273,7 +273,9 @@ def setup_cmd(
 
 
 @app.command("status")
-def status_cmd() -> None:
+def status_cmd(
+    as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
+) -> None:
     """Show honest agent / hook / OS coverage labels for each adapter."""
     from scope.adapters.claude_code.detect import detect_claude
     from scope.adapters.claude_code.status import claude_status_rows
@@ -281,8 +283,13 @@ def status_cmd() -> None:
     from scope.adapters.codex.status import codex_status_rows
     from scope.config.profiles import DEFAULT_PROFILE
     from scope.enforcement.hardlinks import decide_hardlink_preflight
+    from scope.verification.status_json import status_payload
 
     paths = _paths()
+    if as_json:
+        typer.echo(json.dumps(status_payload(paths), indent=2))
+        return
+
     state = load_state(paths)
     layout = detect_cursor(paths)
     claude = detect_claude(paths)
@@ -815,12 +822,21 @@ def watch_cmd(
 @app.command("doctor")
 def doctor_cmd(
     workspace: Path = typer.Option(Path.cwd(), "--workspace", "-w"),
+    as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
 ) -> None:
     """Inspect Scope install integrity with honest coverage labels."""
     from scope.core.labels import CoverageLabel
     from scope.verification.doctor import format_doctor, run_doctor
+    from scope.verification.status_json import doctor_payload
 
     paths = _paths()
+    if as_json:
+        payload = doctor_payload(paths, workspace=workspace)
+        typer.echo(json.dumps(payload, indent=2))
+        if not payload.get("ok"):
+            raise typer.Exit(code=1)
+        return
+
     checks = run_doctor(paths, workspace=workspace)
     typer.echo(format_doctor(checks))
     # Exit non-zero only on FAILED checks (not advisory/unverified).

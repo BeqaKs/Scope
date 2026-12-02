@@ -40,6 +40,18 @@ Keys: `q` quit · `f` adapter · `s` severity · `r` rule · `/` search · `p` p
 
 **Screenshot placeholder:** `docs/images/scope-watch.png` (Mac capture after 6b review — see [`docs/images/scope-watch-placeholder.md`](docs/images/scope-watch-placeholder.md)).
 
+## macOS menu bar (Phase 6d)
+
+Build on a Mac (not the homelab):
+
+```bash
+bash macos/build.sh
+bash macos/run.sh
+cd macos/ScopeBar && swift test
+```
+
+See [`macos/README.md`](macos/README.md).
+
 ## Docs
 
 [`docs/INSTALL.md`](docs/INSTALL.md) · [`docs/SEVERITY.md`](docs/SEVERITY.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md)

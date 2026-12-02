@@ -59,6 +59,7 @@ include = [
   "/tests",
   "/scripts",
   "/Formula",
+  "/macos",
   "/README.md",
   "/LICENSE",
   "/CHANGELOG.md",
