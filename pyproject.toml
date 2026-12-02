@@ -2,8 +2,8 @@
 # Dist name on PyPI: `scope` is taken (unrelated metrics package).
 # Import package and CLI command remain `scope`.
 name = "scope-guard"
-version = "0.4.0"
-description = "Local security companion for AI coding agents (CLI: scope)"
+version = "1.0.0rc1"
+description = "Scope Guard — local security companion for AI coding agents (CLI: scope)"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

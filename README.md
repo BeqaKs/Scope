@@ -1,8 +1,9 @@
-# Scope
+# Scope Guard
 
 **Autonomy, within boundaries.**
 
 Local-first security companion for AI coding agents (Cursor, Claude Code, Codex).  
+Product / dist name: **Scope Guard** (`scope-guard`). CLI: **`scope`**.  
 The mascot is **Scope** — a knight looking through a scope. Apache 2.0.
 
 ## Install
@@ -12,7 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.s
 scope init
 ```
 
-(`pipx install "git+https://github.com/BeqaKs/Scope.git"` works today. Homebrew: `brew install beqaks/scope/scope` after the tap is published — see [`docs/INSTALL.md`](docs/INSTALL.md).)
+(`pipx install "git+https://github.com/BeqaKs/Scope.git"` works today. Homebrew: `brew install beqaks/tap/scope-guard` after the tap ships — see [`docs/INSTALL.md`](docs/INSTALL.md). Current version: `1.0.0rc1`.)
 
 ## Quick start (dev checkout)
 

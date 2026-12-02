@@ -321,9 +321,10 @@ docs/VERIFICATION_LOG.md  # Mac UX checklist entries
 | D036 | Phase 6 UX = severity + watch + pixel knight menu bar (no fintech chrome) |
 | D037 | Severity schema + derive-on-read; no LLM |
 | D038 | Local follow/JSONL read-only API; no default network listener |
-| D039 | Easy Mac install: `scope-guard` dist, brew formula/tap prep, `scope init`, install.sh |
-| D039 | Swift only on Beqa’s Mac |
+| D039 | Easy Mac install: Scope Guard / `scope-guard`, `homebrew-tap`, `scope init`, install.sh |
 | D040 | Pixel knight is the product mascot; assets versioned under `assets/knight/` |
+| D041 | PyPI Trusted Publishing (OIDC): rc→TestPyPI, final→PyPI; no API tokens |
+| — | Swift menu bar only on Beqa’s Mac (see D036) |
 
 ## Exit (this planning delivery)
 

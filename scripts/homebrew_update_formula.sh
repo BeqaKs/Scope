@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Regenerate Formula/scope.rb url + sha256 from a GitHub tag tarball.
+# Regenerate Formula/scope-guard.rb url + sha256 from a GitHub tag tarball.
 # Does NOT create tags or releases — pass an existing tag Beqa already cut.
+# Does NOT push to BeqaKs/homebrew-tap — Beqa copies/pushes the formula.
 #
 # Usage:
-#   bash scripts/homebrew_update_formula.sh v0.4.0
-#   bash scripts/homebrew_update_formula.sh v0.4.0 /path/to/homebrew-scope/Formula/scope.rb
+#   bash scripts/homebrew_update_formula.sh v1.0.0rc1
+#   bash scripts/homebrew_update_formula.sh v1.0.0 /path/to/homebrew-tap/Formula/scope-guard.rb
 set -euo pipefail
 
-TAG="${1:?usage: $0 vX.Y.Z [formula_path]}"
-FORMULA="${2:-Formula/scope.rb}"
+TAG="${1:?usage: $0 vX.Y.Z[rcN] [formula_path]}"
+FORMULA="${2:-Formula/scope-guard.rb}"
 REPO="${SCOPE_GITHUB_REPO:-BeqaKs/Scope}"
 URL="https://github.com/${REPO}/archive/refs/tags/${TAG}.tar.gz"
 VERSION="${TAG#v}"
@@ -38,14 +39,13 @@ replace() {
 replace url "$URL"
 replace sha256 "$SHA"
 
-# Keep desc/homepage; bump implied version comment if present.
-if grep -q 'v[0-9]' "$FORMULA"; then
-  if sed --version >/dev/null 2>&1; then
-    sed -i -E "s|v[0-9]+\\.[0-9]+\\.[0-9]+|${TAG}|g" "$FORMULA"
-  else
-    sed -i '' -E "s|v[0-9]+\\.[0-9]+\\.[0-9]+|${TAG}|g" "$FORMULA"
-  fi
+# Refresh tag strings in comments / example urls (PEP 440 rc tags included).
+if sed --version >/dev/null 2>&1; then
+  sed -i -E "s|v[0-9]+\\.[0-9]+\\.[0-9]+(rc[0-9]+)?|${TAG}|g" "$FORMULA"
+else
+  sed -i '' -E "s|v[0-9]+\\.[0-9]+\\.[0-9]+(rc[0-9]+)?|${TAG}|g" "$FORMULA"
 fi
 
 echo "Updated ${FORMULA} for ${TAG} (package version ${VERSION})."
-echo "Next: copy Formula/scope.rb into BeqaKs/homebrew-scope and push that tap."
+echo "Next (Beqa only): copy into BeqaKs/homebrew-tap and push that tap when ready."
+echo "  Install line: brew install beqaks/tap/scope-guard"

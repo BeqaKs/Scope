@@ -66,7 +66,7 @@ See [`PHASE6_PLAN.md`](./PHASE6_PLAN.md) and [`SEVERITY.md`](./SEVERITY.md).
 Identity: **Scope** — a pixel-art knight looking through a scope (OSS, playful motion) — **not** bold fintech chrome. Art deferred; **6c not a blocker**.
 
 - [x] **6a** Severity levels + `docs/SEVERITY.md` + JSONL fields + derive-on-read + `severity.toml` + `scope activity --min-severity` (lab unit-tested; review stop)
-- [x] **Pre-6b install packaging (D039):** `scope-guard` dist name, Homebrew formula template + regen script, `install.sh`, `scope init`, INSTALL docs (tap/tag/PyPI still need Beqa one-time steps)
+- [x] **Pre-6b install packaging (D039/D041):** Scope Guard / `scope-guard`, `1.0.0rc1`, `Formula/scope-guard.rb` for `beqaks/tap`, Trusted Publishing workflow, INSTALL docs (Beqa still cuts tags, pushes tap, configures PyPI publishers)
 - [ ] **6a review gate** ← Beqa reviews 6a before 6b
 - [ ] **6b** `scope watch` (Textual) — live feed, filters, ASCII/pixel knight idle + shield on deny
 - [ ] **6c** Pixel-art assets (deferred / non-blocking; Beqa sources art)

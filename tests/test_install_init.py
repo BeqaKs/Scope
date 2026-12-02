@@ -11,14 +11,17 @@ from scope.cli.main import app
 from scope.cli.init_flow import DetectedAgent, choose_adapters, detect_agents
 from scope.adapters.base import AdapterId
 from scope.config.paths import scope_paths
+from scope import __version__
 
 runner = CliRunner()
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_pyproject_dist_name_is_scope_guard() -> None:
+def test_pyproject_dist_name_and_rc_version() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["project"]["name"] == "scope-guard"
+    assert data["project"]["version"] == "1.0.0rc1"
+    assert __version__ == "1.0.0rc1"
     assert data["project"]["requires-python"] == ">=3.11"
     scripts = data["project"]["scripts"]
     assert scripts["scope"] == "scope.cli.main:app"
@@ -28,16 +31,32 @@ def test_pyproject_dist_name_is_scope_guard() -> None:
 
 
 def test_formula_and_install_scripts_exist() -> None:
-    formula = (ROOT / "Formula" / "scope.rb").read_text(encoding="utf-8")
-    assert "class Scope < Formula" in formula
+    assert not (ROOT / "Formula" / "scope.rb").exists()
+    formula = (ROOT / "Formula" / "scope-guard.rb").read_text(encoding="utf-8")
+    assert "class ScopeGuard < Formula" in formula
+    assert "beqaks/tap/scope-guard" in formula
     assert "REPLACE_WITH_RELEASE_TARBALL_SHA256" in formula
     assert "virtualenv_create" in formula
+    assert "v1.0.0rc1" in formula
     install = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
     assert "pipx" in install and "uv tool" in install
-    assert "brew install" in install
+    assert "beqaks/tap" in install
+    assert "scope-guard" in install
     assert "sudo " not in install and "\nsudo" not in install
     updater = (ROOT / "scripts" / "homebrew_update_formula.sh").read_text(encoding="utf-8")
+    assert "scope-guard.rb" in updater
+    assert "homebrew-tap" in updater
     assert "sha256" in updater
+
+
+def test_release_workflow_trusted_publishing() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "pypa/gh-action-pypi-publish" in workflow
+    assert "id-token: write" in workflow
+    assert "test.pypi.org" in workflow
+    assert "contains(github.ref_name, 'rc')" in workflow
+    assert "PYPI_API_TOKEN" not in workflow
+    assert "password:" not in workflow
 
 
 def test_choose_adapters_yes_uses_detected() -> None:
