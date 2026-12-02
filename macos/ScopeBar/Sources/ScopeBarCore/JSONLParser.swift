@@ -53,7 +53,8 @@ public enum JSONLParser {
             path: string(obj["path"]),
             command: string(obj["command"]),
             permission: permission,
-            blocked: blocked
+            blocked: blocked,
+            toolName: string(obj["tool_name"])
         )
     }
 
