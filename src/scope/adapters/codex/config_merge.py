@@ -7,6 +7,7 @@ Scope only tightens. Surgical text edits preserve unrelated keys and comments.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -130,3 +131,41 @@ def apply_profile_to_toml(text: str, profile: ProfileName) -> tuple[str, list[st
 def write_toml(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+
+
+# Codex /hooks trust writes [hooks.state."<hooks.json>:pre_tool_use:g:h"] into
+# config.toml (D035). That is expected drift for Scope's own hook — strip it
+# before rollback conflict hashing; other edits still conflict.
+# No DOTALL: table body is line-oriented so the next [section] is not swallowed.
+_HOOKS_STATE_TABLE_RE = re.compile(
+    r"(?m)^[ \t]*\[hooks\.state\.(?:\"([^\"]+)\"|'([^']+)')\][ \t]*\n"
+    r"(?:(?!^[ \t]*\[)[^\n]*\n)*"
+)
+
+
+def strip_hooks_state_keys_with_prefix(text: str, key_prefix: str) -> str:
+    """Remove ``[hooks.state."…"]`` tables whose key starts with ``key_prefix``."""
+
+    def _keep(match: re.Match[str]) -> str:
+        key = match.group(1) if match.group(1) is not None else match.group(2)
+        if key is not None and key.startswith(key_prefix):
+            return ""
+        return match.group(0)
+
+    return _HOOKS_STATE_TABLE_RE.sub(_keep, text)
+
+
+def strip_scope_hook_trust_blocks(config_text: str, hooks_path: Path) -> str:
+    """Drop trust/state blocks for Scope PreToolUse handlers on this hooks.json."""
+    resolved = hooks_path if hooks_path.is_absolute() else hooks_path.resolve()
+    prefix = f"{resolved}:pre_tool_use:"
+    return strip_hooks_state_keys_with_prefix(config_text, prefix)
+
+
+def hash_config_ignoring_scope_hook_trust(config_text: str, hooks_path: Path) -> str:
+    """SHA-256 of config with Scope ``hooks.state`` trust tables removed (D035)."""
+    stripped = strip_scope_hook_trust_blocks(config_text, hooks_path)
+    # Trust tables are usually appended; trimming trailing blank lines restores
+    # the post-setup file that last_applied hashed (single trailing newline).
+    normalized = stripped.rstrip("\n") + ("\n" if stripped.strip() else "")
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()

@@ -47,11 +47,18 @@ def codex_status_rows(paths: ScopePaths) -> list[StatusRow]:
         policy_detail = "no Scope PreToolUse hook"
         agent_policy = CoverageLabel.UNSUPPORTED
     elif trust_active:
-        hook_label = CoverageLabel.CONFIGURED_UNVERIFIED
-        hook_detail = trust.detail
-        policy_label = CoverageLabel.CONFIGURED_UNVERIFIED
+        # Live Mac baseline: VERIFICATION_LOG 2026-12-02 @ e99afe1 (when trusted).
+        hook_label = CoverageLabel.ENFORCED_VERIFIED
+        hook_detail = (
+            f"{trust.detail}; live-verified on macOS 2026-12-02 "
+            "(Bash sensitive/outside deny + in-workspace apply_patch allow; "
+            "see docs/VERIFICATION_LOG.md); native Codex sandbox still provider-owned"
+        )
+        policy_label = CoverageLabel.ENFORCED_VERIFIED
         policy_detail = (
-            "trusted_hash matches; live CLI enforcement still unverified"
+            "trusted_hash matches; live-verified on macOS for sensitive read / "
+            "outside write / in-workspace apply_patch (VERIFICATION_LOG); "
+            "untrusted installs stay INACTIVE"
         )
         agent_policy = CoverageLabel.ADVISORY
     else:
@@ -59,7 +66,8 @@ def codex_status_rows(paths: ScopePaths) -> list[StatusRow]:
         hook_detail = trust.detail
         policy_label = CoverageLabel.FAILED
         policy_detail = (
-            "INACTIVE: Codex skips untrusted/stale Scope hooks — trust via /hooks"
+            "INACTIVE: Codex skips untrusted/stale Scope hooks — trust via /hooks "
+            "(live-verified path requires trust; see docs/VERIFICATION_LOG.md)"
         )
         agent_policy = CoverageLabel.FAILED
 

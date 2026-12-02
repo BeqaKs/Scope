@@ -54,10 +54,11 @@ See [`PHASE3_PLAN.md`](./PHASE3_PLAN.md).
 - [x] Claude Code adapter (PreToolUse merge, preserve deny/ask, rollback fixtures)
 - [x] Codex adapter (detect CLI+app; tighten-only config.toml; optional hooks)
 - [x] Standardized events + COMPATIBILITY multi-adapter matrix
-- [x] Fake-HOME scenarios (`p4.*`); live CLI sessions SKIP pending Mac review
+- [x] Fake-HOME scenarios (`p4.*`); live sessions recorded in [`VERIFICATION_LOG.md`](./VERIFICATION_LOG.md)
 - [x] D033: Codex `/hooks` trust detection + apply_patch matcher/parse (fixture-tested)
 - [x] D034: HooksFile-shaped `hooks.json` + `statusMessage` (fixture-tested)
-- [ ] **Human review gate** ← live Codex 0.173 retest on Beqa Mac (HooksFile + trust)
+- [x] D035: Codex rollback ignores Scope `hooks.state` trust drift
+- [x] **Human review gate** (2026-12-02 Beqa Mac @ `e99afe1`: Codex 0.173 trusted hook denied `~/.ssh` + outside write, allowed in-workspace `apply_patch`; Claude Code 2.1.259 denied protected/outside writes, allowed in-workspace write — see VERIFICATION_LOG)
 
 ## Phase 5 — After adoption
 

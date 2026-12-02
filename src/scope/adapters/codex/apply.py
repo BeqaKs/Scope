@@ -195,6 +195,7 @@ class CodexRollbackConflictError(RuntimeError):
 
 
 def detect_codex_rollback_conflicts(paths: ScopePaths) -> list[str]:
+    from scope.adapters.codex.config_merge import hash_config_ignoring_scope_hook_trust
     from scope.config.manifest import load_last_applied_hashes
 
     expected = load_last_applied_hashes(paths)
@@ -203,8 +204,16 @@ def detect_codex_rollback_conflicts(paths: ScopePaths) -> list[str]:
     if HASH_CONFIG in expected:
         if not layout.config_path.is_file():
             conflicts.append(HASH_CONFIG)
-        elif hashlib.sha256(layout.config_path.read_bytes()).hexdigest() != expected[HASH_CONFIG]:
-            conflicts.append(HASH_CONFIG)
+        else:
+            current = layout.config_path.read_text(encoding="utf-8")
+            raw_hash = hashlib.sha256(current.encode("utf-8")).hexdigest()
+            if raw_hash != expected[HASH_CONFIG]:
+                # /hooks trust writes Scope hooks.state — expected; not a conflict.
+                if (
+                    hash_config_ignoring_scope_hook_trust(current, layout.hooks_path)
+                    != expected[HASH_CONFIG]
+                ):
+                    conflicts.append(HASH_CONFIG)
     if HASH_HOOKS in expected:
         if not layout.hooks_path.is_file():
             conflicts.append(HASH_HOOKS)

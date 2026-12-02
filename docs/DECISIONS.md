@@ -202,3 +202,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Live Mac on 7b725f5: Scope wrote `PreToolUse` at the **top level** of `~/.codex/hooks.json`. Codex 0.173 parses that file as `HooksFile` (`deny_unknown_fields`; only `description` + `hooks`). Parse failed; `/hooks` showed only an Issues warning; the hook could never be trusted.
 - **Decision:** Always write/merge under `{"hooks":{"PreToolUse":[...]}}`. Preserve `description` and other events. Migrate legacy top-level Scope files on setup; rollback restores the pre-setup bytes. Set handler `statusMessage: "Scope guard"` (valid 0.173 field; included in `NormalizedHookIdentity` / trust hash). Doctor validates HooksFile shape and **fails** on unknown top-level keys. Setup next-steps: `/hooks` → PreToolUse → select **Scope guard** → confirm `run_codex_guard` → trust.
 - **Date:** 2026-12-02
+
+## D035 — Codex rollback ignores Scope hooks.state trust drift
+
+- **Context:** After `/hooks` trust, Codex writes `[hooks.state."<hooks.json>:pre_tool_use:0:0"]` (`trusted_hash`, `enabled`) into `config.toml`. `scope rollback --adapter codex` then exited 2 (“config changed after Scope’s last apply”).
+- **Decision:** Conflict detection hashes `config.toml` with Scope-owned `hooks.state` keys (prefix `{hooks.json}:pre_tool_use:`) removed. That drift alone does not require `--force`; restore still replaces the file from backup (trust block goes away). Any other edit (including non-Scope `hooks.state` keys) still conflicts and needs `--force`.
+- **Date:** 2026-12-02

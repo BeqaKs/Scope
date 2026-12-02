@@ -401,16 +401,21 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
                 )
             )
         if ok_x and shape_ok:
-            trust_label = (
-                CoverageLabel.CONFIGURED_UNVERIFIED
-                if trust.is_active
-                else CoverageLabel.FAILED
-            )
+            if trust.is_active:
+                trust_label = CoverageLabel.ENFORCED_VERIFIED
+                trust_detail = (
+                    f"{trust.detail}; live-verified on macOS 2026-12-02 "
+                    "(see docs/VERIFICATION_LOG.md); native Codex sandbox still "
+                    "provider-owned"
+                )
+            else:
+                trust_label = CoverageLabel.FAILED
+                trust_detail = trust.detail
             checks.append(
                 DoctorCheck(
                     "codex_hook_trust",
                     trust_label,
-                    trust.detail,
+                    trust_detail,
                 )
             )
         elif ok_x and not shape_ok:
