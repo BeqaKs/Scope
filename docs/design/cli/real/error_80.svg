@@ -1,0 +1,70 @@
+<svg class="rich-terminal" viewBox="0 0 994 123.19999999999999" xmlns="http://www.w3.org/2000/svg">
+    <!-- Generated with Rich https://www.textualize.io -->
+    <style>
+
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Regular"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Regular.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Regular.woff") format("woff");
+        font-style: normal;
+        font-weight: 400;
+    }
+    @font-face {
+        font-family: "Fira Code";
+        src: local("FiraCode-Bold"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff2/FiraCode-Bold.woff2") format("woff2"),
+                url("https://cdnjs.cloudflare.com/ajax/libs/firacode/6.2.0/woff/FiraCode-Bold.woff") format("woff");
+        font-style: bold;
+        font-weight: 700;
+    }
+
+    .terminal-529124170-matrix {
+        font-family: Fira Code, monospace;
+        font-size: 20px;
+        line-height: 24.4px;
+        font-variant-east-asian: full-width;
+    }
+
+    .terminal-529124170-title {
+        font-size: 18px;
+        font-weight: bold;
+        font-family: arial;
+    }
+
+    .terminal-529124170-r1 { fill: #eb544a;font-weight: bold }
+.terminal-529124170-r2 { fill: #ebebeb }
+.terminal-529124170-r3 { fill: #9e9e9e }
+.terminal-529124170-r4 { fill: #6b6b6b }
+.terminal-529124170-r5 { fill: #ebebeb;font-weight: bold }
+    </style>
+
+    <defs>
+    <clipPath id="terminal-529124170-clip-terminal">
+      <rect x="0" y="0" width="975.0" height="72.19999999999999" />
+    </clipPath>
+    <clipPath id="terminal-529124170-line-0">
+    <rect x="0" y="1.5" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-529124170-line-1">
+    <rect x="0" y="25.9" width="976" height="24.65"/>
+            </clipPath>
+    </defs>
+
+    <rect fill="#1c1c1f" stroke="rgba(255,255,255,0.35)" stroke-width="1" x="1" y="1" width="992" height="121.2" rx="8"/><text class="terminal-529124170-title" fill="#ebebeb" text-anchor="middle" x="496" y="27">scope&#160;·&#160;error&#160;·&#160;80</text>
+            <g transform="translate(26,22)">
+            <circle cx="0" cy="0" r="7" fill="#ff5f57"/>
+            <circle cx="22" cy="0" r="7" fill="#febc2e"/>
+            <circle cx="44" cy="0" r="7" fill="#28c840"/>
+            </g>
+        
+    <g transform="translate(9, 41)" clip-path="url(#terminal-529124170-clip-terminal)">
+    
+    <g class="terminal-529124170-matrix">
+    <text class="terminal-529124170-r1" x="0" y="20" textLength="390.4" clip-path="url(#terminal-529124170-line-0)">ERROR&#160;&#160;No&#160;such&#160;command&#160;&#x27;nosuch&#x27;.</text><text class="terminal-529124170-r2" x="976" y="20" textLength="12.2" clip-path="url(#terminal-529124170-line-0)">
+</text><text class="terminal-529124170-r3" x="0" y="44.4" textLength="390.4" clip-path="url(#terminal-529124170-line-1)">Scope&#160;doesn&#x27;t&#160;know&#160;that&#160;command.</text><text class="terminal-529124170-r2" x="976" y="44.4" textLength="12.2" clip-path="url(#terminal-529124170-line-1)">
+</text><text class="terminal-529124170-r4" x="0" y="68.8" textLength="61" clip-path="url(#terminal-529124170-line-2)">Fix:&#160;</text><text class="terminal-529124170-r5" x="61" y="68.8" textLength="146.4" clip-path="url(#terminal-529124170-line-2)">scope&#160;--help</text><text class="terminal-529124170-r2" x="976" y="68.8" textLength="12.2" clip-path="url(#terminal-529124170-line-2)">
+</text>
+    </g>
+    </g>
+</svg>
