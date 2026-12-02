@@ -99,17 +99,31 @@ public struct DoctorSnapshot: Equatable, Sendable {
     public var anyInactive: Bool
     public var agents: [AgentStatus]
     public var checks: [[String: String]]
+    /// True when the doctor result could not be obtained/parsed (CLI missing, too old, timeout).
+    /// This is *not* the same as inactive protection.
+    public var unknown: Bool
+    public var hint: String?
+
+    public static let cliTooOldHint = "Scope CLI too old or doctor --json unavailable"
 
     public init(
         ok: Bool = true,
         anyInactive: Bool = false,
         agents: [AgentStatus] = [],
-        checks: [[String: String]] = []
+        checks: [[String: String]] = [],
+        unknown: Bool = false,
+        hint: String? = nil
     ) {
         self.ok = ok
         self.anyInactive = anyInactive
         self.agents = agents
         self.checks = checks
+        self.unknown = unknown
+        self.hint = hint
+    }
+
+    public static func unknownState(hint: String = DoctorSnapshot.cliTooOldHint) -> DoctorSnapshot {
+        DoctorSnapshot(ok: false, anyInactive: false, unknown: true, hint: hint)
     }
 }
 

@@ -32,20 +32,22 @@ public enum JSONLParser {
 
     public static func event(from obj: [String: Any]) -> ActivityEvent {
         let permission = string(obj["permission"]) ?? string(obj["effect"])
+        // Same outcome rules as severity.py `_event_outcome`.
+        let outcome = SeverityClassifier.outcome(of: obj)
         let blocked =
             (bool(obj["blocked"]) ?? false)
-            || permission == "deny"
-            || string(obj["action"]) == "refuse"
-            || (bool(obj["ok"]) == false)
-        let severity =
-            Severity.parse(string(obj["severity"]))
-            ?? (blocked ? .medium : .harmless)
+            || ["deny", "refuse", "error"].contains(outcome)
+        // Stored severity wins; otherwise derive from rule_id/outcome like severity.py
+        // (burst escalation and severity.toml overrides are not reproduced here).
+        let stored = Severity.parse(string(obj["severity"]))
+        let derived = stored == nil ? SeverityClassifier.classify(obj) : nil
+        let severity = stored ?? derived?.severity ?? .harmless
         return ActivityEvent(
             ts: string(obj["ts"]),
             type: string(obj["type"]),
             adapter: string(obj["adapter"]) ?? string(obj["agent"]),
             severity: severity,
-            severityReason: string(obj["severity_reason"]),
+            severityReason: string(obj["severity_reason"]) ?? derived?.reason,
             ruleId: string(obj["rule_id"]),
             reason: string(obj["reason"]) ?? string(obj["detail"]) ?? string(obj["user_message"]),
             path: string(obj["path"]),

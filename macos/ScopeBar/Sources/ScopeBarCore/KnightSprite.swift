@@ -14,19 +14,22 @@ public enum KnightSprite {
         public var block: [String]
         public var severe: [String]
         public var inactive: [String]
+        public var unknown: [String]
 
         public init(
             idle: [String] = ["shield.lefthalf.filled", "shield", "shield.lefthalf.filled", "shield"],
             allow: [String] = ["shield", "checkmark.shield", "shield"],
             block: [String] = ["shield", "shield.righthalf.filled", "lock.shield", "shield.righthalf.filled"],
             severe: [String] = ["exclamationmark.shield.fill", "shield.fill", "exclamationmark.shield.fill", "shield.fill"],
-            inactive: [String] = ["shield.slash", "moon.zzz"]
+            inactive: [String] = ["shield.slash"],
+            unknown: [String] = ["questionmark.circle"]
         ) {
             self.idle = idle
             self.allow = allow
             self.block = block
             self.severe = severe
             self.inactive = inactive
+            self.unknown = unknown
         }
     }
 
@@ -40,6 +43,7 @@ public enum KnightSprite {
         case .block: list = frames.block
         case .severityFlash: list = frames.severe
         case .inactive: list = frames.inactive
+        case .unknown: list = frames.unknown
         }
         guard !list.isEmpty else { return "shield" }
         return list[presentation.frameIndex % list.count]
@@ -62,7 +66,8 @@ public enum KnightSprite {
             allow: names("allow"),
             block: names("block"),
             severe: names("severe"),
-            inactive: names("inactive")
+            inactive: names("inactive").isEmpty ? ["shield.slash"] : names("inactive"),
+            unknown: names("unknown").isEmpty ? ["questionmark.circle"] : names("unknown")
         )
         if loaded.idle.isEmpty { return nil }
         return loaded
