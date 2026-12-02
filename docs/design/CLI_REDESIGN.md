@@ -1,6 +1,6 @@
 # Scope CLI redesign (design review)
 
-**Status:** design only — no `src/` changes yet.  
+**Status:** implemented in `src/scope/ui` (D046). Real renders: `docs/design/cli/real/`.  
 **Reference:** ScopeBar at `ceb5706` (`macos/ScopeBar`: Theme, HeroCard, Humanizer, Sections).  
 **Mocks:** `docs/design/cli_mock.py` → `docs/design/cli/*.svg` (+ PNG).
 

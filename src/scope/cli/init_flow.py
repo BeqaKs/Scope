@@ -140,11 +140,17 @@ def run_init(
             typer.secho(line, fg=typer.colors.YELLOW)
 
     typer.echo("")
+    from scope.ui.render_init import render_init_success
+
+    render_init_success(results)
+
+    typer.echo("")
     typer.echo("Running scope doctor…")
-    from scope.verification.doctor import format_doctor, run_doctor
+    from scope.ui.render_doctor import render_doctor
+    from scope.verification.doctor import run_doctor
 
     checks = run_doctor(paths)
-    typer.echo(format_doctor(checks))
+    render_doctor(paths, checks)
     failed = [c for c in checks if c.label == CoverageLabel.FAILED]
     if failed:
         typer.secho(
@@ -152,9 +158,6 @@ def run_init(
             "(Codex hook trust INACTIVE until /hooks is normal).",
             fg=typer.colors.YELLOW,
         )
-    else:
-        typer.secho("Doctor: no failed checks.", fg=typer.colors.GREEN)
     if mismatch:
         typer.secho(mismatch, fg=typer.colors.RED, err=True)
-    typer.echo("Next: scope status && scope activity --min-severity medium")
     return results

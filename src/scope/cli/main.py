@@ -12,7 +12,6 @@ from scope import __version__
 from scope.adapters.base import (
     AdapterId,
     ApplyResult,
-    format_status_table,
     parse_adapter_id,
     parse_adapter_ids,
 )
@@ -29,6 +28,10 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+
+from scope.ui.render_error import install_error_formatter
+
+install_error_formatter()
 
 
 def _paths():
@@ -275,14 +278,17 @@ def setup_cmd(
 @app.command("status")
 def status_cmd(
     as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose",
+        "-v",
+        help="Also print the full capability matrix (honest coverage labels).",
+    ),
 ) -> None:
-    """Show honest agent / hook / OS coverage labels for each adapter."""
-    from scope.adapters.claude_code.detect import detect_claude
+    """Show Scope protection status (ScopeBar-aligned)."""
     from scope.adapters.claude_code.status import claude_status_rows
-    from scope.adapters.codex.detect import detect_codex
     from scope.adapters.codex.status import codex_status_rows
-    from scope.config.profiles import DEFAULT_PROFILE
-    from scope.enforcement.hardlinks import decide_hardlink_preflight
+    from scope.ui.render_status import render_status
     from scope.verification.status_json import status_payload
 
     paths = _paths()
@@ -290,66 +296,12 @@ def status_cmd(
         typer.echo(json.dumps(status_payload(paths), indent=2))
         return
 
-    state = load_state(paths)
-    layout = detect_cursor(paths)
-    claude = detect_claude(paths)
-    codex = detect_codex(paths)
-    typer.echo(f"Scope {__version__}")
-    typer.echo(f"HOME={paths.home}")
-    typer.echo(f"SCOPE_HOME={paths.scope_home}")
-    typer.echo(f"Cursor: {layout.user_dir} ({'present' if layout.present else 'missing'})")
-    typer.echo(
-        f"Claude: {claude.user_dir} ({'present' if claude.present else 'missing'}; "
-        f"cli={'yes' if claude.cli_path else 'no'})"
-    )
-    typer.echo(
-        f"Codex:  {codex.user_dir} ({'present' if codex.present else 'missing'}; "
-        f"cli={'yes' if codex.has_cli else 'no'}; app={'yes' if codex.has_app else 'no'})"
-    )
-    installed = sorted(state.adapters) if state and state.adapters else []
-    if state and not installed and state.adapter:
-        installed = [state.adapter]
-    detected = []
-    if layout.present:
-        detected.append("cursor")
-    if claude.present:
-        detected.append("claude_code")
-    if codex.present:
-        detected.append("codex")
-    if installed:
-        typer.echo(
-            f"Installed adapters: [{', '.join(installed)}] "
-            f"profile={state.profile.value if state else '?'} "
-            f"primary={state.adapter if state else '?'}"
-        )
-    else:
-        typer.echo("Installed adapters: (none)")
-    not_installed = [d for d in detected if d not in installed]
-    if not_installed:
-        typer.echo(f"Detected (not installed): [{', '.join(not_installed)}]")
-    typer.echo("")
     rows = [
         *cursor_status_rows(paths),
         *claude_status_rows(paths),
         *codex_status_rows(paths),
     ]
-    typer.echo(format_status_table(rows))
-    typer.echo("")
-    typer.echo(
-        "Labels: enforced-verified | configured-unverified | advisory | unsupported | failed"
-    )
-    profile = state.profile if state else DEFAULT_PROFILE
-    live = decide_hardlink_preflight(
-        workspace=Path.cwd(), home=paths.home, profile=profile
-    )
-    if live.result.hits:
-        color = typer.colors.RED if live.action == "refuse" else typer.colors.YELLOW
-        typer.secho(
-            f"Hardlink preflight ({live.action}) on cwd: {live.result.detail}",
-            fg=color,
-        )
-        for msg in live.messages[:5]:
-            typer.secho(f"  {msg}", fg=color)
+    render_status(paths, rows_matrix=rows, verbose=verbose)
 
 
 @app.command("profile")
@@ -728,7 +680,7 @@ def activity_cmd(
     ),
 ) -> None:
     """Show activity history from redacted JSONL (skips corrupt lines)."""
-    from scope.activity.query import format_activity_text, query_activity
+    from scope.activity.query import query_activity
     from scope.activity.severity import parse_severity
 
     paths = _paths()
@@ -762,7 +714,9 @@ def activity_cmd(
             )
         )
     else:
-        typer.echo(format_activity_text(result))
+        from scope.ui.render_activity import render_activity
+
+        render_activity(paths, result)
     if result.lines_bad:
         typer.secho(
             f"Skipped {result.lines_bad} corrupt JSONL line(s).",
@@ -823,10 +777,17 @@ def watch_cmd(
 def doctor_cmd(
     workspace: Path = typer.Option(Path.cwd(), "--workspace", "-w"),
     as_json: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose",
+        "-v",
+        help="Also print raw check ids (legacy table).",
+    ),
 ) -> None:
     """Inspect Scope install integrity with honest coverage labels."""
     from scope.core.labels import CoverageLabel
-    from scope.verification.doctor import format_doctor, run_doctor
+    from scope.ui.render_doctor import render_doctor
+    from scope.verification.doctor import run_doctor
     from scope.verification.status_json import doctor_payload
 
     paths = _paths()
@@ -844,7 +805,7 @@ def doctor_cmd(
         return
 
     checks = run_doctor(paths, workspace=workspace)
-    typer.echo(format_doctor(checks))
+    render_doctor(paths, checks, verbose=verbose)
     if mismatch:
         typer.secho(mismatch, fg=typer.colors.RED, err=True)
     # Exit non-zero only on FAILED checks (not advisory/unverified).
