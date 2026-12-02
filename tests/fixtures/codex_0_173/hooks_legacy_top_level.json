@@ -1,0 +1,13 @@
+{
+  "PreToolUse": [
+    {
+      "matcher": "Bash|shell|Shell",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "/tmp/.scope/hooks/run_codex_guard"
+        }
+      ]
+    }
+  ]
+}

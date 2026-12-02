@@ -56,7 +56,8 @@ See [`PHASE3_PLAN.md`](./PHASE3_PLAN.md).
 - [x] Standardized events + COMPATIBILITY multi-adapter matrix
 - [x] Fake-HOME scenarios (`p4.*`); live CLI sessions SKIP pending Mac review
 - [x] D033: Codex `/hooks` trust detection + apply_patch matcher/parse (fixture-tested)
-- [ ] **Human review gate** ← live Codex 0.173 retest on Beqa Mac (trust + apply_patch)
+- [x] D034: HooksFile-shaped `hooks.json` + `statusMessage` (fixture-tested)
+- [ ] **Human review gate** ← live Codex 0.173 retest on Beqa Mac (HooksFile + trust)
 
 ## Phase 5 — After adoption
 

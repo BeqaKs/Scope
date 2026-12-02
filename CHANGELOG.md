@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Fixed
+- **D034 Codex HooksFile shape:** write `hooks.PreToolUse` (not top-level);
+  migrate legacy files; `statusMessage: "Scope guard"`; doctor fails on
+  unknown top-level keys that Codex 0.173 cannot parse.
 - **D033 Codex hook trust + apply_patch:** `scope status`/`doctor` report
   Codex protection **INACTIVE** (`failed`) unless `hooks.state` `trusted_hash`
   matches the current `run_codex_guard` declaration. Matcher widened for
