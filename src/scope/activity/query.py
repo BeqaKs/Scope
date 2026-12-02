@@ -9,6 +9,12 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from scope.activity.redact import redact_obj
+from scope.activity.severity import (
+    Severity,
+    annotate_event,
+    load_severity_config,
+    meets_min_severity,
+)
 
 
 @dataclass
@@ -90,28 +96,44 @@ def query_activity(
     profile: str | None = None,
     limit: int = 200,
     event_type: str | None = None,
+    min_severity: str | Severity | None = None,
+    severity_config_path: Path | None = None,
+    derive_severity: bool = True,
 ) -> ActivityQueryResult:
     """Load activity events newest-last (file order), filter, cap at limit from the end."""
     since_dt = _parse_since(since)
     matched: list[dict[str, Any]] = []
     result = ActivityQueryResult()
+    cfg = load_severity_config(severity_config_path) if severity_config_path else None
+    # First pass collect for burst context when deriving.
+    raw_ok: list[dict[str, Any]] = []
     for _line_no, event in iter_activity_lines(path):
         result.lines_total += 1
         if event is None:
             result.lines_bad += 1
             continue
         result.lines_ok += 1
+        raw_ok.append(event)
+
+    for event in raw_ok:
+        annotated = (
+            annotate_event(event, config=cfg, recent=raw_ok)
+            if derive_severity
+            else dict(event)
+        )
         if since_dt is not None:
-            ts = _event_ts(event)
+            ts = _event_ts(annotated)
             if ts is None or ts < since_dt:
                 continue
-        if blocked_only and not _is_blocked(event):
+        if blocked_only and not _is_blocked(annotated):
             continue
-        if profile and str(event.get("profile") or "") != profile:
+        if profile and str(annotated.get("profile") or "") != profile:
             continue
-        if event_type and str(event.get("type") or "") != event_type:
+        if event_type and str(annotated.get("type") or "") != event_type:
             continue
-        matched.append(event)
+        if min_severity and not meets_min_severity(annotated, min_severity):
+            continue
+        matched.append(annotated)
 
     if limit > 0 and len(matched) > limit:
         result.truncated = True
@@ -126,10 +148,13 @@ def format_activity_text(result: ActivityQueryResult) -> str:
         ts = event.get("ts", "?")
         etype = event.get("type", "?")
         evidence = event.get("evidence", "?")
+        severity = event.get("severity") or ""
         permission = event.get("permission") or event.get("effect") or ""
         rule = event.get("rule_id") or ""
         reason = event.get("reason") or event.get("detail") or event.get("user_message") or ""
         bits = [str(ts), str(etype), f"evidence={evidence}"]
+        if severity:
+            bits.append(f"severity={severity}")
         if permission:
             bits.append(str(permission))
         if rule:
