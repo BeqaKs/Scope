@@ -1,7 +1,7 @@
 # Scope — Phase 6 Plan (UX)
 
-**Status:** plan only — awaiting Beqa review before any product code.  
-**Design direction (Beqa, 2026-12-02):** **not** bold fintech. Scope’s face is a **pixel-art guardian/knight with a shield**, with real motion — playful, memorable, OSS-friendly.
+**Status:** plan **approved** (Beqa). **6a implemented** — stop for 6a review before 6b.  
+**Design direction (Beqa, 2026-12-02):** **not** bold fintech. Mascot is simply **Scope** — a pixel-art knight looking through a scope — playful, memorable, OSS-friendly. Art deferred (Beqa sources); **6c is not a blocker**. Priorities: **6a → 6b → 6d**.
 
 Phases 0–4 are shipped (live Mac gate 2026-12-02). Phase 5 stays after-adoption backlog. Phase 6 is local UX on the existing deterministic core.
 

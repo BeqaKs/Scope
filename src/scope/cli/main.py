@@ -632,11 +632,24 @@ def activity_cmd(
     profile: Optional[str] = typer.Option(None, "--profile", help="Filter by profile field."),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON array of events."),
     limit: int = typer.Option(200, "--limit", help="Max events (from end of match set)."),
+    min_severity: Optional[str] = typer.Option(
+        None,
+        "--min-severity",
+        help="Only events at this severity or higher: harmless|medium|high|severe.",
+    ),
 ) -> None:
     """Show activity history from redacted JSONL (skips corrupt lines)."""
     from scope.activity.query import format_activity_text, query_activity
+    from scope.activity.severity import parse_severity
 
     paths = _paths()
+    if min_severity is not None and parse_severity(min_severity) is None:
+        typer.secho(
+            "Invalid --min-severity; use harmless|medium|high|severe",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1)
     log_path = paths.logs_dir / "activity.jsonl"
     result = query_activity(
         log_path,
@@ -644,6 +657,8 @@ def activity_cmd(
         blocked_only=blocked,
         profile=profile,
         limit=limit,
+        min_severity=min_severity,
+        severity_config_path=paths.scope_home / "severity.toml",
     )
     if as_json:
         typer.echo(
@@ -674,9 +689,17 @@ def log_cmd(
     profile: Optional[str] = typer.Option(None, "--profile"),
     as_json: bool = typer.Option(False, "--json"),
     limit: int = typer.Option(200, "--limit"),
+    min_severity: Optional[str] = typer.Option(None, "--min-severity"),
 ) -> None:
     """Alias for `scope activity`."""
-    activity_cmd(since=since, blocked=blocked, profile=profile, as_json=as_json, limit=limit)
+    activity_cmd(
+        since=since,
+        blocked=blocked,
+        profile=profile,
+        as_json=as_json,
+        limit=limit,
+        min_severity=min_severity,
+    )
 
 
 @app.command("doctor")

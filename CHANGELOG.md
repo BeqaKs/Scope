@@ -2,10 +2,14 @@
 
 ## Unreleased
 
+### Added
+- **Phase 6a severity** (`docs/SEVERITY.md`, D037): deterministic
+  `harmless|medium|high|severe` on activity events; derive-on-read for old
+  JSONL; optional `~/.scope/severity.toml`; `scope activity --min-severity`.
+
 ### Changed
-- **Phase 6 UX plan** (`docs/PHASE6_PLAN.md`) — severity, `scope watch`, macOS
-  menu bar with **pixel-art knight** mascot (not fintech chrome); awaiting
-  review (docs only, no product code yet).
+- **Phase 6 UX plan** approved — mascot name **Scope** (knight + scope);
+  art deferred; priorities 6a → 6b → 6d.
 
 ### Fixed
 - **D035 Codex rollback + `/hooks` trust:** `hooks.state` for Scope’s own

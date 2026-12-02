@@ -209,9 +209,14 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** Conflict detection hashes `config.toml` with Scope-owned `hooks.state` keys (prefix `{hooks.json}:pre_tool_use:`) removed. That drift alone does not require `--force`; restore still replaces the file from backup (trust block goes away). Any other edit (including non-Scope `hooks.state` keys) still conflicts and needs `--force`.
 - **Date:** 2026-12-02
 
-## D036 — Phase 6 UX plan (pixel knight) — pending approval
+## D036 — Phase 6 UX plan (pixel knight) — approved
 
-- **Context:** After Phase 4 live gate, Beqa wants polished UX: severity, `scope watch`, and a macOS menu bar app. Design direction (2026-12-02): **pixel-art guardian/knight with shield** and real motion — playful OSS identity, **not** bold fintech UI.
-- **Decision (plan):** Proceed only after review of [`PHASE6_PLAN.md`](./PHASE6_PLAN.md). Severity is deterministic in Python (no ML/LLM); UIs read local JSONL/follow only (**no default network listener**); menu bar uses animated pixel knight states (incl. inactive when doctor reports INACTIVE); Swift builds/signing on Beqa’s Mac only. Sub-phases **6a→6e**, review stop at each boundary.
+- **Context:** After Phase 4 live gate, Beqa wants polished UX: severity, `scope watch`, and a macOS menu bar app. Design direction (2026-12-02): **pixel-art knight looking through a scope** (mascot name: **Scope**; no separate name) — playful OSS identity, **not** bold fintech UI. Art deferred (Beqa sources later); **6c is not a blocker**. Priorities: 6a → 6b → 6d.
+- **Decision:** Implement per [`PHASE6_PLAN.md`](./PHASE6_PLAN.md) / [`SEVERITY.md`](./SEVERITY.md). Severity is deterministic in Python (no ML/LLM); UIs read local JSONL/follow only (**no default network listener**); Swift builds/signing on Beqa’s Mac only. Sub-phases stop for review.
 - **Date:** 2026-12-02
-- **Status:** awaiting Beqa approval before implementation
+- **Status:** plan approved; 6a implementing
+
+## D037 — Activity severity levels (Phase 6a)
+
+- **Decision:** Every activity event is classified `harmless` | `medium` | `high` | `severe` via `scope.activity.severity` (see [`SEVERITY.md`](./SEVERITY.md)). Writers add `severity`, `severity_reason`, `severity_version=1`. Readers **derive on read** for legacy JSONL. Optional validated `~/.scope/severity.toml` (`[rules]`, `[burst]`). Escalations: exfil-shape regex → severe; ≥5 highs / 10m / adapter → `burst_high`. `scope activity --min-severity` filters. No LLM.
+- **Date:** 2026-12-02

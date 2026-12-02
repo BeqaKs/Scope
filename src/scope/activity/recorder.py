@@ -9,16 +9,38 @@ from pathlib import Path
 from typing import Any
 
 from scope.activity.redact import redact_obj
+from scope.activity.severity import (
+    annotate_event,
+    default_severity_config,
+    load_severity_config,
+    read_recent_high_events,
+)
 from scope.core.models import EvidenceKind
 
 
 class ActivityRecorder:
-    def __init__(self, path: Path) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        severity_config_path: Path | None = None,
+    ) -> None:
         self.path = path
+        self._severity_config_path = severity_config_path
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:  # pragma: no cover - extremely rare
             print(f"scope: activity log dir unavailable: {exc}", file=sys.stderr)
+
+    def _severity_config(self):
+        if self._severity_config_path is not None:
+            return load_severity_config(self._severity_config_path)
+        # Default: sibling of logs dir → ~/.scope/severity.toml
+        try:
+            scope_home = self.path.parent.parent
+            return load_severity_config(scope_home / "severity.toml")
+        except Exception:  # noqa: BLE001
+            return default_severity_config()
 
     def emit(
         self,
@@ -30,12 +52,17 @@ class ActivityRecorder:
         """Append one event. Never raises to callers (logging fail-open)."""
         try:
             ev = evidence.value if isinstance(evidence, EvidenceKind) else str(evidence)
-            record = {
+            record: dict[str, Any] = {
                 "ts": datetime.now(timezone.utc).isoformat(),
                 "type": event_type,
                 "evidence": ev,
                 **redact_obj(fields),
             }
+            cfg = self._severity_config()
+            recent = read_recent_high_events(
+                self.path, window_minutes=cfg.burst_window_minutes
+            )
+            record = annotate_event(record, config=cfg, recent=recent, overwrite=True)
             with self.path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
         except OSError as exc:
