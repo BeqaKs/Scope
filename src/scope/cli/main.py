@@ -97,14 +97,29 @@ def _echo_apply_result(result: ApplyResult, *, wrap_shell: bool, rebuild_runtime
         typer.echo("Created:         adapter config directory")
 
 
+def _version_flag(value: bool) -> None:
+    if value:
+        typer.echo(__version__)
+        raise typer.Exit()
+
+
 @app.callback()
-def _root() -> None:
+def _root(
+    version: bool = typer.Option(
+        False,
+        "--version",
+        "-V",
+        help="Print version and exit.",
+        callback=_version_flag,
+        is_eager=True,
+    ),
+) -> None:
     """Scope CLI root."""
 
 
 @app.command("version")
 def version_cmd() -> None:
-    """Print Scope version."""
+    """Print Scope Guard version (same as ``scope --version`` / ``-V``)."""
     typer.echo(__version__)
 
 

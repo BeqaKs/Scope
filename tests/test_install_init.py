@@ -11,7 +11,6 @@ from scope.cli.main import app
 from scope.cli.init_flow import DetectedAgent, choose_adapters, detect_agents
 from scope.adapters.base import AdapterId
 from scope.config.paths import scope_paths
-from scope import __version__
 
 runner = CliRunner()
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +20,6 @@ def test_pyproject_dist_name_and_rc_version() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["project"]["name"] == "scope-guard"
     assert data["project"]["version"] == "1.0.0rc1"
-    assert __version__ == "1.0.0rc1"
     assert data["project"]["requires-python"] == ">=3.11"
     scripts = data["project"]["scripts"]
     assert scripts["scope"] == "scope.cli.main:app"

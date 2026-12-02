@@ -134,13 +134,7 @@ def _project_root_for_install() -> Path:
 
 
 def _scope_version_from_project(project: Path) -> str:
-    init = project / "src" / "scope" / "__init__.py"
-    if not init.is_file():
-        init = project / "scope" / "__init__.py"
-    if init.is_file():
-        for line in init.read_text(encoding="utf-8").splitlines():
-            if line.startswith("__version__"):
-                return line.split("=", 1)[1].strip().strip("\"'")
+    """Read version from ``pyproject.toml`` (single source of truth)."""
     try:
         import tomllib
     except ImportError:  # pragma: no cover
