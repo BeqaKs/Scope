@@ -35,12 +35,19 @@ from scope.watch.knight import KnightMachine
 from scope.watch.present import (
     agent_pills_text,
     collapsed_feed,
+    empty_state_hint,
     empty_state_message,
+    filter_hint_text,
     format_event_detail as _format_event_detail_rich,
     format_feed_row,
+    headline_available_width,
+    headline_plain_rows,
     hidden_harmless_count,
+    normalize_headline_plain,
     severity_strip_text,
+    textual_headline_rows,
     watch_headline,
+    watch_headline_rows,
 )
 from scope.watch.protection import ProtectionSnapshot, protection_snapshot
 
@@ -50,6 +57,7 @@ HELP_TEXT = (
 )
 
 _WIDE_MIN_COLUMNS = 100
+_KNIGHT_COLS = 22
 
 
 def _to_content(renderable: Text | str | Content) -> Content:
@@ -61,13 +69,20 @@ def _to_content(renderable: Text | str | Content) -> Content:
 
 
 class EventListItem(ListItem):
-    def __init__(self, event: dict[str, Any], count: int = 1, *, home: str = "", use_color: bool = True) -> None:
+    def __init__(
+        self,
+        event: dict[str, Any],
+        count: int = 1,
+        *,
+        home: str = "",
+        use_color: bool = True,
+    ) -> None:
         self.event = event
         self.count = count
         row = format_feed_row(event, count, home=home, use_color=use_color)
         sev = str(event.get("severity") or "unknown")
-        label = Label(_to_content(row), classes=severity_style_name(sev))
-        super().__init__(label)
+        label = Label(_to_content(row))
+        super().__init__(label, classes=severity_style_name(sev))
 
 
 class PromptScreen(ModalScreen[str | None]):
@@ -116,17 +131,32 @@ class ScopeWatchApp(App[None]):
         background: {BG};
     }}
     #knight {{
-        width: 22;
+        width: {_KNIGHT_COLS};
         height: 11;
         padding: 0 1 0 0;
+        background: {BG};
     }}
     #hero-meta {{
         width: 1fr;
         height: 1fr;
         layout: vertical;
-        padding: 1 0 0 1;
+        padding: 0 0 0 1;
     }}
-    #headline {{ height: 4; }}
+    #filter-hint {{
+        height: 1;
+        width: 1fr;
+        color: {FG3};
+        text-align: right;
+        padding: 0 1 0 0;
+    }}
+    #headline {{
+        width: 1fr;
+        height: 3;
+        text-wrap: nowrap;
+        overflow: hidden;
+        overflow-x: hidden;
+        overflow-y: hidden;
+    }}
     #agents {{ height: 1; }}
     #sev-strip {{ height: 1; color: {FG3}; }}
     #main {{ height: 1fr; layout: vertical; }}
@@ -143,6 +173,8 @@ class ScopeWatchApp(App[None]):
         border: solid {HAIR};
         padding: 2 2;
         color: {FG3};
+        text-align: center;
+        content-align: center middle;
     }}
     #detail {{
         height: 10;
@@ -166,16 +198,42 @@ class ScopeWatchApp(App[None]):
         height: 1fr;
         dock: right;
     }}
-    .sev-harmless {{ color: {SEVERITY_COLORS["harmless"]}; }}
-    .sev-medium {{ color: {SEVERITY_COLORS["medium"]}; }}
-    .sev-high {{ color: {SEVERITY_COLORS["high"]}; }}
-    .sev-severe {{ color: {SEVERITY_COLORS["severe"]}; text-style: bold; }}
-    .sev-unknown {{ color: {SEVERITY_COLORS["unknown"]}; }}
-    .flash-medium {{ background: #3a3010; }}
-    .flash-high {{ background: #3a2010; }}
-    .flash-severe {{ background: #3a1010; }}
-    ListView > ListItem.--highlight {{
-        background: #252528;
+    Screen.empty-feed #detail {{
+        display: none;
+    }}
+    ListView {{
+        background: {BG};
+    }}
+    ListView > ListItem {{
+        background: {BG};
+        color: {FG};
+    }}
+    ListView > ListItem.-highlight {{
+        background: #2A2F3A;
+        color: {FG};
+        text-style: none;
+        border-left: wide {HAIR};
+    }}
+    ListView:focus > ListItem.-highlight {{
+        background: #2A2F3A;
+        color: {FG};
+        text-style: none;
+    }}
+    ListView > ListItem.sev-harmless.-highlight {{
+        border-left: wide {SEVERITY_COLORS["harmless"]};
+    }}
+    ListView > ListItem.sev-medium.-highlight {{
+        border-left: wide {SEVERITY_COLORS["medium"]};
+    }}
+    ListView > ListItem.sev-high.-highlight {{
+        border-left: wide {SEVERITY_COLORS["high"]};
+    }}
+    ListView > ListItem.sev-severe.-highlight {{
+        border-left: wide {SEVERITY_COLORS["severe"]};
+    }}
+    ListView > ListItem.-highlight Label {{
+        color: {FG};
+        background: transparent;
     }}
     """
 
@@ -220,6 +278,7 @@ class ScopeWatchApp(App[None]):
         self.protection = ProtectionSnapshot()
         self._severity_cfg = load_severity_config(paths.scope_home / "severity.toml")
         self._selected: dict[str, Any] | None = None
+        self._headline_rows: list[Text] = []
         if os.environ.get("NO_COLOR", ""):
             self._use_color = False
         elif colored is None:
@@ -229,11 +288,12 @@ class ScopeWatchApp(App[None]):
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="hero"):
-            yield Static(id="knight")
+            yield Static(id="knight", expand=False, shrink=False)
             with Vertical(id="hero-meta"):
-                yield Static(id="headline")
-                yield Static(id="agents")
-                yield Static(id="sev-strip")
+                yield Static(id="filter-hint", expand=False, shrink=False)
+                yield Static(id="headline", expand=False, shrink=False)
+                yield Static(id="agents", expand=False, shrink=False)
+                yield Static(id="sev-strip", expand=False, shrink=False)
         with Vertical(id="main"):
             with Horizontal(id="body"):
                 yield ListView(id="feed")
@@ -259,6 +319,7 @@ class ScopeWatchApp(App[None]):
 
     def on_resize(self) -> None:
         self._apply_layout_mode()
+        self._render_hero()
 
     def _apply_layout_mode(self) -> None:
         wide = self.size.width >= _WIDE_MIN_COLUMNS
@@ -293,7 +354,9 @@ class ScopeWatchApp(App[None]):
             return
         self._selected = event
         self._set_detail_text(
-            _format_event_detail_rich(event, home=self._home(), use_color=self._use_color)
+            _format_event_detail_rich(
+                event, home=self._home(), use_color=self._use_color
+            )
         )
 
     def _event_from_list_item(self, item: ListItem | None) -> dict[str, Any] | None:
@@ -322,22 +385,32 @@ class ScopeWatchApp(App[None]):
         if not self._alive():
             return
         headline, accent, _pose, _dim = watch_headline(self.protection, self.events)
-        pause = "  ·  PAUSED" if self.paused else ""
-        missing = "  ·  log missing" if self.follower.stats.missing else ""
-        rows = render_headline(
+        rows = watch_headline_rows(
             headline,
             color=accent,
-            width=max(self.size.width, 80),
+            terminal_width=max(self.size.width, 80),
             use_color=self._use_color,
+            knight_cols=_KNIGHT_COLS,
         )
+        self._headline_rows = rows
         head = Text()
-        for i, row in enumerate(rows):
+        for i, row in enumerate(textual_headline_rows(rows)):
             if i:
                 head.append("\n")
             head.append_text(row)
-        if pause or missing:
-            head.append(f"\n{pause}{missing}".rstrip(), style=f"{FG3}")
         self._set_static("headline", head)
+        hidden = hidden_harmless_count(self.events, self.filters.min_severity)
+        hint = filter_hint_text(hidden)
+        status_bits: list[str] = []
+        if self.paused:
+            status_bits.append("PAUSED")
+        if self.follower.stats.missing:
+            status_bits.append("log missing")
+        if status_bits:
+            if hint.plain:
+                hint.append("  ·  ", style=f"{FG3}")
+            hint.append(" · ".join(status_bits), style=f"{FG3}")
+        self._set_static("filter-hint", hint)
         self._set_static(
             "agents",
             agent_pills_text(self.protection, use_color=self._use_color),
@@ -348,12 +421,44 @@ class ScopeWatchApp(App[None]):
             severity_strip_text(counts, use_color=self._use_color),
         )
 
+    def headline_row_strings(self) -> list[str]:
+        """Plain half-block rows the header is based on (ASCII spaces)."""
+        return headline_plain_rows(self._headline_rows)
+
+    def headline_widget_row_strings(self) -> list[str]:
+        """Normalized plain rows from the headline Static (NBSP → space)."""
+        try:
+            raw = str(self.query_one("#headline", Static).content)
+        except NoMatches:
+            return []
+        lines = [normalize_headline_plain(line) for line in raw.splitlines()]
+        # Drop pause/missing trailer lines that aren't part of the banner.
+        n = len(self._headline_rows)
+        return lines[:n]
+
+    def expected_headline_row_strings(self) -> list[str]:
+        """``render_headline`` rows the header should match."""
+        headline, accent, _pose, _dim = watch_headline(self.protection, self.events)
+        avail = headline_available_width(
+            max(self.size.width, 80), knight_cols=_KNIGHT_COLS
+        )
+        from scope.ui.headline import BANNER_SIDE_BUDGET
+
+        rows = render_headline(
+            headline,
+            color=accent,
+            width=avail + BANNER_SIDE_BUDGET,
+            use_color=self._use_color,
+        )
+        return [r.plain for r in rows]
+
     def _render_feed(self) -> None:
         if not self._alive():
             return
         try:
             feed = self.query_one("#feed", ListView)
             empty = self.query_one("#empty", Static)
+            detail = self.query_one("#detail")
         except NoMatches:
             return
         previous = self._selected
@@ -364,26 +469,28 @@ class ScopeWatchApp(App[None]):
         if not collapsed:
             feed.display = False
             empty.display = True
-            empty.update(
-                _to_content(
-                    self._empty_state_content()
-                )
-            )
+            self.screen.set_class(True, "empty-feed")
+            detail.display = False
+            empty.update(_to_content(self._empty_state_content()))
             self._selected = None
-            self._set_detail_text("No event selected.")
+            self._set_detail_text("Nothing to inspect.")
             self._update_help_line()
+            self._render_hero()
             return
 
         feed.display = True
         empty.display = False
+        self.screen.set_class(False, "empty-feed")
+        detail.display = True
         items = [
-            EventListItem(event, count, home=self._home(), use_color=self._use_color)
+            EventListItem(
+                event, count, home=self._home(), use_color=self._use_color
+            )
             for event, count in collapsed
         ]
         for item in items:
             feed.append(item)
 
-        # Auto-highlight first (newest) row and show detail.
         target_idx = 0
         if previous is not None:
             for idx, item in enumerate(items):
@@ -394,35 +501,32 @@ class ScopeWatchApp(App[None]):
         if items:
             self._show_event_detail(items[target_idx].event)
         self._update_help_line()
+        self._render_hero()
 
     def _empty_state_content(self) -> Text:
         msg = empty_state_message(self.filters.min_severity)
+        hint = empty_state_hint(self.filters.min_severity)
         block = Text()
-        for i, line in enumerate(self.knight.render_lines(color=self._use_color)):
-            if i:
-                block.append("\n")
-            block.append_text(line)
-        block.append("\n\n")
         if self._use_color:
             block.append(msg, style=f"{FG3}")
+            if hint:
+                block.append("\n")
+                block.append(hint, style=f"{FG3}")
         else:
             block.append(msg)
+            if hint:
+                block.append(f"\n{hint}")
         return block
 
     def _paint_knight(self) -> None:
-
         if not self._alive():
             return
         try:
             widget = self.query_one("#knight", Static)
         except NoMatches:
             return
-        # render_text advances timers — only call from _tick_knight / mount once.
+        # No flash background — reticle corners on the sprite are enough.
         widget.update(_to_content(self.knight.render_text(color=self._use_color)))
-        widget.remove_class("flash-medium", "flash-high", "flash-severe")
-        flash = self.knight.flash_severity
-        if flash in SEVERITY_COLORS:
-            widget.add_class(f"flash-{flash}")
 
     def _poll_log(self) -> None:
         if not self._alive() or self.paused:
@@ -446,9 +550,6 @@ class ScopeWatchApp(App[None]):
     def _tick_knight(self) -> None:
         if not self._alive():
             return
-        if not self.paused:
-            # Advance even when paused? only paint when not paused for animation.
-            pass
         self._paint_knight()
 
     def _update_help_line(self) -> None:
@@ -467,11 +568,9 @@ class ScopeWatchApp(App[None]):
                 )
             )
             return
-        hidden = hidden_harmless_count(self.events, self.filters.min_severity)
-        prefix = f"hiding {hidden} harmless · " if hidden else ""
         filt = self.filters.describe()
         help_w.update(
-            Content.from_text(f"{prefix}{HELP_TEXT}  [{filt}]", markup=False)
+            Content.from_text(f"{HELP_TEXT}  [{filt}]", markup=False)
         )
 
     def action_cycle_adapter(self) -> None:
@@ -493,7 +592,7 @@ class ScopeWatchApp(App[None]):
         """Clear in-memory view only — never deletes the log file."""
         self.events.clear()
         self._selected = None
-        self._set_detail_text("View cleared (log untouched)")
+        self._set_detail_text("Nothing to inspect.")
         self._render_feed()
         self._render_hero()
 
