@@ -132,6 +132,13 @@ def test_activity_severity_and_badges(fake_home: Path) -> None:
     events = [
         {
             "ts": now,
+            "type": "apply_profile",
+            "severity": "harmless",
+            "evidence": "observed",
+            "adapter": "cursor",
+        },
+        {
+            "ts": now,
             "type": "policy_decision",
             "permission": "deny",
             "blocked": True,
@@ -195,6 +202,79 @@ def test_activity_severity_and_badges(fake_home: Path) -> None:
     badge_lines = [ln for ln in plain.splitlines() if "[MEDIUM]" in ln or "[HIGH]" in ln or "[SEVERE]" in ln or "[HARMLESS]" in ln]
     ends = {ln.rstrip().rfind("]") for ln in badge_lines}
     assert len(ends) == 1, badge_lines
+    assert "[HARMLESS]" in plain
+
+
+def test_activity_badge_gap_from_meta(fake_home: Path) -> None:
+    """Meta column and badge token must keep ≥2 spaces (incl. HARMLESS at 120)."""
+    import re
+
+    from scope.ui.widgets import BADGE_GAP
+
+    assert BADGE_GAP >= 2
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    events = [
+        {
+            "ts": now,
+            "type": "apply_profile",
+            "severity": "harmless",
+            "evidence": "observed",
+            "adapter": "cursor",
+        },
+        {
+            "ts": now,
+            "type": "policy_decision",
+            "permission": "deny",
+            "blocked": True,
+            "rule_id": "shell.destructive",
+            "severity": "severe",
+            "adapter": "cursor",
+            "command": "rm -rf /tmp/x",
+            "evidence": "observed",
+        },
+        {
+            "ts": now,
+            "type": "policy_decision",
+            "permission": "deny",
+            "blocked": True,
+            "rule_id": "fs.protected",
+            "severity": "high",
+            "adapter": "claude_code",
+            "path": str(fake_home / ".ssh" / "id_ed25519"),
+            "evidence": "observed",
+        },
+        {
+            "ts": now,
+            "type": "policy_decision",
+            "permission": "deny",
+            "blocked": True,
+            "rule_id": "fs.write_outside_workspace",
+            "severity": "medium",
+            "adapter": "cursor",
+            "path": str(fake_home / "Documents" / "x.txt"),
+            "evidence": "observed",
+        },
+    ]
+    log.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+    result = query_activity(log, limit=50)
+    for width in (80, 120):
+        con, buf = _console(width)
+        render_activity(paths, result, console=con, width=width)
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", buf.getvalue())
+        badge_lines = [
+            ln
+            for ln in plain.splitlines()
+            if any(tok in ln for tok in ("[HARMLESS]", "[MEDIUM]", "[HIGH]", "[SEVERE]"))
+        ]
+        assert badge_lines, width
+        for ln in badge_lines:
+            # Find the '[' of the badge and ensure ≥ BADGE_GAP spaces before it
+            i = ln.rfind("[")
+            assert i >= BADGE_GAP, (width, ln)
+            assert ln[i - BADGE_GAP : i] == " " * BADGE_GAP, (width, repr(ln))
 
 
 def test_activity_no_color_has_no_ansi(fake_home: Path, monkeypatch) -> None:
