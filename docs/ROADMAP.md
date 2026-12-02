@@ -60,10 +60,20 @@ See [`PHASE3_PLAN.md`](./PHASE3_PLAN.md).
 - [x] D035: Codex rollback ignores Scope `hooks.state` trust drift
 - [x] **Human review gate** (2026-12-02 Beqa Mac @ `e99afe1`: Codex 0.173 trusted hook denied `~/.ssh` + outside write, allowed in-workspace `apply_patch`; Claude Code 2.1.259 denied protected/outside writes, allowed in-workspace write — see VERIFICATION_LOG)
 
-## Phase 5 — After adoption
+## Phase 6 — UX (plan)
 
-- GUI only if needed
+See [`PHASE6_PLAN.md`](./PHASE6_PLAN.md). **Plan only — awaiting Beqa review.**
+
+- [ ] **6a** Severity levels + activity schema + `scope activity --json --follow` / summary
+- [ ] **6b** `scope watch` (Textual optional extra)
+- [ ] **6c** macOS MenuBarExtra MVP (Swift on Beqa’s Mac; lab does not build Swift)
+- [ ] **6d** Allow once / always allow / pause via CLI grants + polish / signing plan
+- [ ] **Human review gate** ← after plan approval, then after each sub-phase
+
+## Phase 5 — After adoption (backlog)
+
 - Custom policies
 - MCP security (compose with tools like Pipelock rather than clone)
 - Python SDK / LangGraph
 - Optional hosted team features (explicit opt-in)
+- Linux/Windows tray (if needed; `scope watch` is the cross-platform face)

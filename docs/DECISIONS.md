@@ -208,3 +208,10 @@ Format: short ADR-style entries. Append-only.
 - **Context:** After `/hooks` trust, Codex writes `[hooks.state."<hooks.json>:pre_tool_use:0:0"]` (`trusted_hash`, `enabled`) into `config.toml`. `scope rollback --adapter codex` then exited 2 (“config changed after Scope’s last apply”).
 - **Decision:** Conflict detection hashes `config.toml` with Scope-owned `hooks.state` keys (prefix `{hooks.json}:pre_tool_use:`) removed. That drift alone does not require `--force`; restore still replaces the file from backup (trust block goes away). Any other edit (including non-Scope `hooks.state` keys) still conflicts and needs `--force`.
 - **Date:** 2026-12-02
+
+## D036 — Phase 6 UX plan (severity, watch, menu bar) — pending approval
+
+- **Context:** After Phase 4 live gate, Beqa wants Scope to feel polished: severity-aware activity, a live terminal UI, and a macOS menu bar app — without hectic noise or silent policy weaken.
+- **Decision (plan):** Proceed only after review of [`PHASE6_PLAN.md`](./PHASE6_PLAN.md). Severity is deterministic in Python (no LLM); UIs read local activity via follow/API with **no default network listener**; menu bar allow/pause goes through the CLI and `~/.scope` grants; Swift builds run on Beqa’s Mac only. Sub-phases 6a→6d each stop for review.
+- **Date:** 2026-12-02
+- **Status:** awaiting Beqa approval before implementation
