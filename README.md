@@ -2,49 +2,41 @@
 
 **Autonomy, within boundaries.**
 
-Local-first security companion for AI coding agents (Cursor first).  
-License: Apache 2.0 · Status: **Phase 3** (activity & verification — awaiting Mac review)
+Local-first security companion for AI coding agents (Cursor, Claude Code, Codex).  
+The mascot is **Scope** — a knight looking through a scope. Apache 2.0.
 
-## Quick start
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.sh | bash
+scope init
+```
+
+(`pipx install "git+https://github.com/BeqaKs/Scope.git"` works today. Homebrew: `brew install beqaks/scope/scope` after the tap is published — see [`docs/INSTALL.md`](docs/INSTALL.md).)
+
+## Quick start (dev checkout)
 
 ```bash
 uv venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
-scope setup                 # Balanced; backs up ~/.cursor first
-scope status                # honest agent / hook / OS labels
-scope doctor                # install / hook / verify / hardlink checks
-scope verify                # default OS scenario (temp fixture)
-scope verify --list
-scope verify --scenario fs_core
-scope activity --blocked    # redacted JSONL history
-scope report                # Markdown+JSON under ~/.scope/reports/
-scope run -w . -- pytest -q
-scope rollback
+scope init -y               # detect agents, install hooks, doctor
+scope status
+scope activity --min-severity medium
+scope uninstall --adapter all
 ```
 
-Optional shell wrap (D017):
-
-```bash
-scope setup --wrap-shell    # hook may rewrite allows via updatedCommand → scope run
-scope verify                # includes wrap_shell_rewriter_active probe
-```
-
-## Phase 3 in one line
-
-Activity history + doctor + named verify scenarios + reports + opt-in `scope run` shell wrap, all with scenario tests and probe-gated honesty.
+Legacy non-interactive: `scope setup --adapter cursor|claude-code|codex|all`.
 
 ## Docs
 
-See `docs/` — especially `PHASE3_PLAN.md`, `COMPATIBILITY.md`, `THREAT_MODEL.md`, `DECISIONS.md`, `ROADMAP.md`.
+[`docs/INSTALL.md`](docs/INSTALL.md) · [`docs/SEVERITY.md`](docs/SEVERITY.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
 ## Tests
 
 ```bash
-pytest tests/scenarios tests/test_phase1_cli.py tests/test_phase2_os.py \
-  tests/test_hardlinks.py tests/test_policy.py tests/test_cursor_guard.py \
-  tests/test_redact.py -q
-# macOS (fake HOME only):
+pytest tests/test_severity.py tests/test_install_init.py -q
+# macOS fake HOME:
 bash scripts/scenarios_macos.sh
 ```
 
-Uses fake HOME / temp fixtures only — never real `~/.cursor` or real credentials in automated tests.
+Automated tests use fake HOME only — never real `~/.cursor` / `~/.claude` / `~/.codex`.
