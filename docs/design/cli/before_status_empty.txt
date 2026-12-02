@@ -1,0 +1,41 @@
+=== BEFORE: status (no install) ===
+Scope 1.0.0rc1
+HOME=/tmp/tmp.P8wYTRQo0N
+SCOPE_HOME=/tmp/tmp.P8wYTRQo0N/.scope
+Cursor: /tmp/tmp.P8wYTRQo0N/.cursor (present)
+Claude: /tmp/tmp.P8wYTRQo0N/.claude (missing; cli=no)
+Codex:  /tmp/tmp.P8wYTRQo0N/.codex (missing; cli=no; app=no)
+Installed adapters: (none)
+Detected (not installed): [cursor]
+
+Capability                                       Agent                  Hook                   OS                    
+--------------------------------------------------------------------------------------------------------------------
+[cursor] Cursor detected (user-level)            configured-unverified  unsupported            unsupported           
+  detail: /tmp/tmp.P8wYTRQo0N/.cursor
+[cursor] Scope profile installed                 unsupported            unsupported            unsupported           
+  detail: run: scope setup --adapter cursor
+[cursor] Policy engine via Cursor hook           advisory               unsupported            unsupported           
+  detail: Fail-closed deny/allow; does not constrain subprocesses alone
+[cursor] Strict beforeShellExecution ask         configured-unverified  configured-unverified  unsupported           
+  detail: D015: not advertised; hook emits allow/deny only
+[cursor] Cursor sandbox.json managed (side manifest) unsupported            advisory               unsupported           
+  detail: keys=[]
+[cursor] OS FS boundary (Seatbelt/Landlock wrap) unsupported            advisory               configured-unverified 
+  detail: no session probe cache; run scope verify (need ['allow_workspace_write', 'deny_cursor_hooks_write', 'deny_outside_write', 'deny_scope_state_write', 'deny_ssh_read', 'deny_symlink_ssh_read'])
+[cursor] Network deny under Scope OS wrap        unsupported            advisory               unsupported           
+  detail: Landlock wrap has no IP network enforcement
+[cursor] Login-shell rc read-only under OS wrap  unsupported            unsupported            unsupported           
+  detail: Landlock cannot grant file-granular $HOME reads without opening ~/.ssh
+[cursor] Hardlink create deny + alias preflight (D016) advisory               advisory               configured-unverified 
+  detail: no session probe cache; run scope verify (need ['allow_hardlink_within_workspace', 'deny_hardlink_create_from_protected', 'hardlink_preflight_detects_alias']); balanced/autonomous warn, strict refuse on pre-existing aliases
+[cursor] Shell wrap via scope run (D017/D023)    advisory               unsupported            unsupported           
+  detail: D017 opt-in off; enable with scope setup --adapter cursor --wrap-shell (require scope run)
+[claude_code] Claude Code detected               failed                 unsupported            unsupported           
+  detail: /tmp/tmp.P8wYTRQo0N/.claude; claude CLI not on PATH
+[claude_code] Scope profile installed            unsupported            unsupported            unsupported           
+  detail: run: scope setup --adapter claude-code
+[claude_code] PreToolUse policy hook             advisory               unsupported            unsupported           
+  detail: no Scope PreToolUse hook
+[claude_code] Command rewrite (updatedInput)     advisory               configured-unverified  unsupported           
+  detail: Documented by Claude Code; Scope wrap mode does not rely on it (deny-until-scope-run, same honesty as Cursor D023)
+[claude_code] Preserved permissions deny/ask     unsupported            advisory               unsupported           

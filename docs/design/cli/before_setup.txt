@@ -1,0 +1,14 @@
+=== BEFORE: setup ===
+Adapter:         cursor
+Applied profile: balanced
+Backup id:       20261202T144219.642628Z
+Wrap shell:      False
+Rebuild runtime: False
+Wrote:           /tmp/tmp.P8wYTRQo0N/.cursor/hooks.json
+Wrote:           /tmp/tmp.P8wYTRQo0N/.cursor/sandbox.json
+Note: Phase 2: hook→policy fail-closed; OS wrap via `scope run` / `scope verify`.
+Note: Managed Cursor keys tracked in ~/.scope/managed/ (no _scopeManaged in Cursor files).
+Note: Strict beforeShellExecution ask is configured-unverified (D015).
+Note: D017: wrap_shell_via_scope_run is opt-in; probe-gated in status/doctor.
+Next: scope status && scope verify && scope doctor
+Note: hooks call the policy engine (fail-closed). OS FS enforcement is via `scope run` / `scope verify` (Seatbelt/Landlock).

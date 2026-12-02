@@ -1,0 +1,34 @@
+=== BEFORE: help ===
+                                                                                
+ Usage: scope [OPTIONS] COMMAND [ARGS]...                                       
+                                                                                
+ Scope — autonomy, within boundaries. Local AI coding-agent security companion. 
+                                                                                
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --version  -V      <bool>  Print version and exit.                           │
+│ --help             <bool>  Show this message and exit.                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────╮
+│ version    Print Scope Guard version (same as ``scope --version`` / ``-V``). │
+│ init       First-run wizard: detect agents, install hooks (with backups),    │
+│            doctor.                                                           │
+│ setup      Detect an agent, back up config, apply a profile (default         │
+│            Balanced).                                                        │
+│ status     Show honest agent / hook / OS coverage labels for each adapter.   │
+│ profile    Switch autonomy profile (backs up, then merges).                  │
+│ profiles   List built-in profiles.                                           │
+│ rollback   Restore agent config to the pre-Scope backup and clear that       │
+│            adapter's state.                                                  │
+│ uninstall  Remove Scope install state for an adapter and restore its         │
+│            backed-up config.                                                 │
+│ run        Run a command under Seatbelt (macOS) or Landlock (Linux). Fail    │
+│            closed if unavailable.                                            │
+│ verify     Run safe OS boundary scenarios in a temp fixture (never real      │
+│            credentials).                                                     │
+│ activity   Show activity history from redacted JSONL (skips corrupt lines).  │
+│ log        Alias for `scope activity`.                                       │
+│ watch      Live Textual TUI for activity (read-only). Requires scope-guard.  │
+│ doctor     Inspect Scope install integrity with honest coverage labels.      │
+│ report     Write Markdown + JSON report of last verify and activity summary. │
+╰──────────────────────────────────────────────────────────────────────────────╯
+

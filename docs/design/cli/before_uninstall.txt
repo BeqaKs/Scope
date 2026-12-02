@@ -1,0 +1,4 @@
+=== BEFORE: uninstall ===
+Scope uninstall complete (cursor).
+Restored: /tmp/tmp.P8wYTRQo0N/.cursor/hooks.json
+Restored: /tmp/tmp.P8wYTRQo0N/.cursor/sandbox.json

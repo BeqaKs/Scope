@@ -1,0 +1,3 @@
+=== BEFORE: activity ===
+2026-12-02T14:42:18.107392+00:00 | apply_profile | evidence=observed | severity=harmless
+# events=1 ok_lines=1 bad_lines=0 truncated=False
