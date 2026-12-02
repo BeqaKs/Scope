@@ -2,9 +2,18 @@ import Foundation
 
 /// Locate and invoke the `scope` CLI (read-only). Never writes config.
 public enum ScopeCLI {
+    /// Ordered discovery: `SCOPE_CLI` → `install.json` `cli` → common paths → `PATH`.
     public static func resolveBinary() -> URL? {
         if let env = ProcessInfo.processInfo.environment["SCOPE_CLI"], !env.isEmpty {
-            let url = URL(fileURLWithPath: env)
+            let url = URL(fileURLWithPath: (env as NSString).expandingTildeInPath)
+            if FileManager.default.isExecutableFile(atPath: url.path) {
+                return url
+            }
+        }
+        if let stamp = InstallStamp.load(fromDirectory: scopeHome()),
+           !stamp.cli.isEmpty
+        {
+            let url = URL(fileURLWithPath: (stamp.cli as NSString).expandingTildeInPath)
             if FileManager.default.isExecutableFile(atPath: url.path) {
                 return url
             }
@@ -20,6 +29,13 @@ public enum ScopeCLI {
             return URL(fileURLWithPath: path)
         }
         return which("scope")
+    }
+
+    /// CLI version from `install.json` when present (shared semver with the app).
+    public static func stampedCLIVersion() -> String? {
+        let version = InstallStamp.load(fromDirectory: scopeHome())?.version
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (version?.isEmpty == false) ? version : nil
     }
 
     public static func which(_ name: String) -> URL? {

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$ROOT/.." && pwd)"
 PKG="$ROOT/ScopeBar"
 DIST="${SCOPE_BAR_DIST:-$ROOT/dist}"
 APP="$DIST/ScopeBar.app"
@@ -14,7 +15,26 @@ if ! command -v swift >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Building ScopeBar ($CONFIG)…"
+# Shared semver with the Python package (DISTRIBUTION.md Q5 / D048).
+PYPROJECT="$REPO_ROOT/pyproject.toml"
+if [[ ! -f "$PYPROJECT" ]]; then
+  echo "error: pyproject.toml missing at $PYPROJECT" >&2
+  exit 1
+fi
+VERSION="$(
+  python3 - "$PYPROJECT" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text)
+if not m:
+    raise SystemExit("version not found in pyproject.toml")
+print(m.group(1))
+PY
+)"
+# CFBundleVersion must be numeric-ish for some tools; keep digits from the shared version.
+BUNDLE_VERSION="$(printf '%s' "$VERSION" | python3 -c 'import re,sys; print(re.sub(r"[^0-9]+", "", sys.stdin.read()) or "1")')"
+
+echo "Building ScopeBar ($CONFIG) version ${VERSION} ..."
 mkdir -p "$DIST"
 rm -rf "$APP"
 
@@ -38,7 +58,8 @@ mkdir -p "$APP/Contents/Resources/Fonts"
 cp "$PKG/Sources/ScopeBar/Resources/Fonts/PixelifySans.ttf" "$PKG/Sources/ScopeBar/Resources/Fonts/OFL.txt" \
   "$APP/Contents/Resources/Fonts/"
 
-cat >"$APP/Contents/Info.plist" <<'PLIST'
+# Generate Info.plist (version from pyproject; URL scheme for CLI contract).
+cat >"$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -56,9 +77,20 @@ cat >"$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.0</string>
+  <string>${VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>${BUNDLE_VERSION}</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.beqaks.scope.guard.bar</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>scopebar</string>
+      </array>
+    </dict>
+  </array>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>
@@ -69,7 +101,7 @@ cat >"$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# Ad-hoc sign for local Mac runs (Developer ID / notarize later).
+# Ad-hoc sign for local Mac runs (Developer ID / notarize later — do not use here).
 codesign --force --deep --sign - "$APP"
-echo "Built $APP"
+echo "Built $APP ($VERSION)"
 echo "Run:  open \"$APP\"   or   bash \"$ROOT/run.sh\""

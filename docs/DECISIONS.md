@@ -262,3 +262,15 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Beqa approved the CLI redesign mocks (`docs/design/CLI_REDESIGN.md`, `6a6ca9b`). The old status/doctor/activity dumps looked like debug tables next to ScopeBar.
 - **Decision:** Pretty TTY output uses `scope.ui` (Rich): hero knight + headlines for status/init, humanized doctor groups, activity with severity badges / collapse / relative time. `--json` payloads unchanged. `NO_COLOR` / non-TTY emit the same layout without ANSI/knight. Capability matrix and raw doctor ids behind `--verbose`.
 - **Date:** 2026-12-02
+
+## D047 — Init/uninstall drives ScopeBar via `open` + install.json
+
+- **Context:** Distribution plan (`docs/design/DISTRIBUTION.md`) — non-technical Mac users need one `scope init` / `scope uninstall` path that also handles the menu bar login item without linking AppKit from Python.
+- **Decision:** CLI writes `~/.scope/install.json` (`version`/`method`/`cli`/`app`). macOS init may `open -na ScopeBar.app --args --register-login-item`; uninstall uses `--unregister-login-item --quit`. Never delete non-brew `.app`s; print brew uninstall hints only. Swift side is D048.
+- **Date:** 2026-12-02
+
+## D048 — ScopeBar implements the CLI ↔ app contract
+
+- **Context:** D047 shipped the Python half; ScopeBar must honor the flags, stay single-instance under `open -na`, and share semver with `pyproject.toml`.
+- **Decision:** SwiftPM `ScopeBarCore` parses `--register-login-item` / `--unregister-login-item` / `--quit` and `scopebar://` URLs; `LoginItemServing` wraps `SMAppService.mainApp` (fake in tests); secondary instances forward via `DistributedNotificationCenter` then exit; dock **Start at login** reflects service status; prefer `install.json` for CLI path + update hint; `macos/build.sh` stamps `CFBundleShortVersionString` from `pyproject.toml`. No Developer ID / notarize / replace of `~/Applications/ScopeBar.app` in agent runs.
+- **Date:** 2026-12-02

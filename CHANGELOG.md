@@ -25,6 +25,12 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Changed
+- **D048 ScopeBar CLI contract (Swift):** argv
+  `--register-login-item` / `--unregister-login-item` / `--quit`, optional
+  `scopebar://` URL scheme, single-instance flag forwarding, Start at login
+  toggle bound to `SMAppService` (protocol-wrapped for tests),
+  `install.json` CLI discovery + update-available hint, plist version from
+  `pyproject.toml` at build time.
 - **D047 init/uninstall distribution (CLI):** `scope init` writes
   `~/.scope/install.json`, offers ScopeBar launch/login on macOS (`--yes` /
   `--no-bar`), runs verify, one next-step success tip; `scope uninstall`
