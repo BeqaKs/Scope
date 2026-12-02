@@ -1,4 +1,4 @@
-"""Interactive first-run (`scope init`) — detect agents, setup, doctor.
+"""Interactive first-run (`scope init`) — detect, setup, bar, verify, success.
 
 Reuses adapter apply/uninstall; does not duplicate merge/rollback logic.
 """
@@ -19,7 +19,6 @@ from scope.adapters.codex.detect import detect_codex
 from scope.adapters.cursor.detect import detect_cursor
 from scope.config.paths import ScopePaths
 from scope.config.profiles import DEFAULT_PROFILE, ProfileName
-from scope.core.labels import CoverageLabel
 
 
 @dataclass(frozen=True)
@@ -95,16 +94,131 @@ def choose_adapters(
     return chosen
 
 
+def _one_next_step(
+    results: list[ApplyResult],
+    *,
+    verify_ok: bool,
+    on_macos: bool,
+) -> str:
+    """Single highest-priority tip after init."""
+    if any(r.adapter == AdapterId.CODEX for r in results):
+        return "In Codex, run /hooks and trust the Scope guard."
+    if not verify_ok:
+        return "Run scope doctor, then scope verify again."
+    if not on_macos:
+        return "Run scope watch for a live protection feed."
+    return "Open your agent and keep coding — Scope is on guard."
+
+
+def _run_default_verify(paths: ScopePaths) -> bool:
+    """Run the default OS verify scenario; return True when all outcomes pass."""
+    from scope.activity.recorder import ActivityRecorder
+    from scope.core.models import EvidenceKind
+    from scope.enforcement.probes import save_probe_results
+    from scope.verification.scenarios import (
+        list_scenario_specs,
+        results_to_probe_list,
+        run_scenario,
+        save_last_scenario_run,
+    )
+
+    specs = list_scenario_specs(user_dir=paths.scenarios_dir)
+    selected = [s for s in specs if s.name == "default"] or specs[:1]
+    if not selected:
+        typer.echo("No verify scenarios available.")
+        return True
+    results = []
+    all_ok = True
+    for spec in selected:
+        result = run_scenario(spec)
+        results.append(result)
+        flag = "PASS" if result.ok else "FAIL"
+        typer.echo(f"verify {result.name}: {flag}")
+        all_ok = all_ok and result.ok
+    save_probe_results(paths, results_to_probe_list(results))
+    save_last_scenario_run(paths.scope_home / "last_scenarios.json", results)
+    for result in results:
+        for item in result.outcomes:
+            ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+                "os_verify",
+                evidence=EvidenceKind.OBSERVED,
+                scenario=result.name,
+                name=item.name,
+                ok=item.ok,
+                backend=item.backend,
+                detail=item.detail,
+            )
+    return all_ok
+
+
+def _maybe_setup_scopebar(
+    paths: ScopePaths,
+    *,
+    assume_yes: bool,
+    no_bar: bool,
+) -> None:
+    from scope.bar.client import discover_app, is_macos, launch_app
+    from scope.config.install_stamp import write_stamp
+
+    if no_bar or not is_macos():
+        if not is_macos() and not no_bar:
+            typer.echo(
+                "Menu bar app is macOS-only — use `scope watch` for a live feed."
+            )
+        app = discover_app(paths) if is_macos() else None
+        write_stamp(paths, app=app)
+        return
+
+    app = discover_app(paths)
+    write_stamp(paths, app=app)
+    if app is None:
+        typer.echo(
+            "ScopeBar.app not found — skip menu bar setup "
+            "(install via brew, or set SCOPE_BAR_APP)."
+        )
+        return
+
+    typer.echo(f"Found ScopeBar at {app}")
+    do_launch = _confirm(
+        "Launch ScopeBar now?",
+        default_yes=True,
+        assume_yes=assume_yes,
+    )
+    do_login = _confirm(
+        "Start ScopeBar at login?",
+        default_yes=True,
+        assume_yes=assume_yes,
+    )
+    if not do_launch and not do_login:
+        return
+    result = launch_app(app, register_login=do_login)
+    if result.ok:
+        if do_login:
+            typer.echo("ScopeBar launched (login item requested).")
+        else:
+            typer.echo("ScopeBar launched.")
+    else:
+        typer.secho(
+            f"Could not launch ScopeBar: {result.detail}",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+
+
 def run_init(
     paths: ScopePaths,
     *,
     profile: ProfileName = DEFAULT_PROFILE,
     assume_yes: bool = False,
+    no_bar: bool = False,
     wrap_shell: bool = False,
     rebuild_runtime: bool = False,
     apply_one,
 ) -> list[ApplyResult]:
     """Interactive first-run. ``apply_one`` is cli.main._apply_one_adapter."""
+    from scope.bar.client import is_macos
+    from scope.ui.render_init import render_init_success
+
     paths.ensure()
     detected = detect_agents(paths)
     targets = choose_adapters(detected, assume_yes=assume_yes)
@@ -132,32 +246,21 @@ def run_init(
     if mismatch:
         typer.secho(mismatch, fg=typer.colors.RED, err=True)
 
-    if any(r.adapter == AdapterId.CODEX for r in results):
-        from scope.adapters.codex.trust import TRUST_NEXT_STEPS
-
-        typer.echo("")
-        for line in TRUST_NEXT_STEPS:
-            typer.secho(line, fg=typer.colors.YELLOW)
+    _maybe_setup_scopebar(paths, assume_yes=assume_yes, no_bar=no_bar)
 
     typer.echo("")
-    from scope.ui.render_init import render_init_success
-
-    render_init_success(results)
-
-    typer.echo("")
-    typer.echo("Running scope doctor…")
-    from scope.ui.render_doctor import render_doctor
-    from scope.verification.doctor import run_doctor
-
-    checks = run_doctor(paths)
-    render_doctor(paths, checks)
-    failed = [c for c in checks if c.label == CoverageLabel.FAILED]
-    if failed:
+    typer.echo("Running scope verify…")
+    verify_ok = _run_default_verify(paths)
+    if not verify_ok:
         typer.secho(
-            f"Doctor reported {len(failed)} failed check(s) "
-            "(Codex hook trust INACTIVE until /hooks is normal).",
+            "Verify reported failures — see scope doctor.",
             fg=typer.colors.YELLOW,
         )
+
+    next_step = _one_next_step(results, verify_ok=verify_ok, on_macos=is_macos())
+    typer.echo("")
+    render_init_success(results, next_step=next_step)
+
     if mismatch:
         typer.secho(mismatch, fg=typer.colors.RED, err=True)
     return results

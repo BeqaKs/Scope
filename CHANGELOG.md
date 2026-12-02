@@ -25,6 +25,12 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Changed
+- **D047 init/uninstall distribution (CLI):** `scope init` writes
+  `~/.scope/install.json`, offers ScopeBar launch/login on macOS (`--yes` /
+  `--no-bar`), runs verify, one next-step success tip; `scope uninstall`
+  defaults to `--adapter all`, asks the app to unregister login, prints brew
+  uninstall hints (never deletes non-brew apps). Contract in
+  [`docs/design/DISTRIBUTION.md`](docs/design/DISTRIBUTION.md).
 - **D046 CLI redesign:** `scope status` / `doctor` / `activity` / `init` success and
   errors use ScopeBar-aligned Rich presentation (hero, humanizer, severity palette).
   `--json` unchanged; matrix / raw doctor ids via `--verbose`.

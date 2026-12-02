@@ -58,7 +58,7 @@ def test_rollback_preserves_user_edits_or_conflicts(fake_home: Path, scenario_re
 def test_uninstall_no_residue(fake_home: Path, scenario_report) -> None:
     name = "life.uninstall_no_residue"
     assert runner.invoke(app, ["setup"]).exit_code == 0
-    assert runner.invoke(app, ["uninstall"]).exit_code == 0
+    assert runner.invoke(app, ["uninstall", "-y"]).exit_code == 0
     scope_home = fake_home / ".scope"
     residue = []
     if (scope_home / "state.json").exists():

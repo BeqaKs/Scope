@@ -113,7 +113,7 @@ def test_setup_on_empty_cursor_then_uninstall_removes_created_files(tmp_path: Pa
     cursor = home / ".cursor"
     assert (cursor / "hooks.json").is_file()
 
-    uninstalled = runner.invoke(app, ["uninstall"])
+    uninstalled = runner.invoke(app, ["uninstall", "-y"])
     assert uninstalled.exit_code == 0, uninstalled.stdout + uninstalled.stderr
     # Files created by Scope (absent from empty backup) should be removed
     assert not (cursor / "hooks.json").exists()

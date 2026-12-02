@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from rich import box
 from rich.console import Console, Group
 from rich.panel import Panel
@@ -20,6 +22,7 @@ from scope.ui.widgets import cmd_chip, print_section, status_pill
 def render_init_success(
     results: list[ApplyResult],
     *,
+    next_step: str | None = None,
     console: Console | None = None,
     width: int | None = None,
 ) -> None:
@@ -64,8 +67,7 @@ def render_init_success(
         name = ADAPTER_DISPLAY_NAMES.get(result.adapter, result.adapter.value)
         detail = f"{result.profile.value}"
         if result.wrote:
-            # short path names
-            files = ", ".join(Path_name(p) for p in result.wrote[:3])
+            files = ", ".join(Path(p).name for p in result.wrote[:3])
             detail = f"{files} · {result.profile.value}"
         mark = Text("✓ ", style=Style(bold=True, color=OK) if colored else Style(bold=True))
         line = Text()
@@ -75,12 +77,8 @@ def render_init_success(
         con.print(line)
     con.print()
     print_section(con, "Next", w)
-    con.print(Text("  scope status", style=Style(bold=True, color=FG) if colored else Style(bold=True)))
-    con.print(Text("  scope watch", style=Style(bold=True, color=FG) if colored else Style(bold=True)))
-
-
-def Path_name(path) -> str:
-    from pathlib import Path
-
-    p = Path(path)
-    return p.name
+    tip = next_step or "Open your agent and keep coding — Scope is on guard."
+    con.print(
+        Text("  ")
+        + (cmd_chip(tip) if colored else Text(tip, style=Style(bold=True)))
+    )
