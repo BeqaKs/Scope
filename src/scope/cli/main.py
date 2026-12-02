@@ -184,6 +184,12 @@ def setup_cmd(
         "OS FS enforcement is via `scope run` / `scope verify` (Seatbelt/Landlock).",
         fg=typer.colors.YELLOW,
     )
+    if any(r.adapter == AdapterId.CODEX for r in results):
+        from scope.adapters.codex.trust import TRUST_NEXT_STEPS
+
+        typer.echo("")
+        for line in TRUST_NEXT_STEPS:
+            typer.secho(line, fg=typer.colors.YELLOW)
 
 
 @app.command("status")

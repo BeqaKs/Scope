@@ -1,0 +1,14 @@
+{
+  "session_id": "sess-codex-0173-patch-multi",
+  "transcript_path": null,
+  "cwd": "/tmp/scope-ws",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-5.1-codex",
+  "permission_mode": "default",
+  "turn_id": "turn-3",
+  "tool_name": "apply_patch",
+  "tool_input": {
+    "command": "*** Begin Patch\n*** Add File: notes.txt\n+hello\n*** Delete File: old.txt\n*** Update File: src/a.py\n*** Move to: src/b.py\n@@\n-x\n+y\n*** End Patch\n"
+  },
+  "tool_use_id": "call-patch-2"
+}

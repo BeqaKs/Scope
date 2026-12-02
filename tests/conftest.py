@@ -57,6 +57,17 @@ def shared_runtime_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
+@pytest.fixture
+def fake_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Isolated HOME for adapter tests — never the developer's real home."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("SCOPE_HOME", raising=False)
+    os.environ["HOME"] = str(home)
+    return home
+
+
 @pytest.fixture(autouse=True)
 def _clear_scope_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
     """Prevent SCOPE_* leakage across tests (e.g. SCOPE_WRAP from wrap scenarios)."""
