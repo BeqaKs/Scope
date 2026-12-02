@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Throwaway Rich mock for the Scope CLI redesign (design review only).
 
-Renders status / doctor / activity / init / error scenes to
-``docs/design/cli/*.svg`` (and PNG when cairosvg is available).
+Renders scenes to docs/design/cli/*.svg and rasterizes each to PNG at 2×
+via headless Chromium (playwright). Knight pixels use ▀ with BOTH
+Style(color=…) and bgcolor so Chromium SVG text/background nodes stay visible.
 
   python docs/design/cli_mock.py
+  python docs/design/cli_mock.py --preview
 """
 
 from __future__ import annotations
@@ -17,58 +19,58 @@ from pathlib import Path
 from rich import box
 from rich.console import Console, Group
 from rich.panel import Panel
+from rich.style import Style
 from rich.table import Table
 from rich.terminal_theme import TerminalTheme
 from rich.text import Text
 
-SCOPE_THEME = TerminalTheme(
-    background=(28, 28, 31),
-    foreground=(235, 235, 235),
-    normal=[
-        (40, 40, 46),
-        (235, 84, 74),
-        (89, 199, 120),
-        (232, 178, 51),
-        (100, 140, 200),
-        (160, 120, 180),
-        (80, 180, 190),
-        (200, 200, 205),
-    ],
-    bright=[
-        (107, 107, 117),
-        (237, 77, 69),
-        (110, 220, 140),
-        (242, 128, 46),
-        (130, 170, 230),
-        (180, 150, 210),
-        (120, 210, 220),
-        (245, 245, 248),
-    ],
-)
-
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "cli"
 
-# ScopeBar Theme.swift → terminal (restrained dark; meaning colors only).
-BG = "rgb(28,28,31)"
-FG = "rgb(235,235,235)"
-FG_DIM = "rgb(158,158,168)"
-FG_MUTED = "rgb(107,107,117)"
-HAIRLINE = "rgb(48,48,54)"
-CARD = "rgb(36,36,40)"
-OK = "rgb(89,199,120)"
-WARN = "rgb(230,173,51)"
-DANGER = "rgb(235,84,74)"
-NEUTRAL = "rgb(140,140,140)"
+# Exact ScopeBar Theme.swift floats → hex
+BG = "#1C1C1F"
+CARD = "#252528"
+HAIR = "#2A2A2E"
+FG = "#EBEBEB"
+FG2 = "#9E9E9E"
+FG3 = "#6B6B6B"
+OK = "#59C778"
+WARN = "#E6AD33"
+DANGER = "#EB544A"
+NEUTRAL = "#8C8C8C"
 SEV = {
-    "harmless": "rgb(158,158,158)",
-    "medium": "rgb(232,178,51)",
-    "high": "rgb(242,128,46)",
-    "severe": "rgb(237,77,69)",
+    "harmless": "#9E9E9E",
+    "medium": "#E8B233",
+    "high": "#F2802E",
+    "severe": "#ED4D45",
 }
 
-# PixelKnight body (16×16) from macos/ScopeBar PixelArt.swift — half-blocks, no braille.
-KNIGHT_REST = [
+SCOPE_THEME = TerminalTheme(
+    background=(0x1C, 0x1C, 0x1F),
+    foreground=(0xEB, 0xEB, 0xEB),
+    normal=[
+        (0x2A, 0x2A, 0x2E),
+        (0xEB, 0x54, 0x4A),
+        (0x59, 0xC7, 0x78),
+        (0xE8, 0xB2, 0x33),
+        (0x64, 0x8C, 0xC8),
+        (0xA0, 0x78, 0xB4),
+        (0x50, 0xB4, 0xBE),
+        (0xC8, 0xC8, 0xCD),
+    ],
+    bright=[
+        (0x6B, 0x6B, 0x6B),
+        (0xED, 0x4D, 0x45),
+        (0x6E, 0xDC, 0x8C),
+        (0xF2, 0x80, 0x2E),
+        (0x82, 0xAA, 0xE6),
+        (0xB4, 0x96, 0xD2),
+        (0x78, 0xD2, 0xDC),
+        (0xF5, 0xF5, 0xF8),
+    ],
+)
+
+BODY = [
     "................",
     ".......PP.......",
     "......PP........",
@@ -86,67 +88,26 @@ KNIGHT_REST = [
     ".....LL..LL.....",
     "....LLL..LLL....",
 ]
-SHIELD = [
-    "SSSSS",
-    "SsEsS",
-    "SEEES",
-    "SsEsS",
-    ".SSS.",
-    "..S..",
-]
+SHIELD = ["SSSSS", "SsEsS", "SEEES", "SsEsS", ".SSS.", "..S.."]
+FALLEN = [".SSSSS.", "SsEEEsS"]
 
 
-def _half(top: bool, bot: bool) -> str:
-    if top and bot:
-        return "█"
-    if top:
-        return "▀"
-    if bot:
-        return "▄"
-    return " "
+def _dim_hex(hex_color: str, k: float = 0.62) -> str:
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"#{int(r * k):02X}{int(g * k):02X}{int(b * k):02X}"
 
 
-def _paint_grid(rows: list[str], palette: dict[str, str], accent: str) -> list[Text]:
-    """Pair vertical pixels into half-block Text lines."""
-    h = len(rows)
-    w = max(len(r) for r in rows)
-    lines: list[Text] = []
-    for y in range(0, h, 2):
-        line = Text()
-        top = rows[y].ljust(w, ".")
-        bot = rows[y + 1].ljust(w, ".") if y + 1 < h else "." * w
-        for x in range(w):
-            tc, bc = top[x], bot[x]
-            top_on = tc != "."
-            bot_on = bc != "."
-            ch = _half(top_on, bot_on)
-            if not top_on and not bot_on:
-                line.append(" ")
-                continue
-            # Prefer top color; shield emblem uses accent.
-            key = tc if top_on else bc
-            color = accent if key in "PE" else palette.get(key, FG)
-            if bot_on and top_on and bc in "PE" and tc not in "PE":
-                color = accent
-            line.append(ch, style=color)
-        lines.append(line)
-    return lines
-
-
-FALLEN_SHIELD = [
-    ".SSSSS.",
-    "SsEEEsS",
-]
-
-
-def knight_art(accent: str, *, dim: bool = False, pose: str = "rest") -> list[Text]:
-    k = 0.62 if dim else 1.0
-
+def knight_palette(accent: str, dim: bool) -> dict[str, str]:
     def c(r: float, g: float, b: float) -> str:
-        return f"rgb({int(r * k * 255)},{int(g * k * 255)},{int(b * k * 255)})"
+        k = 0.62 if dim else 1.0
+        return f"#{int(r * k * 255):02X}{int(g * k * 255):02X}{int(b * k * 255):02X}"
 
-    palette = {
-        "P": accent,
+    acc = _dim_hex(accent) if dim else accent
+    return {
+        ".": BG,
+        "P": acc,
+        "E": acc,
         "H": c(0.784, 0.804, 0.835),
         "h": c(0.549, 0.576, 0.627),
         "V": c(0.133, 0.145, 0.169),
@@ -155,85 +116,144 @@ def knight_art(accent: str, *, dim: bool = False, pose: str = "rest") -> list[Te
         "L": c(0.427, 0.455, 0.510),
         "S": c(0.290, 0.345, 0.459),
         "s": c(0.224, 0.267, 0.361),
-        "E": accent,
         "W": c(0.902, 0.914, 0.933),
         "G": c(0.690, 0.553, 0.341),
         "g": c(0.420, 0.310, 0.180),
         "Q": c(0.70, 0.72, 0.76),
-        "#": accent,
+        "#": acc,
+        "+": HAIR,
     }
-    grid = [list(r.ljust(16, ".")) for r in KNIGHT_REST]
+
+
+def compose_knight(pose: str = "rest") -> list[str]:
+    grid = [list(r.ljust(16, ".")) for r in BODY]
     if pose == "down":
-        for dy, row in enumerate(FALLEN_SHIELD):
+        for dy, row in enumerate(FALLEN):
             for dx, ch in enumerate(row):
-                if ch == ".":
-                    continue
-                x, y = dx, 14 + dy
-                if 0 <= y < 16 and 0 <= x < 16:
-                    grid[y][x] = ch
+                if ch != "." and 0 <= 14 + dy < 16 and 0 <= dx < 16:
+                    grid[14 + dy][dx] = ch
     else:
         for dy, row in enumerate(SHIELD):
             for dx, ch in enumerate(row):
-                if ch == ".":
-                    continue
-                x, y = 1 + dx, 8 + dy
-                if 0 <= y < 16 and 0 <= x < 16:
-                    grid[y][x] = ch
-    # Reticle: four corner ticks (half-block friendly), no braille.
-    frame_w, frame_h = 18, 18
-    canvas = [["." for _ in range(frame_w)] for _ in range(frame_h)]
+                if ch != ".":
+                    grid[8 + dy][1 + dx] = ch
+    fw = 20
+    canvas = [["." for _ in range(fw)] for _ in range(fw)]
     for y in range(16):
         for x in range(16):
-            canvas[y + 1][x + 1] = grid[y][x]
-    for x, y in ((0, 0), (frame_w - 1, 0), (0, frame_h - 1), (frame_w - 1, frame_h - 1)):
+            canvas[y + 2][x + 2] = grid[y][x]
+    for x, y in ((1, 1), (fw - 2, 1), (1, fw - 2), (fw - 2, fw - 2)):
         canvas[y][x] = "#"
-    return _paint_grid(["".join(r) for r in canvas], palette, accent)
+        canvas[y][x + (1 if x == 1 else -1)] = "#"
+        canvas[y + (1 if y == 1 else -1)][x] = "#"
+    mid = fw // 2
+    for x, y in ((mid, 0), (mid, fw - 1), (0, mid), (fw - 1, mid)):
+        canvas[y][x] = "+"
+    return ["".join(r) for r in canvas]
 
 
-def section(label: str) -> Text:
+def render_knight(accent: str, *, dim: bool = False, pose: str = "rest") -> list[Text]:
+    """Every cell is ▀ with BOTH color and bgcolor — required for Chromium SVG."""
+    rows = compose_knight(pose)
+    pal = knight_palette(accent, dim)
+    lines: list[Text] = []
+    for y in range(0, len(rows), 2):
+        top = rows[y]
+        bot = rows[y + 1] if y + 1 < len(rows) else "." * len(top)
+        line = Text()
+        for x in range(len(top)):
+            tc = pal.get(top[x], BG)
+            bc = pal.get(bot[x], BG)
+            line.append("▀", style=Style(color=tc, bgcolor=bc))
+        lines.append(line)
+    return lines
+
+
+def section(label: str, width: int = 96) -> Text:
     t = Text()
-    t.append(f" {label.upper()} ", style=f"bold {FG_MUTED}")
-    t.append("─" * max(8, 56 - len(label)), style=HAIRLINE)
+    t.append(f" {label.upper()} ", style=Style(bold=True, color=FG3))
+    t.append("─" * max(4, width - len(label) - 3), style=Style(color=HAIR))
+    return t
+
+
+def cmd_chip(sentence: str) -> Text:
+    tokens = [
+        "scope activity --min-severity medium",
+        "scope watch",
+        "scope status",
+        "scope doctor",
+        "scope verify",
+        "scope init",
+        "/hooks",
+    ]
+    out = Text()
+    rest = sentence
+    while rest:
+        hit = None
+        for tok in tokens:
+            i = rest.find(tok)
+            if i >= 0 and (hit is None or i < hit[0]):
+                hit = (i, tok)
+        if hit is None:
+            out.append(rest, style=Style(color=FG2))
+            break
+        i, tok = hit
+        if i:
+            out.append(rest[:i], style=Style(color=FG2))
+        out.append(tok, style=Style(bold=True, color=FG))
+        rest = rest[i + len(tok) :]
+    return out
+
+
+def status_pill(text: str, accent: str) -> Text:
+    t = Text()
+    t.append(" ", style=Style(bgcolor=HAIR))
+    t.append("●", style=Style(color=accent, bgcolor=HAIR))
+    t.append(f" {text} ", style=Style(color=FG, bgcolor=HAIR))
     return t
 
 
 def agent_pills(agents: list[tuple[str, str]]) -> Text:
-    """(name, status) → Capsule row with status dots."""
+    colors = {"ok": OK, "inactive": WARN, "failed": DANGER, "missing": NEUTRAL}
     line = Text()
     for i, (name, status) in enumerate(agents):
         if i:
             line.append("  ")
-        color = {
-            "ok": OK,
-            "inactive": WARN,
-            "failed": DANGER,
-            "missing": NEUTRAL,
-        }.get(status, NEUTRAL)
-        line.append("●", style=color)
-        line.append(f" {name}", style=FG)
+        c = colors.get(status, NEUTRAL)
+        line.append(" ", style=Style(bgcolor=CARD))
+        line.append("●", style=Style(color=c, bgcolor=CARD))
+        line.append(f" {name} ", style=Style(color=FG, bgcolor=CARD))
     return line
 
 
-def severity_strip(counts: dict[str, int]) -> Table:
+def severity_tiles(counts: dict[str, int], *, compact: bool = False) -> Table:
     table = Table(
-        box=None,
+        box=box.SQUARE,
+        border_style=Style(color=HAIR),
         show_header=False,
         pad_edge=False,
         expand=True,
         padding=(0, 1),
     )
-    for key in ("harmless", "medium", "high", "severe"):
-        table.add_column(key, justify="left", ratio=1)
+    keys = ("harmless", "medium", "high", "severe")
+    for k in keys:
+        table.add_column(k, ratio=1, justify="left")
     cells = []
-    for key in ("harmless", "medium", "high", "severe"):
-        n = counts.get(key, 0)
+    bar_w = 8 if compact else 12
+    for k in keys:
+        color = SEV[k]
         cell = Text()
-        cell.append(str(n), style=f"bold {FG}")
-        cell.append("\n")
-        cell.append(key.capitalize(), style=SEV[key])
+        cell.append(" " * bar_w + "\n", style=Style(bgcolor=color))
+        cell.append(f"{counts.get(k, 0)}\n", style=Style(bold=True, color=FG))
+        cell.append(k.capitalize(), style=Style(color=color))
         cells.append(cell)
     table.add_row(*cells)
     return table
+
+
+def badge(sev: str) -> Text:
+    label = {"harmless": "HARMLESS", "medium": "MEDIUM", "high": "HIGH", "severe": "SEVERE"}[sev]
+    return Text(f" {label} ", style=Style(bold=True, color=SEV[sev], bgcolor=CARD))
 
 
 @dataclass
@@ -246,338 +266,260 @@ class EventRow:
     count: int = 1
 
 
-RULE_PHRASES = {
-    "fs.write_outside_workspace": "write outside workspace",
-    "fs.protected": "read of protected file",
-    "shell.destructive": "destructive command",
-    "workspace.unsafe": ": no safe workspace",
-    "net.default_deny": "network access",
-}
-
-
-def human_title(permission: str, rule_id: str) -> str:
-    verb = {"deny": "Blocked", "ask": "Flagged", "allow": "Allowed"}.get(permission, "Allowed")
-    phrase = RULE_PHRASES.get(rule_id, f"by rule {rule_id}" if rule_id else "")
-    if phrase.startswith(":"):
-        return f"{verb}{phrase}"
-    return f"{verb} {phrase}".strip()
-
-
-def event_table(rows: list[EventRow]) -> Table:
-    table = Table(
-        box=None,
-        show_header=False,
-        pad_edge=False,
-        expand=True,
-        padding=(0, 0),
-    )
-    table.add_column("dot", width=2)
-    table.add_column("title", ratio=3, overflow="ellipsis", no_wrap=True)
-    table.add_column("agent", width=12, justify="right")
-    table.add_column("when", width=8, justify="right")
+def event_block(rows: list[EventRow]) -> Table:
+    table = Table(box=None, show_header=False, pad_edge=False, expand=True, padding=(0, 0))
+    table.add_column("title", ratio=4, no_wrap=True, overflow="ellipsis")
+    table.add_column("meta", width=22, justify="right", no_wrap=True)
+    table.add_column("badge", width=12, justify="right", no_wrap=True)
     for row in rows:
-        title = Text(row.title, style=FG)
+        title = Text()
+        title.append("● ", style=Style(color=SEV[row.severity]))
+        title.append(row.title, style=Style(bold=True, color=FG))
         if row.count > 1:
-            title.append(f"  ×{row.count}", style=FG_DIM)
-        agent = Text(row.agent, style=FG_DIM)
-        when = Text(row.when, style=FG_MUTED)
-        table.add_row(Text("●", style=SEV[row.severity]), title, agent, when)
+            title.append(f"  ×{row.count}", style=Style(color=FG2))
+        meta = Text(f"{row.agent} · {row.when}", style=Style(color=FG3))
+        table.add_row(title, meta, badge(row.severity))
         if row.detail:
-            table.add_row("", Text(f"  {row.detail}", style=FG_MUTED), "", "")
+            dim = Text("  " + row.detail, style=Style(color=FG3))
+            table.add_row(dim, Text(""), Text(""))
     return table
 
 
-def cmd_text(sentence: str) -> Text:
-    """Highlight `scope …` / `/hooks` chips like ScopeBar CommandText."""
-    out = Text()
-    tokens = [
-        "scope init",
-        "scope doctor",
-        "scope verify",
-        "scope status",
-        "scope activity --min-severity medium",
-        "/hooks",
-    ]
-    rest = sentence
-    while rest:
-        hit = None
-        for tok in tokens:
-            i = rest.find(tok)
-            if i >= 0 and (hit is None or i < hit[0]):
-                hit = (i, tok)
-        if hit is None:
-            out.append(rest, style=FG_DIM)
-            break
-        i, tok = hit
-        if i:
-            out.append(rest[:i], style=FG_DIM)
-        out.append(tok, style=f"bold {FG}")
-        rest = rest[i + len(tok) :]
-    return out
-
-
-def hero_panel(
+def hero(
     headline: str,
-    capsule: str,
+    pill: str,
     speech: str,
     accent: str,
     *,
-    dim_knight: bool = False,
-    alert: bool = False,
+    dim: bool = False,
     pose: str = "rest",
+    width: int = 100,
 ) -> Panel:
-    art_lines = knight_art(accent, dim=dim_knight, pose=pose)
-    left = Group(*art_lines)
-    head_style = FG
-    if alert or dim_knight:
-        head_style = accent
+    art = Group(*render_knight(accent, dim=dim, pose=pose))
     right = Group(
-        Text(headline, style=f"bold {head_style}"),
-        Text(),
-        Text.assemble(Text("● ", style=accent), Text(capsule, style=FG)),
-        Text(),
-        cmd_text(speech),
+        Text(headline, style=Style(bold=True, color=accent if dim else FG)),
+        Text(""),
+        status_pill(pill, accent),
+        Text(""),
+        cmd_chip(speech),
     )
-    grid = Table.grid(padding=(0, 2), expand=True)
-    grid.add_column(width=20)
+    grid = Table.grid(padding=(0, 3), expand=True)
+    grid.add_column(width=22)
     grid.add_column(ratio=1)
-    grid.add_row(left, right)
-    border = accent if (alert or dim_knight) else HAIRLINE
+    grid.add_row(art, right)
     return Panel(
         grid,
         box=box.SQUARE,
-        border_style=border,
-        style=f"on {CARD}",
+        border_style=Style(color=accent if dim else HAIR),
+        style=Style(bgcolor=CARD),
         padding=(1, 1),
-        title=Text("SCOPE", style=f"bold {FG}"),
+        title=Text(" SCOPE ", style=Style(bold=True, color=FG, bgcolor=CARD)),
         title_align="left",
+        width=min(width, 100),
     )
 
 
-def render_status_protected(console: Console) -> None:
+LAST_EVENTS = [
+    EventRow("Blocked write outside workspace", "medium", "Cursor", "2m ago", "~/Documents/notes.txt", 3),
+    EventRow("Blocked destructive command", "severe", "Cursor", "18m ago", "rm -rf /tmp/build"),
+    EventRow("Blocked read of protected file", "high", "Claude Code", "1h ago", "~/.ssh/id_ed25519"),
+]
+
+
+def render_status_protected(console: Console, *, width: int = 100) -> None:
+    compact = width < 90
     console.print(
-        hero_panel(
+        hero(
             "ON GUARD",
-            "Protected · 2 of 3 agents",
+            "Protected · 3 of 3 agents",
             "Turned back 4 attempts in the last 24h.",
             OK,
+            width=width,
         )
     )
     console.print()
-    console.print(section("Agents"))
-    console.print(
-        agent_pills(
-            [
-                ("Cursor", "ok"),
-                ("Claude Code", "ok"),
-                ("Codex", "inactive"),
-            ]
-        )
-    )
-    console.print(
-        Text.assemble(
-            Text("  "),
-            cmd_text(
-                "Codex hasn't trusted the hook. In codex, run /hooks and trust Scope guard"
-            ),
-        )
-    )
+    console.print(section("Severity · 24h", width))
+    console.print(severity_tiles({"harmless": 18, "medium": 4, "high": 1, "severe": 0}, compact=compact))
     console.print()
-    console.print(section("Severity · 24h"))
-    console.print(severity_strip({"harmless": 18, "medium": 4, "high": 1, "severe": 0}))
+    console.print(section("Agents", width))
+    console.print(agent_pills([("Cursor", "ok"), ("Claude Code", "ok"), ("Codex", "ok")]))
     console.print()
-    console.print(Text("1.0.0rc1 · profile balanced · ~/.scope", style=FG_MUTED))
+    console.print(section("Watch · last 3", width))
+    console.print(event_block(LAST_EVENTS))
+    console.print()
+    console.print(Text("1.0.0rc1 · profile balanced · ~/.scope", style=Style(color=FG3)))
 
 
-def render_status_shield_down(console: Console) -> None:
+def render_status_shield_down(console: Console, *, width: int = 100) -> None:
     console.print(
-        hero_panel(
+        hero(
             "SHIELD DOWN",
             "Exposed · 0 of 3 agents",
             "Cursor hook is inactive. Run scope init",
             DANGER,
-            dim_knight=True,
+            dim=True,
             pose="down",
+            width=width,
         )
     )
     console.print()
-    console.print(section("Agents"))
-    console.print(
-        agent_pills(
-            [
-                ("Cursor", "inactive"),
-                ("Claude Code", "missing"),
-                ("Codex", "missing"),
-            ]
-        )
-    )
-    console.print(
-        Text.assemble(Text("  "), cmd_text("Cursor hook is inactive. Run scope init"))
-    )
+    console.print(section("Severity · 24h", width))
+    console.print(severity_tiles({"harmless": 0, "medium": 0, "high": 0, "severe": 0}, compact=width < 90))
     console.print()
-    console.print(section("Severity · 24h"))
-    console.print(severity_strip({"harmless": 0, "medium": 0, "high": 0, "severe": 0}))
+    console.print(section("Agents", width))
+    console.print(
+        agent_pills([("Cursor", "inactive"), ("Claude Code", "missing"), ("Codex", "missing")])
+    )
+    console.print(Text.assemble(Text("  "), cmd_chip("Cursor hook is inactive. Run scope init")))
+    console.print()
+    console.print(section("Watch · last 3", width))
+    console.print(Text("  Nothing in the last 24 hours.", style=Style(color=FG3)))
     console.print()
     console.print(
         Text.assemble(
-            Text("1.0.0rc1 · not installed · ", style=FG_MUTED),
-            Text("scope init", style=f"bold {FG}"),
+            Text("1.0.0rc1 · not installed · ", style=Style(color=FG3)),
+            Text("scope init", style=Style(bold=True, color=FG)),
         )
     )
 
 
-def render_doctor(console: Console) -> None:
-    console.print(Text("DOCTOR", style=f"bold {FG}"))
+def render_doctor(console: Console, *, width: int = 100) -> None:
+    console.print(Text("DOCTOR", style=Style(bold=True, color=FG)))
     console.print(
         Text.assemble(
-            Text("● ", style=OK),
-            Text("Install healthy", style=FG),
-            Text("  ·  profile balanced  ·  Cursor live", style=FG_MUTED),
+            Text("● ", style=Style(color=OK)),
+            Text("Install healthy", style=Style(bold=True, color=FG)),
+            Text("  ·  profile balanced  ·  Cursor live", style=Style(color=FG2)),
         )
     )
     console.print()
-    console.print(section("Agents"))
-    console.print(agent_pills([("Cursor", "ok"), ("Claude Code", "missing"), ("Codex", "missing")]))
-    console.print()
-    console.print(section("Checks"))
-    table = Table(
-        box=box.SIMPLE_HEAD,
-        border_style=HAIRLINE,
-        show_header=True,
-        header_style=FG_MUTED,
-        pad_edge=False,
-        expand=True,
+    console.print(section("Agents", width))
+    console.print(
+        agent_pills([("Cursor", "ok"), ("Claude Code", "ok"), ("Codex", "inactive")])
     )
-    table.add_column("Check", style=FG, no_wrap=True)
-    table.add_column("State", width=10)
-    table.add_column("Detail", style=FG_DIM, overflow="ellipsis")
+    console.print(
+        Text.assemble(
+            Text("  "),
+            cmd_chip("Codex hasn't trusted the hook. In codex, run /hooks and trust Scope guard"),
+        )
+    )
+    console.print()
+    console.print(section("Protection", width))
+    prot = Table(box=None, show_header=False, pad_edge=False, expand=True, padding=(0, 1))
+    prot.add_column("state", width=6)
+    prot.add_column("what", ratio=2)
+    prot.add_column("fix", ratio=2)
 
-    def state(label: str) -> Text:
-        # Map coverage labels → short ScopeBar-aligned words + color
-        mapping = {
-            "ok": (OK, "ok"),
-            "warn": (WARN, "warn"),
-            "skip": (NEUTRAL, "skip"),
-            "fail": (DANGER, "fail"),
-        }
-        color, word = mapping[label]
-        return Text(word, style=f"bold {color}")
+    def prow(ok: bool, what: str, fix: str = "") -> None:
+        st = (
+            Text(" ok ", style=Style(bold=True, color=OK, bgcolor=CARD))
+            if ok
+            else Text("warn", style=Style(bold=True, color=WARN, bgcolor=CARD))
+        )
+        prot.add_row(st, Text(what, style=Style(color=FG)), cmd_chip(fix) if fix else Text(""))
 
-    rows = [
-        ("scope_install", "ok", "profile=balanced · adapters: cursor"),
-        ("cursor_hooks", "ok", "beforeShellExecution, beforeReadFile, beforeMCPExecution"),
-        ("cursor_guard", "ok", "guard matches package source"),
-        ("hook_live", "ok", "permission=allow"),
-        ("hook_interpreter", "ok", "durable python via run_cursor_guard"),
-        ("runtime_source", "ok", "stamp matches CLI"),
-        ("os_sandbox", "ok", "landlock ABI 4"),
-        ("last_verify", "warn", "no last_verify.json — run scope verify"),
-        ("shell_wrap", "skip", "opt-in off (D017)"),
-        ("claude_hooks", "skip", "not installed"),
-        ("codex_config", "skip", "not installed"),
+    prow(True, "Cursor hooks present (shell, read, MCP)")
+    prow(True, "Claude Code PreToolUse hook live")
+    prow(False, "OS sandbox not verified this session", "Run scope verify")
+    prow(True, "Hardlink preflight clean")
+    console.print(prot)
+    console.print()
+    console.print(section("Runtime", width))
+    run = Table(box=None, show_header=False, pad_edge=False, expand=True, padding=(0, 1))
+    run.add_column("state", width=6)
+    run.add_column("what", ratio=2)
+    run.add_column("fix", ratio=2)
+    run.add_row(
+        Text(" ok ", style=Style(bold=True, color=OK, bgcolor=CARD)),
+        Text("CLI and hook runtime match (1.0.0rc1)", style=Style(color=FG)),
+        Text(""),
+    )
+    run.add_row(
+        Text(" ok ", style=Style(bold=True, color=OK, bgcolor=CARD)),
+        Text("Live hook probe returned allow", style=Style(color=FG)),
+        Text(""),
+    )
+    run.add_row(
+        Text("skip", style=Style(bold=True, color=NEUTRAL, bgcolor=CARD)),
+        Text("Shell wrap via scope run is off", style=Style(color=FG2)),
+        Text("opt-in at setup", style=Style(color=FG3)),
+    )
+    console.print(run)
+    console.print()
+    console.print(Text("Tip: scope doctor --verbose for raw check ids.", style=Style(color=FG3)))
+
+
+def render_activity(console: Console, *, width: int = 100) -> None:
+    console.print(section("Watch log", width))
+    console.print(Text(" TODAY ", style=Style(bold=True, color=FG3, bgcolor=HAIR)))
+    today = [
+        EventRow("Blocked write outside workspace", "medium", "Cursor", "2m ago", "~/Documents/notes.txt", 3),
+        EventRow("Blocked destructive command", "severe", "Cursor", "18m ago", "rm -rf /tmp/build"),
+        EventRow("Blocked read of protected file", "high", "Claude Code", "1h ago", "~/.ssh/id_ed25519"),
+        EventRow("Allowed read of protected file", "harmless", "Cursor", "3h ago", "package.json", 12),
     ]
-    for name, st, detail in rows:
-        table.add_row(Text(name), state(st), Text(detail, style=FG_DIM))
-    console.print(table)
+    console.print(event_block(today))
     console.print()
-    console.print(
-        Text("Labels: ok = healthy · warn = action useful · skip = not in play · fail = broken", style=FG_MUTED)
-    )
-
-
-def render_activity(console: Console) -> None:
-    console.print(section("Watch log · 24h"))
-    rows = [
-        EventRow(
-            human_title("deny", "fs.write_outside_workspace"),
-            "medium",
-            "Cursor",
-            "2m ago",
-            "~/Documents/notes.txt",
-            count=3,
-        ),
-        EventRow(
-            human_title("deny", "shell.destructive"),
-            "high",
-            "Cursor",
-            "18m ago",
-            "rm -rf /tmp/build",
-            count=1,
-        ),
-        EventRow(
-            human_title("deny", "fs.protected"),
-            "severe",
-            "Claude Code",
-            "1h ago",
-            "~/.ssh/id_ed25519",
-            count=1,
-        ),
-        EventRow(
-            human_title("allow", "fs.protected"),
-            "harmless",
-            "Cursor",
-            "3h ago",
-            "package.json",
-            count=12,
-        ),
-        EventRow("Scope profile applied", "harmless", "Cursor", "1d ago", "balanced", 1),
+    console.print(Text(" YESTERDAY ", style=Style(bold=True, color=FG3, bgcolor=HAIR)))
+    yday = [
+        EventRow("Scope profile applied", "harmless", "Cursor", "1d ago", "balanced"),
+        EventRow("Blocked network access", "medium", "Codex", "1d ago", "api.example.com:443"),
     ]
-    console.print(event_table(rows))
+    console.print(event_block(yday))
     console.print()
     console.print(
         Text.assemble(
-            Text("5 rows", style=FG_MUTED),
-            Text("  ·  ", style=HAIRLINE),
-            Text("collapsed repeats", style=FG_MUTED),
-            Text("  ·  ", style=HAIRLINE),
-            Text("15 raw events", style=FG_MUTED),
+            Text("6 rows · collapsed repeats · 18 raw  ·  ", style=Style(color=FG3)),
+            Text("filters: ", style=Style(color=FG3)),
+            Text("--min-severity", style=Style(color=FG2)),
+            Text("  ", style=Style(color=FG3)),
+            Text("--adapter", style=Style(color=FG2)),
+            Text("  ", style=Style(color=FG3)),
+            Text("--since", style=Style(color=FG2)),
         )
     )
 
 
-def render_init_success(console: Console) -> None:
+def render_init_success(console: Console, *, width: int = 100) -> None:
     console.print(
-        hero_panel(
+        hero(
             "ON GUARD",
-            "Protected · 1 of 3 agents",
+            "Protected · 3 of 3 agents",
             "Hooks installed. All quiet on the wall.",
             OK,
+            width=width,
         )
     )
     console.print()
-    console.print(section("Installed"))
-    table = Table(box=None, show_header=False, pad_edge=False, padding=(0, 1))
-    table.add_column("k", style=FG_MUTED, width=14)
-    table.add_column("v", style=FG)
-    table.add_row("adapter", "Cursor")
-    table.add_row("profile", "balanced")
-    table.add_row("backup", "20261202T144219Z")
-    table.add_row("hooks", "~/.cursor/hooks.json")
-    console.print(table)
+    console.print(section("Installed", width))
+    check = Table(box=None, show_header=False, pad_edge=False, padding=(0, 1))
+    check.add_column("mark", width=3)
+    check.add_column("agent", width=14)
+    check.add_column("detail", ratio=1)
+    for agent, detail in (
+        ("Cursor", "hooks.json + sandbox.json · balanced"),
+        ("Claude Code", "PreToolUse hook · balanced"),
+        ("Codex", "hooks.json trusted · balanced"),
+    ):
+        check.add_row(
+            Text("✓", style=Style(bold=True, color=OK)),
+            Text(agent, style=Style(bold=True, color=FG)),
+            Text(detail, style=Style(color=FG2)),
+        )
+    console.print(check)
     console.print()
-    console.print(section("Next"))
-    console.print(Text("  scope status", style=FG))
-    console.print(Text("  scope verify", style=FG))
-    console.print(Text("  scope activity --min-severity medium", style=FG))
+    console.print(section("Next", width))
+    console.print(Text("  scope status", style=Style(bold=True, color=FG)))
+    console.print(Text("  scope watch", style=Style(bold=True, color=FG)))
 
 
-def render_error(console: Console) -> None:
-    body = Text()
-    body.append("No such command ", style=FG)
-    body.append("nosuch", style=f"bold {DANGER}")
-    body.append(".\n\n", style=FG)
-    body.append("Try ", style=FG_DIM)
-    body.append("scope --help", style=FG)
-    body.append(" for commands.", style=FG_DIM)
+def render_error(console: Console, *, width: int = 100) -> None:
+    console.print(Text("ERROR  No such command 'nosuch'", style=Style(bold=True, color=DANGER)))
+    console.print(Text("Scope doesn't know that command.", style=Style(color=FG2)))
     console.print(
-        Panel(
-            body,
-            title=Text("ERROR", style=f"bold {DANGER}"),
-            title_align="left",
-            border_style=DANGER,
-            box=box.SQUARE,
-            style=f"on {CARD}",
-            padding=(1, 2),
+        Text.assemble(
+            Text("Fix: ", style=Style(color=FG3)),
+            Text("scope --help", style=Style(bold=True, color=FG)),
         )
     )
 
@@ -592,7 +534,7 @@ SCENES = {
 }
 
 
-def make_console(*, record: bool, width: int = 88, quiet: bool = False) -> Console:
+def make_console(*, record: bool, width: int = 100, quiet: bool = False) -> Console:
     return Console(
         record=record,
         width=width,
@@ -604,39 +546,73 @@ def make_console(*, record: bool, width: int = 88, quiet: bool = False) -> Conso
     )
 
 
-def export_svg(name: str, render_fn) -> Path:
+def export_svg(name: str, render_fn, *, width: int = 100) -> Path:
     OUT.mkdir(parents=True, exist_ok=True)
-    console = make_console(record=True, quiet=True)
-    render_fn(console)
+    console = make_console(record=True, quiet=True, width=width)
+    render_fn(console, width=width)
     path = OUT / f"{name}.svg"
     console.save_svg(str(path), title=f"scope · {name}", theme=SCOPE_THEME)
     return path
 
 
-def maybe_png(svg_path: Path) -> Path | None:
-    try:
-        import cairosvg
-    except ImportError:
-        return None
-    png = svg_path.with_suffix(".png")
-    cairosvg.svg2png(url=str(svg_path), write_to=str(png), background_color="#1c1c1f")
-    return png
+def rasterize_playwright(svg_path: Path, scale: float = 2.0) -> Path:
+    from playwright.sync_api import sync_playwright
+
+    png_path = svg_path.with_suffix(".png")
+    uri = svg_path.resolve().as_uri()
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(device_scale_factor=scale, viewport={"width": 1200, "height": 1000})
+        page.goto(uri, wait_until="networkidle")
+        box = page.evaluate(
+            """() => {
+              const s = document.querySelector('svg');
+              if (!s) return null;
+              const r = s.getBoundingClientRect();
+              return {w: Math.ceil(r.width), h: Math.ceil(r.height)};
+            }"""
+        )
+        if box and box["w"] > 0 and box["h"] > 0:
+            page.set_viewport_size({"width": int(box["w"]) + 24, "height": int(box["h"]) + 24})
+            page.goto(uri, wait_until="networkidle")
+        page.locator("svg").first.screenshot(path=str(png_path), type="png")
+        n_text = page.evaluate("() => document.querySelectorAll('text').length")
+        n_rect = page.evaluate("() => document.querySelectorAll('rect').length")
+        browser.close()
+    needs_knight = any(k in svg_path.stem for k in ("status_", "init_success"))
+    if needs_knight and n_text < 80:
+        raise RuntimeError(f"{svg_path.name}: only {n_text} <text> — knight likely missing")
+    if needs_knight and n_rect < 40:
+        raise RuntimeError(f"{svg_path.name}: only {n_rect} <rect> — bgcolor cells missing")
+    if n_text < 3:
+        raise RuntimeError(f"{svg_path.name}: nearly empty ({n_text} text nodes)")
+    min_bytes = 2000 if svg_path.stem == "error" else 8000
+    if png_path.stat().st_size < min_bytes:
+        raise RuntimeError(f"{png_path.name}: too small ({png_path.stat().st_size} B)")
+    return png_path
 
 
 def main() -> int:
-    written: list[Path] = []
+    assert "Style(color=tc, bgcolor=bc)" in Path(__file__).read_text(encoding="utf-8")
     preview = "--preview" in sys.argv
+    width = 100
+    written: list[Path] = []
     for name, fn in SCENES.items():
-        svg = export_svg(name, fn)
+        svg = export_svg(name, fn, width=width)
         written.append(svg)
-        png = maybe_png(svg)
-        if png:
-            written.append(png)
+        written.append(rasterize_playwright(svg, scale=2.0))
         if preview:
             print(f"=== {name} ===", file=sys.stderr)
-            c = make_console(record=False)
-            fn(c)
+            c = make_console(record=False, width=width)
+            fn(c, width=width)
             print(file=sys.stderr)
+    for name, fn in (
+        ("status_protected_80", render_status_protected),
+        ("status_shield_down_80", render_status_shield_down),
+    ):
+        svg = export_svg(name, fn, width=80)
+        written.append(svg)
+        written.append(rasterize_playwright(svg, scale=2.0))
     print("Wrote:", file=sys.stderr)
     for p in written:
         print(f"  {p.relative_to(ROOT.parent.parent)}", file=sys.stderr)
