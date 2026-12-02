@@ -32,6 +32,7 @@ from scope.ui.humanize import (
 from scope.ui.knight import KNIGHT_MIN_WIDTH, render_knight
 from scope.ui.theme import CARD, DANGER, FG, FG2, FG3, HAIR, NEUTRAL, OK, WARN
 from scope.ui.widgets import (
+    BADGE_GAP,
     BADGE_WIDTH,
     agent_pills,
     print_section,
@@ -101,7 +102,7 @@ def _event_rows(rows: list[tuple[dict, int]], *, home: str, colored: bool) -> Ta
     table = Table(box=None, show_header=False, pad_edge=False, expand=True, padding=(0, 0))
     table.add_column("title", ratio=4, no_wrap=True, overflow="ellipsis")
     table.add_column("meta", width=22, justify="right", no_wrap=True)
-    table.add_column("badge", width=BADGE_WIDTH, justify="right", no_wrap=True)
+    table.add_column("badge", width=BADGE_WIDTH + BADGE_GAP, justify="right", no_wrap=True)
     if not rows:
         table.add_row(Text("  Nothing in the last 24 hours.", style=Style(color=FG3)), Text(""), Text(""))
         return table

@@ -20,6 +20,8 @@ from scope.ui.theme import (
 
 # Longest badge is [HARMLESS] (10 cells). Fixed column keeps ] edges aligned.
 BADGE_WIDTH = 10
+# Blank cells between the meta column and the badge token (every severity).
+BADGE_GAP = 2
 
 
 def section_label(label: str, width: int = 96) -> Text:
