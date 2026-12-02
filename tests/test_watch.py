@@ -272,19 +272,63 @@ def test_present_humanized_detail_and_feed_row() -> None:
         line = [ln for ln in plain.splitlines() if ln.startswith(lab[: lab.index(":")])][0]
         assert line.index(":") == len(lab) - 1 or line[:10].endswith(":")
 
+    # Hang-indent: wrapped Why values stay under the value column.
+    narrow = format_event_detail(event, home="/home/user", use_color=False, value_width=24).plain
+    why_lines = []
+    capture = False
+    for ln in narrow.splitlines():
+        if ln.startswith("Why:"):
+            capture = True
+            why_lines.append(ln)
+            continue
+        if capture:
+            if ln[:1].isalpha() and ":" in ln[:12]:
+                break
+            why_lines.append(ln)
+    assert len(why_lines) >= 2
+    for cont in why_lines[1:]:
+        assert cont.startswith(" " * 11), repr(cont)
+
     row = format_feed_row(event, 2, use_color=False, row_width=72).plain
     assert event_title(event) in row
     assert "×2" in row
     assert "Codex" in row
     assert "[HIGH]" in row
+    # Tight width still keeps ×N and aligns badge ].
+    tight = format_feed_row(
+        {
+            **event,
+            "rule_id": "fs.write_outside_workspace",
+            "severity": "medium",
+            "path": "/tmp/out.txt",
+        },
+        2,
+        use_color=False,
+        row_width=56,
+    ).plain
+    assert "×2" in tight
+    assert tight.index("]") == 55
+    assert len(tight) == 56
+
     # Badge and meta are fixed columns — ] edges share an index across severities.
     high_row = format_feed_row(event, 1, use_color=False, row_width=72).plain
     med = dict(event)
     med["severity"] = "medium"
     med_row = format_feed_row(med, 1, use_color=False, row_width=72).plain
-    # Right-aligned badges share a ] column; [ position varies by label length.
-    assert high_row.index("]") == med_row.index("]")
-    assert len(high_row) == len(med_row) == 72
+    write = dict(event)
+    write["severity"] = "medium"
+    write["rule_id"] = "fs.write_outside_workspace"
+    write["path"] = "/tmp/out.txt"
+    write_row = format_feed_row(write, 2, use_color=False, row_width=72).plain
+    assert high_row.index("]") == med_row.index("]") == write_row.index("]")
+    assert len(high_row) == len(med_row) == len(write_row) == 72
+    # Meta column right edge (char before the badge gap) aligns across rows.
+    from scope.ui.widgets import BADGE_GAP, BADGE_WIDTH
+
+    meta_end = -(BADGE_WIDTH + BADGE_GAP)
+    for r in (high_row, med_row, write_row):
+        assert r[meta_end : meta_end + BADGE_GAP] == " " * BADGE_GAP
+    assert high_row[meta_end - 1] == med_row[meta_end - 1] == write_row[meta_end - 1]
 
 
 def test_watch_headline_states() -> None:
@@ -458,6 +502,52 @@ def test_headline_widget_rows_match_render_headline(
             styles = app.query_one("#headline", Static).styles
             wrap = str(styles.text_wrap)
             assert "nowrap" in wrap.lower() or getattr(styles.text_wrap, "name", "") == "NOWRAP"
+            # Full 3-row banner fits — hero top padding keeps the first pixel row.
+            headline = app.query_one("#headline", Static)
+            assert headline.region.height >= 3
+            assert headline.region.y >= 1
+            hero = app.query_one("#hero")
+            assert hero.region.height >= 12
+
+    asyncio.run(_run())
+
+
+def test_feed_columns_stable_under_highlight(fake_home: Path, monkeypatch) -> None:
+    pytest.importorskip("textual")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    from scope.watch.app import ScopeWatchApp
+    from textual.widgets import Label, ListView
+
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    _seed_watch_log(log)
+    app = ScopeWatchApp(
+        paths,
+        log_path=log,
+        poll_interval=0.05,
+        knight_interval=0.05,
+        doctor_fn=_protection_ok,
+        colored=True,
+    )
+
+    async def _run() -> None:
+        async with app.run_test(size=(120, 30)) as pilot:
+            await pilot.pause(0.35)
+            feed = app.query_one("#feed", ListView)
+            rows = [str(child.query_one(Label).content) for child in feed.children]
+            assert len(rows) >= 2
+            ends = [r.index("]") for r in rows]
+            assert len(set(ends)) == 1
+            # Highlight must not change the label text columns.
+            feed.index = 0
+            await pilot.pause()
+            after = [str(child.query_one(Label).content) for child in feed.children]
+            assert [r.index("]") for r in after] == ends
+            assert after == rows
+            # Accent gutter is always reserved (selected + unselected).
+            for child in feed.children:
+                assert "wide" in str(child.styles.border_left).lower()
 
     asyncio.run(_run())
 
