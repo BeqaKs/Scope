@@ -53,7 +53,7 @@ def test_status_render_shield_down_and_on_guard(fake_home: Path) -> None:
     render_status(paths, verbose=False, console=con, width=100)
     text = buf.getvalue()
     assert "SCOPE" in text
-    assert ("SHIELD DOWN" in text) or ("ON GUARD" in text) or ("Exposed" in text)
+    assert ("SHIELD DOWN" in text) or ("Exposed" in text) or ("Protected" in text) or ("█" in text)
     assert "Agents" in text.upper() or "AGENTS" in text
     # No capability matrix by default
     assert "configured-unverified" not in text
@@ -65,9 +65,10 @@ def test_status_render_shield_down_and_on_guard(fake_home: Path) -> None:
     con2, buf2 = _console(100)
     render_status(paths, verbose=False, console=con2, width=100)
     text2 = buf2.getvalue()
-    assert "ON GUARD" in text2
     assert "Protected" in text2
     assert "Cursor" in text2
+    # Wide console uses block banner (no plain "ON GUARD" duplicate)
+    assert "█" in text2
     assert "SHIELD DOWN" not in text2
 
 
@@ -100,11 +101,18 @@ def test_doctor_humanized_no_raw_ids_by_default(fake_home: Path) -> None:
         assert "Protection" in text or "PROTECTION" in text
         assert "Runtime" in text or "RUNTIME" in text
         assert "Cursor" in text and "Claude Code" in text and "Codex" in text
-        # raw ids should not dominate default view
+        # raw ids / dumps should not appear in default view
         assert "runtime_source" not in text
         assert "claude_hooks_integrity" not in text
-        # no orphan short rules alone — section labels are single-line
+        assert "sandbox_keys=" not in text
+        assert "adapters=[" not in text
+        assert "D017" not in text
+        assert "HookFile" not in text
         assert "Tip: scope doctor --verbose" in text
+        # no leftover short rule line (wrap stub)
+        lines = [ln.rstrip() for ln in text.splitlines()]
+        short_rules = [ln for ln in lines if ln and set(ln) <= set("─- ") and 4 <= len(ln.strip(" ")) <= 40]
+        assert short_rules == [], short_rules
 
 
 def test_doctor_verbose_shows_raw(fake_home: Path) -> None:
@@ -181,6 +189,12 @@ def test_activity_severity_and_badges(fake_home: Path) -> None:
     assert "×2" in text
     assert "TODAY" in text
     assert "--min-severity" in text
+    # Fixed-width badges: ] should share a column (HARMLESS is longest)
+    import re
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    badge_lines = [ln for ln in plain.splitlines() if "[MEDIUM]" in ln or "[HIGH]" in ln or "[SEVERE]" in ln or "[HARMLESS]" in ln]
+    ends = {ln.rstrip().rfind("]") for ln in badge_lines}
+    assert len(ends) == 1, badge_lines
 
 
 def test_activity_no_color_has_no_ansi(fake_home: Path, monkeypatch) -> None:
@@ -233,3 +247,28 @@ def test_error_format_no_typer_box(fake_home: Path) -> None:
     assert "No such command" in out or "nosuch" in out
     # Old rich panel title
     assert "╭─" not in out and "╭─ Error" not in out
+
+def test_status_section_headers_no_short_rule(fake_home: Path) -> None:
+    (fake_home / ".cursor").mkdir()
+    runner.invoke(app, ["setup", "--adapter", "cursor"])
+    paths = scope_paths()
+    con, buf = _console(120)
+    render_status(paths, console=con, width=120)
+    import re
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", buf.getvalue())
+    lines = [ln.rstrip() for ln in plain.splitlines()]
+    short = [ln for ln in lines if ln and set(ln) <= set("─- ") and 4 <= len(ln.strip()) <= 40]
+    assert short == [], short
+    # Block banner present without duplicate plain line immediately after
+    assert any("█" in ln for ln in lines)
+    # Plain ON GUARD must not appear as its own line when banner fits
+    assert "ON GUARD" not in lines
+
+
+def test_doctor_plain_detail_no_tmp_paths(fake_home: Path) -> None:
+    (fake_home / ".cursor").mkdir()
+    runner.invoke(app, ["setup", "--adapter", "cursor"])
+    result = runner.invoke(app, ["doctor"])
+    assert "/tmp/" not in result.stdout
+    assert "sandbox_keys=" not in result.stdout
+

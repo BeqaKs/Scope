@@ -19,91 +19,91 @@
         font-weight: 700;
     }
 
-    .terminal-2842824807-matrix {
+    .terminal-1345589071-matrix {
         font-family: Fira Code, monospace;
         font-size: 20px;
         line-height: 24.4px;
         font-variant-east-asian: full-width;
     }
 
-    .terminal-2842824807-title {
+    .terminal-1345589071-title {
         font-size: 18px;
         font-weight: bold;
         font-family: arial;
     }
 
-    .terminal-2842824807-r1 { fill: #6b6b6b;font-weight: bold }
-.terminal-2842824807-r2 { fill: #2a2a2e }
-.terminal-2842824807-r3 { fill: #ebebeb }
-.terminal-2842824807-r4 { fill: #9e9e9e }
-.terminal-2842824807-r5 { fill: #ebebeb;font-weight: bold }
-.terminal-2842824807-r6 { fill: #6b6b6b }
-.terminal-2842824807-r7 { fill: #9e9e9e;font-weight: bold }
-.terminal-2842824807-r8 { fill: #e8b233 }
-.terminal-2842824807-r9 { fill: #e8b233;font-weight: bold }
-.terminal-2842824807-r10 { fill: #f2802e }
-.terminal-2842824807-r11 { fill: #f2802e;font-weight: bold }
-.terminal-2842824807-r12 { fill: #ed4d45 }
-.terminal-2842824807-r13 { fill: #ed4d45;font-weight: bold }
+    .terminal-1345589071-r1 { fill: #6b6b6b;font-weight: bold }
+.terminal-1345589071-r2 { fill: #2a2a2e }
+.terminal-1345589071-r3 { fill: #ebebeb }
+.terminal-1345589071-r4 { fill: #ed4d45 }
+.terminal-1345589071-r5 { fill: #ebebeb;font-weight: bold }
+.terminal-1345589071-r6 { fill: #6b6b6b }
+.terminal-1345589071-r7 { fill: #ed4d45;font-weight: bold }
+.terminal-1345589071-r8 { fill: #f2802e }
+.terminal-1345589071-r9 { fill: #f2802e;font-weight: bold }
+.terminal-1345589071-r10 { fill: #e8b233 }
+.terminal-1345589071-r11 { fill: #9e9e9e }
+.terminal-1345589071-r12 { fill: #e8b233;font-weight: bold }
+.terminal-1345589071-r13 { fill: #9e9e9e;font-weight: bold }
     </style>
 
     <defs>
-    <clipPath id="terminal-2842824807-clip-terminal">
+    <clipPath id="terminal-1345589071-clip-terminal">
       <rect x="0" y="0" width="975.0" height="267.4" />
     </clipPath>
-    <clipPath id="terminal-2842824807-line-0">
+    <clipPath id="terminal-1345589071-line-0">
     <rect x="0" y="1.5" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-1">
+<clipPath id="terminal-1345589071-line-1">
     <rect x="0" y="25.9" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-2">
+<clipPath id="terminal-1345589071-line-2">
     <rect x="0" y="50.3" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-3">
+<clipPath id="terminal-1345589071-line-3">
     <rect x="0" y="74.7" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-4">
+<clipPath id="terminal-1345589071-line-4">
     <rect x="0" y="99.1" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-5">
+<clipPath id="terminal-1345589071-line-5">
     <rect x="0" y="123.5" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-6">
+<clipPath id="terminal-1345589071-line-6">
     <rect x="0" y="147.9" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-7">
+<clipPath id="terminal-1345589071-line-7">
     <rect x="0" y="172.3" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-8">
+<clipPath id="terminal-1345589071-line-8">
     <rect x="0" y="196.7" width="976" height="24.65"/>
             </clipPath>
-<clipPath id="terminal-2842824807-line-9">
+<clipPath id="terminal-1345589071-line-9">
     <rect x="0" y="221.1" width="976" height="24.65"/>
             </clipPath>
     </defs>
 
-    <rect fill="#1c1c1f" stroke="rgba(255,255,255,0.35)" stroke-width="1" x="1" y="1" width="992" height="316.4" rx="8"/><text class="terminal-2842824807-title" fill="#ebebeb" text-anchor="middle" x="496" y="27">scope&#160;·&#160;activity&#160;·&#160;80</text>
+    <rect fill="#1c1c1f" stroke="rgba(255,255,255,0.35)" stroke-width="1" x="1" y="1" width="992" height="316.4" rx="8"/><text class="terminal-1345589071-title" fill="#ebebeb" text-anchor="middle" x="496" y="27">scope&#160;·&#160;activity&#160;·&#160;80</text>
             <g transform="translate(26,22)">
             <circle cx="0" cy="0" r="7" fill="#ff5f57"/>
             <circle cx="22" cy="0" r="7" fill="#febc2e"/>
             <circle cx="44" cy="0" r="7" fill="#28c840"/>
             </g>
         
-    <g transform="translate(9, 41)" clip-path="url(#terminal-2842824807-clip-terminal)">
+    <g transform="translate(9, 41)" clip-path="url(#terminal-1345589071-clip-terminal)">
     
-    <g class="terminal-2842824807-matrix">
-    <text class="terminal-2842824807-r1" x="0" y="20" textLength="122" clip-path="url(#terminal-2842824807-line-0)">WATCH&#160;LOG&#160;</text><text class="terminal-2842824807-r2" x="122" y="20" textLength="841.8" clip-path="url(#terminal-2842824807-line-0)">─────────────────────────────────────────────────────────────────────</text><text class="terminal-2842824807-r3" x="976" y="20" textLength="12.2" clip-path="url(#terminal-2842824807-line-0)">
-</text><text class="terminal-2842824807-r1" x="0" y="44.4" textLength="85.4" clip-path="url(#terminal-2842824807-line-1)">&#160;TODAY&#160;</text><text class="terminal-2842824807-r3" x="976" y="44.4" textLength="12.2" clip-path="url(#terminal-2842824807-line-1)">
-</text><text class="terminal-2842824807-r4" x="0" y="68.8" textLength="24.4" clip-path="url(#terminal-2842824807-line-2)">●&#160;</text><text class="terminal-2842824807-r5" x="24.4" y="68.8" textLength="256.2" clip-path="url(#terminal-2842824807-line-2)">Scope&#160;profile&#160;applied</text><text class="terminal-2842824807-r6" x="573.4" y="68.8" textLength="268.4" clip-path="url(#terminal-2842824807-line-2)">&#160;&#160;&#160;&#160;&#160;Cursor&#160;·&#160;just&#160;now</text><text class="terminal-2842824807-r7" x="841.8" y="68.8" textLength="134.2" clip-path="url(#terminal-2842824807-line-2)">&#160;[HARMLESS]</text><text class="terminal-2842824807-r3" x="976" y="68.8" textLength="12.2" clip-path="url(#terminal-2842824807-line-2)">
-</text><text class="terminal-2842824807-r8" x="0" y="93.2" textLength="24.4" clip-path="url(#terminal-2842824807-line-3)">●&#160;</text><text class="terminal-2842824807-r5" x="24.4" y="93.2" textLength="378.2" clip-path="url(#terminal-2842824807-line-3)">Blocked&#160;write&#160;outside&#160;workspace</text><text class="terminal-2842824807-r4" x="402.6" y="93.2" textLength="48.8" clip-path="url(#terminal-2842824807-line-3)">&#160;&#160;×3</text><text class="terminal-2842824807-r6" x="573.4" y="93.2" textLength="268.4" clip-path="url(#terminal-2842824807-line-3)">&#160;&#160;&#160;&#160;&#160;Cursor&#160;·&#160;just&#160;now</text><text class="terminal-2842824807-r9" x="841.8" y="93.2" textLength="134.2" clip-path="url(#terminal-2842824807-line-3)">&#160;&#160;&#160;[MEDIUM]</text><text class="terminal-2842824807-r3" x="976" y="93.2" textLength="12.2" clip-path="url(#terminal-2842824807-line-3)">
-</text><text class="terminal-2842824807-r6" x="0" y="117.6" textLength="573.4" clip-path="url(#terminal-2842824807-line-4)">&#160;&#160;~/Documents/notes.txt&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2842824807-r3" x="976" y="117.6" textLength="12.2" clip-path="url(#terminal-2842824807-line-4)">
-</text><text class="terminal-2842824807-r10" x="0" y="142" textLength="24.4" clip-path="url(#terminal-2842824807-line-5)">●&#160;</text><text class="terminal-2842824807-r5" x="24.4" y="142" textLength="280.6" clip-path="url(#terminal-2842824807-line-5)">Blocked&#160;read&#160;of&#160;SSH&#160;key</text><text class="terminal-2842824807-r6" x="573.4" y="142" textLength="268.4" clip-path="url(#terminal-2842824807-line-5)">Claude&#160;Code&#160;·&#160;just&#160;now</text><text class="terminal-2842824807-r11" x="841.8" y="142" textLength="134.2" clip-path="url(#terminal-2842824807-line-5)">&#160;&#160;&#160;&#160;&#160;[HIGH]</text><text class="terminal-2842824807-r3" x="976" y="142" textLength="12.2" clip-path="url(#terminal-2842824807-line-5)">
-</text><text class="terminal-2842824807-r6" x="0" y="166.4" textLength="573.4" clip-path="url(#terminal-2842824807-line-6)">&#160;&#160;~/.ssh/id_ed25519&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2842824807-r3" x="976" y="166.4" textLength="12.2" clip-path="url(#terminal-2842824807-line-6)">
-</text><text class="terminal-2842824807-r12" x="0" y="190.8" textLength="24.4" clip-path="url(#terminal-2842824807-line-7)">●&#160;</text><text class="terminal-2842824807-r5" x="24.4" y="190.8" textLength="329.4" clip-path="url(#terminal-2842824807-line-7)">Blocked&#160;destructive&#160;command</text><text class="terminal-2842824807-r6" x="573.4" y="190.8" textLength="268.4" clip-path="url(#terminal-2842824807-line-7)">&#160;&#160;&#160;&#160;&#160;Cursor&#160;·&#160;just&#160;now</text><text class="terminal-2842824807-r13" x="841.8" y="190.8" textLength="134.2" clip-path="url(#terminal-2842824807-line-7)">&#160;&#160;&#160;[SEVERE]</text><text class="terminal-2842824807-r3" x="976" y="190.8" textLength="12.2" clip-path="url(#terminal-2842824807-line-7)">
-</text><text class="terminal-2842824807-r6" x="0" y="215.2" textLength="573.4" clip-path="url(#terminal-2842824807-line-8)">&#160;&#160;rm&#160;-rf&#160;/tmp/build&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-2842824807-r3" x="976" y="215.2" textLength="12.2" clip-path="url(#terminal-2842824807-line-8)">
-</text><text class="terminal-2842824807-r3" x="976" y="239.6" textLength="12.2" clip-path="url(#terminal-2842824807-line-9)">
-</text><text class="terminal-2842824807-r6" x="0" y="264" textLength="378.2" clip-path="url(#terminal-2842824807-line-10)">4&#160;rows&#160;·&#160;collapsed&#160;·&#160;6&#160;raw&#160;&#160;·&#160;&#160;</text><text class="terminal-2842824807-r6" x="378.2" y="264" textLength="109.8" clip-path="url(#terminal-2842824807-line-10)">filters:&#160;</text><text class="terminal-2842824807-r4" x="488" y="264" textLength="170.8" clip-path="url(#terminal-2842824807-line-10)">--min-severity</text><text class="terminal-2842824807-r4" x="683.2" y="264" textLength="109.8" clip-path="url(#terminal-2842824807-line-10)">--adapter</text><text class="terminal-2842824807-r4" x="817.4" y="264" textLength="85.4" clip-path="url(#terminal-2842824807-line-10)">--since</text><text class="terminal-2842824807-r3" x="976" y="264" textLength="12.2" clip-path="url(#terminal-2842824807-line-10)">
+    <g class="terminal-1345589071-matrix">
+    <text class="terminal-1345589071-r1" x="0" y="20" textLength="122" clip-path="url(#terminal-1345589071-line-0)">WATCH&#160;LOG&#160;</text><text class="terminal-1345589071-r2" x="122" y="20" textLength="841.8" clip-path="url(#terminal-1345589071-line-0)">─────────────────────────────────────────────────────────────────────</text><text class="terminal-1345589071-r3" x="976" y="20" textLength="12.2" clip-path="url(#terminal-1345589071-line-0)">
+</text><text class="terminal-1345589071-r1" x="0" y="44.4" textLength="85.4" clip-path="url(#terminal-1345589071-line-1)">&#160;TODAY&#160;</text><text class="terminal-1345589071-r3" x="976" y="44.4" textLength="12.2" clip-path="url(#terminal-1345589071-line-1)">
+</text><text class="terminal-1345589071-r4" x="0" y="68.8" textLength="24.4" clip-path="url(#terminal-1345589071-line-2)">●&#160;</text><text class="terminal-1345589071-r5" x="24.4" y="68.8" textLength="329.4" clip-path="url(#terminal-1345589071-line-2)">Blocked&#160;destructive&#160;command</text><text class="terminal-1345589071-r6" x="585.6" y="68.8" textLength="268.4" clip-path="url(#terminal-1345589071-line-2)">&#160;&#160;&#160;&#160;&#160;Cursor&#160;·&#160;just&#160;now</text><text class="terminal-1345589071-r7" x="854" y="68.8" textLength="122" clip-path="url(#terminal-1345589071-line-2)">&#160;&#160;[SEVERE]</text><text class="terminal-1345589071-r3" x="976" y="68.8" textLength="12.2" clip-path="url(#terminal-1345589071-line-2)">
+</text><text class="terminal-1345589071-r6" x="0" y="93.2" textLength="585.6" clip-path="url(#terminal-1345589071-line-3)">&#160;&#160;rm&#160;-rf&#160;/tmp/x&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-1345589071-r3" x="976" y="93.2" textLength="12.2" clip-path="url(#terminal-1345589071-line-3)">
+</text><text class="terminal-1345589071-r8" x="0" y="117.6" textLength="24.4" clip-path="url(#terminal-1345589071-line-4)">●&#160;</text><text class="terminal-1345589071-r5" x="24.4" y="117.6" textLength="280.6" clip-path="url(#terminal-1345589071-line-4)">Blocked&#160;read&#160;of&#160;SSH&#160;key</text><text class="terminal-1345589071-r6" x="585.6" y="117.6" textLength="268.4" clip-path="url(#terminal-1345589071-line-4)">Claude&#160;Code&#160;·&#160;just&#160;now</text><text class="terminal-1345589071-r9" x="854" y="117.6" textLength="122" clip-path="url(#terminal-1345589071-line-4)">&#160;&#160;&#160;&#160;[HIGH]</text><text class="terminal-1345589071-r3" x="976" y="117.6" textLength="12.2" clip-path="url(#terminal-1345589071-line-4)">
+</text><text class="terminal-1345589071-r6" x="0" y="142" textLength="585.6" clip-path="url(#terminal-1345589071-line-5)">&#160;&#160;~/.ssh/id_ed25519&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-1345589071-r3" x="976" y="142" textLength="12.2" clip-path="url(#terminal-1345589071-line-5)">
+</text><text class="terminal-1345589071-r10" x="0" y="166.4" textLength="24.4" clip-path="url(#terminal-1345589071-line-6)">●&#160;</text><text class="terminal-1345589071-r5" x="24.4" y="166.4" textLength="378.2" clip-path="url(#terminal-1345589071-line-6)">Blocked&#160;write&#160;outside&#160;workspace</text><text class="terminal-1345589071-r11" x="402.6" y="166.4" textLength="48.8" clip-path="url(#terminal-1345589071-line-6)">&#160;&#160;×3</text><text class="terminal-1345589071-r6" x="585.6" y="166.4" textLength="268.4" clip-path="url(#terminal-1345589071-line-6)">&#160;&#160;&#160;&#160;&#160;Cursor&#160;·&#160;just&#160;now</text><text class="terminal-1345589071-r12" x="854" y="166.4" textLength="122" clip-path="url(#terminal-1345589071-line-6)">&#160;&#160;[MEDIUM]</text><text class="terminal-1345589071-r3" x="976" y="166.4" textLength="12.2" clip-path="url(#terminal-1345589071-line-6)">
+</text><text class="terminal-1345589071-r6" x="0" y="190.8" textLength="585.6" clip-path="url(#terminal-1345589071-line-7)">&#160;&#160;~/Documents/notes.txt&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-1345589071-r3" x="976" y="190.8" textLength="12.2" clip-path="url(#terminal-1345589071-line-7)">
+</text><text class="terminal-1345589071-r11" x="0" y="215.2" textLength="24.4" clip-path="url(#terminal-1345589071-line-8)">●&#160;</text><text class="terminal-1345589071-r5" x="24.4" y="215.2" textLength="256.2" clip-path="url(#terminal-1345589071-line-8)">Scope&#160;profile&#160;applied</text><text class="terminal-1345589071-r6" x="585.6" y="215.2" textLength="268.4" clip-path="url(#terminal-1345589071-line-8)">&#160;&#160;&#160;&#160;&#160;Cursor&#160;·&#160;just&#160;now</text><text class="terminal-1345589071-r13" x="854" y="215.2" textLength="122" clip-path="url(#terminal-1345589071-line-8)">[HARMLESS]</text><text class="terminal-1345589071-r3" x="976" y="215.2" textLength="12.2" clip-path="url(#terminal-1345589071-line-8)">
+</text><text class="terminal-1345589071-r3" x="976" y="239.6" textLength="12.2" clip-path="url(#terminal-1345589071-line-9)">
+</text><text class="terminal-1345589071-r6" x="0" y="264" textLength="378.2" clip-path="url(#terminal-1345589071-line-10)">4&#160;rows&#160;·&#160;collapsed&#160;·&#160;6&#160;raw&#160;&#160;·&#160;&#160;</text><text class="terminal-1345589071-r6" x="378.2" y="264" textLength="109.8" clip-path="url(#terminal-1345589071-line-10)">filters:&#160;</text><text class="terminal-1345589071-r11" x="488" y="264" textLength="170.8" clip-path="url(#terminal-1345589071-line-10)">--min-severity</text><text class="terminal-1345589071-r11" x="683.2" y="264" textLength="109.8" clip-path="url(#terminal-1345589071-line-10)">--adapter</text><text class="terminal-1345589071-r11" x="817.4" y="264" textLength="85.4" clip-path="url(#terminal-1345589071-line-10)">--since</text><text class="terminal-1345589071-r3" x="976" y="264" textLength="12.2" clip-path="url(#terminal-1345589071-line-10)">
 </text>
     </g>
     </g>
