@@ -138,7 +138,12 @@ def init_cmd(
         False,
         "--yes",
         "-y",
-        help="Non-interactive: install all detected agents (or all three if none found).",
+        help="Non-interactive: install detected agents; accept ScopeBar launch/login on macOS.",
+    ),
+    no_bar: bool = typer.Option(
+        False,
+        "--no-bar",
+        help="Skip ScopeBar discovery, launch, and login-item prompts.",
     ),
     wrap_shell: bool = typer.Option(
         False,
@@ -151,7 +156,7 @@ def init_cmd(
         help="Force a full rebuild of ~/.scope/runtime.",
     ),
 ) -> None:
-    """First-run wizard: detect agents, install hooks (with backups), doctor."""
+    """First-run: detect agents, install hooks, optional ScopeBar, verify, success."""
     from scope.cli.init_flow import run_init
 
     paths = _paths()
@@ -160,6 +165,7 @@ def init_cmd(
             paths,
             profile=profile,
             assume_yes=yes,
+            no_bar=no_bar,
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,
             apply_one=_apply_one_adapter,
@@ -228,6 +234,7 @@ def setup_cmd(
         init_cmd(
             profile=profile,
             yes=yes,
+            no_bar=False,
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,
         )
@@ -437,24 +444,38 @@ def rollback_cmd(
 @app.command("uninstall")
 def uninstall_cmd(
     adapter: str = typer.Option(
-        "cursor",
+        "all",
         "--adapter",
         "-a",
-        help="Adapter to uninstall: cursor | claude-code | codex | all.",
+        help="Adapter to uninstall: cursor | claude-code | codex | all (default: all).",
     ),
     restore: bool = typer.Option(
         True,
         "--restore/--no-restore",
         help="Restore the pre-install backup (default: restore).",
     ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        "-y",
+        help="Non-interactive: proceed without confirmation prompts.",
+    ),
 ) -> None:
-    """Remove Scope install state for an adapter and restore its backed-up config."""
+    """Remove hooks (restore backups), ask ScopeBar to drop its login item, print brew hints."""
+    from scope.bar.client import brew_uninstall_hints, discover_app, is_macos, unregister_login_item
+    from scope.config.install_stamp import load_stamp
+
     paths = _paths()
     try:
         targets = parse_adapter_ids(adapter)
     except ValueError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
+
+    if not yes and adapter.strip().lower() == "all":
+        if not typer.confirm("Uninstall Scope from all agents and restore backups?", default=True):
+            typer.echo("Cancelled.")
+            raise typer.Exit(code=0)
 
     for aid in targets:
         if aid == AdapterId.CURSOR:
@@ -472,6 +493,28 @@ def uninstall_cmd(
             typer.echo(f"Restored: {path}")
         if restore and not restored:
             typer.echo("No backup files to restore (or already clean).")
+
+    # Login item — never delete a non-brew .app ourselves.
+    stamp = load_stamp(paths)
+    app = discover_app(paths) if is_macos() else None
+    if app is not None:
+        result = unregister_login_item(app)
+        if result.ok:
+            typer.echo("Asked ScopeBar to unregister its login item.")
+        else:
+            typer.secho(
+                f"Could not reach ScopeBar to unregister login: {result.detail}",
+                fg=typer.colors.YELLOW,
+                err=True,
+            )
+        typer.echo(
+            "ScopeBar.app was not deleted "
+            "(only brew uninstall --cask scope-bar removes a brew-managed app)."
+        )
+
+    method = stamp.method if stamp else "unknown"
+    for line in brew_uninstall_hints(method=method):
+        typer.echo(line)
 
 
 @app.command("run")

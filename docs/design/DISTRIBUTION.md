@@ -1,6 +1,6 @@
 # Distribution & bundling (plan)
 
-**Status:** plan only — no tags, releases, tap pushes, or publishing in this phase.  
+**Status:** plan approved (Beqa). Phase D3 CLI (init/uninstall/stamp) shipping; signing/notarization later on Mac. No tags/releases/tap pushes from agents.  
 **Goal:** non-technical users get a working CLI + ScopeBar with the fewest commands.  
 **Current baseline:** PyPI name `scope-guard`, CLI `scope`, formula stub `Formula/scope-guard.rb`, SwiftPM `macos/ScopeBar/` (ad-hoc sign), PyPI Trusted Publishing on tag (`release.yml`), tap `BeqaKs/homebrew-tap` (private until launch).
 
@@ -83,19 +83,31 @@ One command should reverse install for non-technical users:
 
 ## Open questions
 
-### Q1 — Code signing & notarization
+### Q1 — Code signing & notarization (**approved — account exists**)
 
-| Option | Meaning | Gatekeeper / quarantine |
-| --- | --- | --- |
-| **Ad-hoc** (`codesign -s -`, today’s `build.sh`) | Fine for Beqa’s own Mac / private beta | Other Macs: “cannot be opened”; user must right-click → Open; **quarantine** xattr on download |
-| **Developer ID + notarize** | Required for sane public distribution | Opens cleanly after staple; cask `quarantine` still set on download but Gatekeeper accepts notarized apps |
-| **Sign without notarize** | Incomplete | Still blocked / scary dialogs on modern macOS |
+Beqa **has** an Apple Developer account. Public ScopeBar builds use **Developer ID Application** + notarization. Local `macos/build.sh` may stay ad-hoc for day-to-day Mac work.
 
-**Recommendation:** Beqa needs an **Apple Developer Program** membership (**~$99/yr**) before public brew launch. Use **Developer ID Application** cert + `notarytool` + staple. Keep ad-hoc for local `macos/build.sh` only. Cask should use `quarantine: true` (Homebrew default) and point at the notarized zip — do not disable quarantine to “fix” unsigned builds.
+| Step | Detail |
+| --- | --- |
+| Certificate | **Developer ID Application** (not Mac App Distribution / App Store) |
+| Hardened runtime | `codesign … --options runtime` |
+| Entitlements | Minimal plist (start with empty/`com.apple.security.*` only if a capability is proven necessary; menu-bar + `SMAppService` usually need no special sandbox entitlements) |
+| Notary | `xcrun notarytool submit ScopeBar.zip --keychain-profile <name> --wait` |
+| Keychain profile | Create once on the Mac: `xcrun notarytool store-credentials <name> --apple-id … --team-id … --password <app-specific-password>` — **credentials live only in the Mac keychain / CI secrets, never in the repo** |
+| Staple | `xcrun stapler staple ScopeBar.app` after approved notarization |
+| Cask | Ship the stapled zip; leave Homebrew `quarantine` on (default) |
 
-**Decision for Beqa:** enroll in Apple Developer (or delay public macOS bar to after enrollment).
+**CI secrets list (for a later macOS job — do not add yet):**
 
----
+| Secret | Purpose |
+| --- | --- |
+| `APPLE_DEVELOPER_ID_CERT_P12` (base64) | Developer ID Application cert |
+| `APPLE_DEVELOPER_ID_CERT_PASSWORD` | P12 password |
+| `APPLE_API_KEY_P8` / `APPLE_API_KEY_ID` / `APPLE_API_ISSUER_ID` | App Store Connect API key for `notarytool` (preferred over Apple ID password in CI) |
+| `APPLE_TEAM_ID` | Team ID |
+| Tap write token (optional) | Bump `BeqaKs/homebrew-tap` after release |
+
+Gatekeeper without notarization: “cannot be opened” / right-click Open; quarantine xattr sticks on download. Do not disable cask quarantine to paper over unsigned builds.
 
 ### Q2 — CLI ↔ app discovery
 
@@ -160,10 +172,10 @@ Today: app probes `SCOPE_CLI`, `~/.local/bin/scope`, `~/.scope/runtime/bin/scope
 
 | Phase | Work | Where |
 | --- | --- | --- |
-| **D0 — Decisions** | Beqa picks brew shape (A/B), Apple Developer enrollment yes/no, uninstall defaults | Docs only — **Linux OK** |
+| **D0 — Decisions** | Brew shape A; Apple account exists; uninstall defaults | **Done** |
 | **D1 — Formula + watch default** | Virtualenv formula installs `[watch]`; poet/resources when PyPI exists; caveats; INSTALL.md | **Linux OK** (syntax); Beqa smokes `brew install` on Mac |
 | **D2 — Cask stub + discovery stamp** | Cask formula pointing at a placeholder/ad-hoc zip for private tap; `~/.scope/install.json`; CLI↔app path helpers; formula `depends_on cask` | Cask metadata **Linux OK**; real `.app` zip needs **Mac** |
-| **D3 — Init / uninstall UX** | Prompts, verify, success “one next step”, uninstall login item + brew-aware app notes | Python **Linux OK**; SMAppService / live app **Mac review** |
+| **D3 — Init / uninstall UX** | Prompts, verify, one next step, uninstall login + brew hints, `install.json` | **CLI done (Linux)**; live SMAppService **Mac review** |
 | **D4 — ScopeBar version + update hint** | Plist from `pyproject.toml`; version compare UI | Swift **Mac** |
 | **D5 — Signing & notarization** | Developer ID, notarytool, staple; replace ad-hoc for release artifacts | **Mac only** (+ Apple account) |
 | **D6 — CI outline → implement** | macOS GHA job, release asset, tap bump script | Implement when D0–D5 approved; secrets on Mac/Apple side |
@@ -182,9 +194,51 @@ Ship order: **D0 → D1 → D2 → D3 → D4**; **D5** can start as soon as the 
 
 ---
 
-## Decisions Beqa must make before implementation
+## Decisions (resolved / remaining)
 
-1. **Brew shape A vs B** (recommend **A** — formula depends on cask; keep `brew install beqaks/tap/scope-guard`).
-2. **Apple Developer enrollment** for public ScopeBar (recommend **yes** before public tap).
-3. **Uninstall defaults** (recommend adapter **all**; don’t delete non-brew `.app`s).
-4. **Single next-step priority** on init success when Codex trust + verify failure both apply.
+1. **Brew shape:** **A** (formula depends on cask) — approved with the plan.
+2. **Apple Developer:** **enrolled** — signing/notarization in scope (Mac phase).
+3. **Uninstall defaults:** adapter **`all`**; never delete non-brew `.app`s; print brew uninstall lines only.
+4. **Init next-step priority:** Codex `/hooks` trust → verify failure → `scope watch` (non-macOS) → “keep coding”.
+
+---
+
+## CLI → ScopeBar contract (Swift must implement)
+
+The Python CLI never links against AppKit. It drives the app with macOS `open`:
+
+| Action | Command |
+| --- | --- |
+| Launch + register login item | `open -na /path/to/ScopeBar.app --args --register-login-item` |
+| Launch only | `open -na /path/to/ScopeBar.app` |
+| Unregister login + quit | `open -na /path/to/ScopeBar.app --args --unregister-login-item --quit` |
+
+**Argv flags** (order-independent; ignore unknowns):
+
+| Flag | Required behavior |
+| --- | --- |
+| `--register-login-item` | `SMAppService.mainApp.register()` (macOS 13+); then run normally as menu bar app |
+| `--unregister-login-item` | `SMAppService.mainApp.unregister()` |
+| `--quit` | Terminate after handling other flags (used with unregister on uninstall) |
+
+**Optional URL scheme** (same semantics; implement when convenient):
+
+- `scopebar://register-login-item`
+- `scopebar://unregister-login-item`
+
+**Discovery (CLI):** `~/.scope/install.json` → `SCOPE_BAR_APP` → Homebrew Caskroom → `/Applications` / `~/Applications` (`ScopeBar.app`).  
+**Discovery (app → CLI):** keep today’s `ScopeCLI.swift` list; prefer `install.json` `cli` when present.
+
+**`~/.scope/install.json` shape:**
+
+```json
+{
+  "version": "1.0.0rc1",
+  "method": "brew",
+  "cli": "/opt/homebrew/bin/scope",
+  "app": "/Applications/ScopeBar.app",
+  "updated_at": "2026-12-02T15:00:00Z"
+}
+```
+
+`method` is one of `brew` | `pipx` | `uv` | `venv` | `unknown`. Written by `scope init` (and later brew `post_install` if useful).

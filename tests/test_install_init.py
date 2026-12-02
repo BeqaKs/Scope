@@ -100,7 +100,7 @@ def test_init_yes_and_uninstall_all(fake_home: Path) -> None:
     assert detect_agents(paths)
 
     # Uninstall restores backups for all adapters.
-    u = runner.invoke(app, ["uninstall", "--adapter", "all"])
+    u = runner.invoke(app, ["uninstall", "--adapter", "all", "-y"])
     assert u.exit_code == 0, u.stdout + (u.stderr or "")
     assert "uninstall complete" in u.stdout
 
