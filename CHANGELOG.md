@@ -25,6 +25,10 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Changed
+- **D050 Homebrew packaging (local only):** `packaging/homebrew/` formula
+  `scope-guard` + cask `scope-bar` (cask depends on formula; `[watch]`
+  resources). Recommended install: `brew install --cask beqaks/tap/scope-bar`.
+  No public tap push.
 - **D049 ScopeBar signing/notarization:** `macos/release.sh` Developer ID
   (hardened runtime, timestamp, minimal entitlements), `notarytool` + staple,
   `ScopeBar-<version>.zip` + sha256; identity/profile via

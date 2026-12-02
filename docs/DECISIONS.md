@@ -280,3 +280,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Beqa created **Developer ID Application: Beqa (TEAMID)** and notary keychain profile `scope-notary`. Distribution D5 needs a repeatable Mac script without putting credentials in git.
 - **Decision:** `macos/build.sh` stays ad-hoc for daily work. `macos/release.sh` force-signs inside-out (no `--deep`) with hardened runtime + timestamp + `macos/ScopeBar.entitlements`, submits via `notarytool --keychain-profile`, staples, writes `macos/dist/ScopeBar-<version>.zip`, prints sha256. Identity/profile overridable with `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE`. Never print or commit credentials; do not auto-install to `~/Applications`, tag, or publish the tap from the script.
 - **Date:** 2026-12-02
+
+## D050 — Homebrew packaging: cask depends on formula (local tap only)
+
+- **Context:** Formula→cask `depends_on` is unsupported in Homebrew; Beqa needs a one-command Mac install without publishing the tap yet.
+- **Decision:** Canonical files under `packaging/homebrew/`: formula `scope-guard` (virtualenv + locked `[watch]` resources) and cask `scope-bar` (`depends_on formula`, notarized zip sha `4502ade6…`). Public UX: **`brew install --cask beqaks/tap/scope-bar`**. Local smoke via `test-local.sh` / throwaway `beqaks/scope-local` with `file://` artifacts and isolated `--appdir`. Do not push `BeqaKs/homebrew-tap`, tag, or release from agents.
+- **Date:** 2026-12-02
