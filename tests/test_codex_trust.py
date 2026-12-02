@@ -231,8 +231,9 @@ def test_doctor_ok_when_trusted(fake_home: Path) -> None:
     _write_trust(paths.home / ".codex" / "config.toml", key, current)
 
     checks = {c.name: c for c in run_doctor(paths)}
-    assert checks["codex_hook_trust"].label == CoverageLabel.CONFIGURED_UNVERIFIED
-    assert checks["codex_hook_trust"].detail.startswith("ok:")
+    assert checks["codex_hook_trust"].label == CoverageLabel.ENFORCED_VERIFIED
+    assert "ok:" in checks["codex_hook_trust"].detail
+    assert "VERIFICATION_LOG" in checks["codex_hook_trust"].detail
     assert runner.invoke(app, ["doctor"]).exit_code == 0
 
 

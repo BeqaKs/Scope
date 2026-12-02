@@ -271,24 +271,28 @@ def test_codex_never_loosens_read_only(fake_home: Path, scenario_report) -> None
     assert ok
 
 
-def test_codex_live_cli_login_skip(fake_home: Path, scenario_report) -> None:
+def test_codex_live_cli_manual_record(fake_home: Path, scenario_report) -> None:
+    """Not automated — live PASS recorded in docs/VERIFICATION_LOG.md (2026-12-02)."""
     name = "p4.codex_live_cli_hook_trust"
     scenario_report(
         name,
         "SKIP",
-        "needs live Codex CLI login + /hooks trust on Beqa Mac; app-only host has no codex on PATH",
+        "manual PASS 2026-12-02 Beqa Mac @ e99afe1 (Codex 0.173 trusted hook); "
+        "see docs/VERIFICATION_LOG.md — not an automated pytest",
     )
-    pytest.skip("live Codex CLI login / hooks trust")
+    pytest.skip("manual verification record (VERIFICATION_LOG); not automated")
 
 
-def test_claude_live_session_skip(fake_home: Path, scenario_report) -> None:
+def test_claude_live_session_manual_record(fake_home: Path, scenario_report) -> None:
+    """Not automated — live PASS recorded in docs/VERIFICATION_LOG.md (2026-12-02)."""
     name = "p4.claude_live_session"
     scenario_report(
         name,
         "SKIP",
-        "supervised live Claude Code session on Beqa Mac (after fake-HOME scenarios)",
+        "manual PASS 2026-12-02 Beqa Mac @ e99afe1 (Claude Code 2.1.259); "
+        "see docs/VERIFICATION_LOG.md — not an automated pytest",
     )
-    pytest.skip("supervised live Claude Code session")
+    pytest.skip("manual verification record (VERIFICATION_LOG); not automated")
 
 
 def test_status_lists_all_adapters(fake_home: Path, scenario_report) -> None:

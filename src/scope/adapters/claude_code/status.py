@@ -64,12 +64,18 @@ def claude_status_rows(paths: ScopePaths) -> list[StatusRow]:
             capability="PreToolUse policy hook",
             agent=CoverageLabel.ADVISORY,
             hook=(
-                CoverageLabel.CONFIGURED_UNVERIFIED if scope_hook else CoverageLabel.UNSUPPORTED
+                CoverageLabel.ENFORCED_VERIFIED
+                if scope_hook
+                else CoverageLabel.UNSUPPORTED
             ),
             os_enforced=CoverageLabel.UNSUPPORTED,
             detail=(
                 "Fail-closed PreToolUse (exit 2 / permissionDecision deny); "
-                "live Claude session verification pending on Mac"
+                "live-verified on macOS 2026-12-02 (fs.protected + outside write deny, "
+                "in-workspace write allow; see docs/VERIFICATION_LOG.md); "
+                "Claude native sandbox remains the provider's"
+                if scope_hook
+                else "no Scope PreToolUse hook"
             ),
             adapter=aid,
         ),

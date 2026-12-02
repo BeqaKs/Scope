@@ -103,8 +103,8 @@ Axes: **hook policy** (Scope PreToolUse / beforeShell*), **OS sandbox** (provide
 
 | Capability | Cursor | Claude Code | Codex |
 | --- | --- | --- | --- |
-| **Hook policy (sensitive read / outside write / HOME workspace)** | `configured-unverified` until live; fixture+unit `enforced-verified` for policy engine | Same; PreToolUse in `~/.claude/settings.json`; live session pending Mac | Without matching `trusted_hash` → **`failed` / INACTIVE** (D033); with trust → `configured-unverified` until live CLI proof |
-| **OS sandbox** | Cursor `sandbox.json` `configured-unverified`; Scope Seatbelt/Landlock `enforced-verified` via `scope verify` | Claude native sandbox out of Scope; Scope wrap `enforced-verified` when used | Codex `sandbox_mode` `configured-unverified` (native OS sandbox; Scope does not probe it) |
+| **Hook policy (sensitive read / outside write / HOME workspace)** | `configured-unverified` until live; fixture+unit `enforced-verified` for policy engine | **`enforced-verified` (live Mac 2026-12-02 @ e99afe1)** — see VERIFICATION_LOG; PreToolUse in `~/.claude/settings.json` | Without matching `trusted_hash` → **`failed` / INACTIVE** (D033). **Trusted:** `enforced-verified` (live Mac 2026-12-02 @ e99afe1) for Bash sensitive/outside + in-workspace `apply_patch` |
+| **OS sandbox** | Cursor `sandbox.json` `configured-unverified`; Scope Seatbelt/Landlock `enforced-verified` via `scope verify` | Claude native sandbox out of Scope (provider’s); Scope wrap `enforced-verified` when used | Codex `sandbox_mode` `configured-unverified` (native OS sandbox; Scope does not probe it) |
 | **Wrap (deny-until-scope-run)** | `configured-unverified` hook; `updatedCommand` **`failed`** on 3.30.14 (D023) | `configured-unverified`; `updatedInput` documented but **not relied on** until live proof | N/A for config-only; hook wrap same as others if trusted |
 | **Rollback** | Byte-identical restore of hooks/sandbox/permissions — fixture-tested | Byte-identical `settings.json` — fixture-tested (`p4.claude_rollback_byte_identical`) | Byte-identical `config.toml` (+ hooks.json cleanup) — fixture-tested |
 | **Preserve provider limits** | Merge never strips user hooks; sandbox keys side-manifest | Never removes `permissions.deny`/`ask`; may set `blockWritesOutsideWorkingDirectories` | Never loosens `sandbox_mode` / `approval_policy` (tighten only) |
@@ -112,8 +112,9 @@ Axes: **hook policy** (Scope PreToolUse / beforeShell*), **OS sandbox** (provide
 | **Runtime freshness (D032)** | `~/.scope/runtime` stamp hashes all `src/scope/**/*.py` + pyproject; doctor `runtime_source` → `failed` when stale; fix: `scope setup --rebuild-runtime` | same shared runtime | same shared runtime |
 | **Codex hook trust (D033)** | N/A | N/A | Doctor `codex_hook_trust`: match `hooks.state` `trusted_hash` to current `run_codex_guard` hash (includes `statusMessage`); missing/stale → `failed`. Never auto-write trust; never suggest `--dangerously-bypass-hook-trust` |
 | **Codex hooks.json shape (D034)** | N/A | N/A | Must be HooksFile: `{"hooks":{"PreToolUse":[...]}}` only (+ optional `description`). Top-level events → doctor `failed` (Codex cannot parse). `statusMessage: "Scope guard"` |
-| **Codex apply_patch (0.173)** | N/A | N/A | Matcher `Bash\|shell\|Shell\|apply_patch\|Edit\|Write`; guard parses Add/Update/Delete/Move paths; fail closed if unparseable |
+| **Codex rollback + trust drift (D035)** | N/A | N/A | `/hooks` `hooks.state` for Scope’s own key is expected drift — rollback strips it without `--force`; other config edits still conflict |
+| **Codex apply_patch (0.173)** | N/A | N/A | Matcher `Bash\|shell\|Shell\|apply_patch\|Edit\|Write`; guard parses Add/Update/Delete/Move paths; fail closed if unparseable; **live-verified** allow in-workspace (2026-12-02) |
 | **Detect honesty** | `~/.cursor` | CLI (`claude` / `~/.local/bin/claude`) + `~/.claude` | **CLI and app separately** (`codex` on PATH vs `~/.codex` / app bundle) |
 | **Activity `adapter` field** | `cursor` | `claude_code` | `codex` |
 
-Live Claude Code / Codex CLI retest on Beqa’s Mac: scenarios `p4.claude_live_session` and `p4.codex_live_cli_hook_trust` remain **SKIP** until Phase 4 supervised verification after D033.
+Phase 4 live gate **PASSED** 2026-12-02 (Beqa Mac @ `e99afe1`): see [`VERIFICATION_LOG.md`](./VERIFICATION_LOG.md). Pytest scenarios `p4.claude_live_session` / `p4.codex_live_cli_hook_trust` document that manual record (not automated PASS).

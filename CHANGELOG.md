@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Fixed
+- **D035 Codex rollback + `/hooks` trust:** `hooks.state` for Scope’s own
+  PreToolUse key is expected drift — rollback no longer requires `--force`.
+- **Phase 4 live gate:** recorded in `docs/VERIFICATION_LOG.md` (2026-12-02).
 - **D034 Codex HooksFile shape:** write `hooks.PreToolUse` (not top-level);
   migrate legacy files; `statusMessage: "Scope guard"`; doctor fails on
   unknown top-level keys that Codex 0.173 cannot parse.
