@@ -1,70 +1,66 @@
-"""Block headline glyphs — every banner row must match the glyph map."""
+"""5×5 bitmap headline font — exact glyph and banner rows."""
 
 from __future__ import annotations
 
 from scope.ui.headline import (
-    BANNERS,
-    GLYPHS,
+    BANNER_TERM_ROWS,
+    BITMAPS,
+    GLYPH_PIXEL_ROWS,
+    GLYPH_WIDTH,
     HEADLINES,
+    LETTER_GAP,
     WORD_GAP,
+    banner_fits,
     banner_rows,
+    render_glyph,
     render_headline,
 )
 
-# Frozen expected rows — update only when intentionally changing a glyph.
-EXPECTED: dict[str, list[str]] = {
-    'ON GUARD': [
-        '█▀█ █▄█  █▀▀ █ █ ▄▀█ █▀█ █▀▄',
-        '█▄█ █ █  █▄█ █▄█ █▀█ █▀▄ █▄▀',
-    ],
-    'SHIELD DOWN': [
-        '█▀▀ █▄█ █ █▀▀ █   █▀▄  █▀▄ █▀█ █ █ █▄█',
-        '▄▄█ █▀█ █ █▀▄ █▄▄ █▄▀  █▄▀ █▄█ ▀▄▀ █ █',
-    ],
-    "CAN'T SEE": [
-        '█▀▀ ▄▀█ █▄█ ▀ ▀█▀  █▀▀ █▀▀ █▀▀',
-        '█▄▄ █▀█ █ █    █   ▄▄█ █▀▄ █▀▄',
-    ],
-    'HOLD THE LINE!': [
-        '█▄█ █▀█ █   █▀▄  ▀█▀ █▄█ █▀▀  █   █ █▄█ █▀▀ █',
-        '█▀█ █▄█ █▄▄ █▄▀   █  █▀█ █▀▄  █▄▄ █ █ █ █▀▄ ▄',
-    ],
-}
+# Frozen half-block rows per glyph (from BITMAPS via render_glyph).
+GLYPH_ROWS: dict[str, list[str]] = {'A': ['▄▀▀▀▄', '█▀▀▀█', '▀   ▀'], 'B': ['█▀▀▀▄', '█▀▀▀▄', '▀▀▀▀ '], 'C': ['▄▀▀▀▀', '█    ', ' ▀▀▀▀'], 'D': ['█▀▀▀▄', '█   █', '▀▀▀▀ '], 'E': ['█▀▀▀▀', '█▀▀▀ ', '▀▀▀▀▀'], 'F': ['█▀▀▀▀', '█▀▀▀ ', '▀    '], 'G': ['▄▀▀▀▀', '█  ▀█', ' ▀▀▀ '], 'H': ['█   █', '█▀▀▀█', '▀   ▀'], 'I': ['▀▀█▀▀', '  █  ', '▀▀▀▀▀'], 'J': ['  ▀█▀', '▄  █ ', ' ▀▀  '], 'K': ['█  ▄▀', '█▀▀▄ ', '▀   ▀'], 'L': ['█    ', '█    ', '▀▀▀▀▀'], 'M': ['█▄ ▄█', '█ ▀ █', '▀   ▀'], 'N': ['█▄  █', '█ ▀▄█', '▀   ▀'], 'O': ['▄▀▀▀▄', '█   █', ' ▀▀▀ '], 'P': ['█▀▀▀▄', '█▀▀▀ ', '▀    '], 'Q': ['▄▀▀▀▄', '█  ▄▀', ' ▀▀▀▀'], 'R': ['█▀▀▀▄', '█▀▀█ ', '▀   ▀'], 'S': ['▄▀▀▀▀', ' ▀▀▀▄', '▀▀▀▀ '], 'T': ['▀▀█▀▀', '  █  ', '  ▀  '], 'U': ['█   █', '█   █', ' ▀▀▀ '], 'V': ['█   █', '▀▄ ▄▀', '  ▀  '], 'W': ['█   █', '█▄▀▄█', '▀   ▀'], 'X': ['▀▄ ▄▀', ' ▄▀▄ ', '▀   ▀'], 'Y': ['▀▄ ▄▀', '  █  ', '  ▀  '], 'Z': ['▀▀▀█▀', ' ▄▀  ', '▀▀▀▀▀'], "'": [' ██  ', '     ', '     '], '!': ['  █  ', '  ▀  ', '  ▀  ']}
+
+# Frozen full headline banners.
+EXPECTED: dict[str, list[str]] = {'ON GUARD': ['▄▀▀▀▄ █▄  █   ▄▀▀▀▀ █   █ ▄▀▀▀▄ █▀▀▀▄ █▀▀▀▄', '█   █ █ ▀▄█   █  ▀█ █   █ █▀▀▀█ █▀▀█  █   █', ' ▀▀▀  ▀   ▀    ▀▀▀   ▀▀▀  ▀   ▀ ▀   ▀ ▀▀▀▀ '], 'SHIELD DOWN': ['▄▀▀▀▀ █   █ ▀▀█▀▀ █▀▀▀▀ █     █▀▀▀▄   █▀▀▀▄ ▄▀▀▀▄ █   █ █▄  █', ' ▀▀▀▄ █▀▀▀█   █   █▀▀▀  █     █   █   █   █ █   █ █▄▀▄█ █ ▀▄█', '▀▀▀▀  ▀   ▀ ▀▀▀▀▀ ▀▀▀▀▀ ▀▀▀▀▀ ▀▀▀▀    ▀▀▀▀   ▀▀▀  ▀   ▀ ▀   ▀'], "CAN'T SEE": ['▄▀▀▀▀ ▄▀▀▀▄ █▄  █  ██   ▀▀█▀▀   ▄▀▀▀▀ █▀▀▀▀ █▀▀▀▀', '█     █▀▀▀█ █ ▀▄█         █      ▀▀▀▄ █▀▀▀  █▀▀▀ ', ' ▀▀▀▀ ▀   ▀ ▀   ▀         ▀     ▀▀▀▀  ▀▀▀▀▀ ▀▀▀▀▀'], 'HOLD THE LINE!': ['█   █ ▄▀▀▀▄ █     █▀▀▀▄   ▀▀█▀▀ █   █ █▀▀▀▀   █     ▀▀█▀▀ █▄  █ █▀▀▀▀   █  ', '█▀▀▀█ █   █ █     █   █     █   █▀▀▀█ █▀▀▀    █       █   █ ▀▄█ █▀▀▀    ▀  ', '▀   ▀  ▀▀▀  ▀▀▀▀▀ ▀▀▀▀      ▀   ▀   ▀ ▀▀▀▀▀   ▀▀▀▀▀ ▀▀▀▀▀ ▀   ▀ ▀▀▀▀▀   ▀  ']}
 
 
-def test_g_is_not_a() -> None:
-    assert GLYPHS["G"] != GLYPHS["A"]
-    assert GLYPHS["G"] == ("█▀▀", "█▄█")
-    assert GLYPHS["A"] == ("▄▀█", "█▀█")
+def test_bitmaps_are_readable_5x5() -> None:
+    assert set("ABCDEFGHIJKLMNOPQRSTUVWXYZ") <= set(BITMAPS)
+    assert "'" in BITMAPS and "!" in BITMAPS
+    for ch, rows in BITMAPS.items():
+        assert len(rows) == GLYPH_PIXEL_ROWS, ch
+        for row in rows:
+            assert len(row) == GLYPH_WIDTH, (ch, row)
+            assert set(row) <= {".", "X"}, (ch, row)
 
 
-def test_u_is_square_bottom_not_v() -> None:
-    assert GLYPHS["U"] == ("█ █", "█▄█")
-    assert GLYPHS["U"] != GLYPHS["W"]
-    # pointed/narrow bottom (old U / current W) must not be used for U
-    assert GLYPHS["U"][1] != "▀▄▀"
+def test_letter_shapes() -> None:
+    # N: diagonal
+    assert BITMAPS["N"] == ("X...X", "XX..X", "X.X.X", "X..XX", "X...X")
+    # W: middle stroke rising from the bottom
+    assert BITMAPS["W"][2] == "X.X.X"
+    assert BITMAPS["W"][3] == "XX.XX"
+    assert BITMAPS["W"] != BITMAPS["V"]
+    # E: three bars, open right
+    assert BITMAPS["E"] == ("XXXXX", "X....", "XXXX.", "X....", "XXXXX")
+    assert BITMAPS["E"] != BITMAPS["R"]
+    # G: inner bar
+    assert BITMAPS["G"][2] == "X..XX"
+    # N ≠ H
+    assert BITMAPS["N"] != BITMAPS["H"]
 
 
-def test_no_medium_shade_in_glyphs() -> None:
-    for ch, (top, bot) in GLYPHS.items():
-        assert "░" not in top and "░" not in bot, ch
-        assert len(top) == len(bot), ch
+def test_every_glyph_exact_halfblock_rows() -> None:
+    assert set(GLYPH_ROWS) == set(BITMAPS)
+    for ch, rows in BITMAPS.items():
+        rendered = render_glyph(rows)
+        assert rendered == GLYPH_ROWS[ch], ch
+        assert len(rendered) == BANNER_TERM_ROWS
+        assert all(len(r) == GLYPH_WIDTH for r in rendered)
 
 
-def test_glyphs_used_in_headlines_are_distinct_pairs() -> None:
-    """Every letter that appears in a headline has a unique (top, bot) among them."""
-    needed = sorted({ch for name in HEADLINES for ch in name.upper() if ch != " "})
-    pairs = {ch: GLYPHS[ch] for ch in needed}
-    # U vs W already covered; also G≠A, O≠U (same bottom ok, tops differ)
-    assert pairs["G"] != pairs["A"]
-    assert pairs["O"] != pairs["U"]
-    assert pairs["U"] != pairs["W"]
-    assert pairs["R"] != pairs["A"]
-    assert pairs["N"] != pairs["H"]
-    assert pairs["C"] != pairs["G"]
-    assert pairs["C"] != pairs["E"]
-    assert pairs["S"] != pairs["E"]
-    assert "'" in pairs and "!" in pairs
+def test_spacing_constants() -> None:
+    assert LETTER_GAP == 1
+    assert WORD_GAP == 3
 
 
 def test_each_headline_matches_expected_rows() -> None:
@@ -72,54 +68,30 @@ def test_each_headline_matches_expected_rows() -> None:
     for name in HEADLINES:
         rows = banner_rows(name)
         assert rows == EXPECTED[name], name
-        assert BANNERS[name] == EXPECTED[name], name
+        assert len(rows) == BANNER_TERM_ROWS
+        assert len({len(r) for r in rows}) == 1
         rendered = render_headline(name, color="#59C778", width=120, use_color=True)
         plains = [line.plain for line in rendered]
         assert plains == EXPECTED[name], name
 
 
-def test_word_gaps_at_least_two_cells() -> None:
-    assert WORD_GAP >= 2
+def test_word_gaps_are_three_cells() -> None:
     for name in HEADLINES:
         if " " not in name:
             continue
-        top, bot = banner_rows(name)
-        # Reconstruct: walking words, each inter-word run of spaces must be >= WORD_GAP
-        # Spot-check known joins so ON|GUARD etc. never collapse.
-        gap = " " * WORD_GAP
+        top = banner_rows(name)[0]
         words = name.split(" ")
-        # Build minimal expected fragment around the first word boundary
-        from scope.ui.headline import GLYPHS, LETTER_GAP
-
-        def word_banner(word: str) -> tuple[str, str]:
-            tops: list[str] = []
-            bots: list[str] = []
-            for i, ch in enumerate(word.upper()):
-                if i:
-                    tops.append(" " * LETTER_GAP)
-                    bots.append(" " * LETTER_GAP)
-                t, b = GLYPHS[ch]
-                tops.append(t)
-                bots.append(b)
-            return "".join(tops), "".join(bots)
-
-        for i in range(len(words) - 1):
-            left_t, left_b = word_banner(words[i])
-            right_t, right_b = word_banner(words[i + 1])
-            assert left_t + gap + right_t in top, (name, words[i], words[i + 1], top)
-            assert left_b + gap + right_b in bot, (name, words[i], words[i + 1], bot)
-
-
-def test_on_guard_not_ongvard() -> None:
-    top, bot = banner_rows("ON GUARD")
-    # Word gap separates N from G
-    assert "█▄█  █▀▀" in top  # N + WORD_GAP + G
-    # U is square-bottomed in the bottom row (…█▄█… for U, not ▀▄▀)
-    assert "█▄█" in bot
-    assert GLYPHS["U"][1] in bot
-    # Must not equal a collapsed single-space join
-    collapsed = banner_rows("ONGUARD")
-    assert top != collapsed[0]
+        # first glyph of word0 ends, then WORD_GAP blanks, then first glyph of word1
+        w0 = render_glyph(BITMAPS[words[0][0].upper()])[0]
+        # Build prefix of first word to find boundary more reliably:
+        parts: list[str] = []
+        for i, ch in enumerate(words[0].upper()):
+            if i:
+                parts.append(" " * LETTER_GAP)
+            parts.append(render_glyph(BITMAPS[ch])[0])
+        left = "".join(parts)
+        right0 = render_glyph(BITMAPS[words[1][0].upper()])[0]
+        assert left + (" " * WORD_GAP) + right0 in top, name
 
 
 def test_wide_headline_omits_plain_duplicate() -> None:
@@ -135,9 +107,16 @@ def test_narrow_headline_is_plain_fallback() -> None:
     assert lines[0].plain == "ON GUARD"
 
 
-def test_all_headline_glyphs_defined() -> None:
-    needed = set()
-    for name in HEADLINES:
-        needed.update(ch for ch in name.upper() if ch != " ")
-    missing = sorted(needed - set(GLYPHS))
-    assert missing == [], missing
+def test_fit_matrix() -> None:
+    assert banner_fits("ON GUARD", 80)
+    assert banner_fits("CAN'T SEE", 80)
+    assert not banner_fits("SHIELD DOWN", 80)
+    assert not banner_fits("HOLD THE LINE!", 80)
+    assert banner_fits("SHIELD DOWN", 120)
+    assert banner_fits("HOLD THE LINE!", 120)
+
+
+def test_shield_down_at_80_falls_back_to_plain() -> None:
+    lines = render_headline("SHIELD DOWN", color="#EB544A", width=80, use_color=True)
+    assert len(lines) == 1
+    assert lines[0].plain == "SHIELD DOWN"
