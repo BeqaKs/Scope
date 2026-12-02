@@ -126,6 +126,12 @@ def run_init(
         )
         results.append(result)
 
+    from scope.adapters.cursor.runtime import runtime_cli_version_mismatch
+
+    mismatch = runtime_cli_version_mismatch(paths)
+    if mismatch:
+        typer.secho(mismatch, fg=typer.colors.RED, err=True)
+
     if any(r.adapter == AdapterId.CODEX for r in results):
         from scope.adapters.codex.trust import TRUST_NEXT_STEPS
 
@@ -148,5 +154,7 @@ def run_init(
         )
     else:
         typer.secho("Doctor: no failed checks.", fg=typer.colors.GREEN)
+    if mismatch:
+        typer.secho(mismatch, fg=typer.colors.RED, err=True)
     typer.echo("Next: scope status && scope activity --min-severity medium")
     return results

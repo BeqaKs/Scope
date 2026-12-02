@@ -1,7 +1,12 @@
-"""Dedicated ~/.scope/runtime venv for the Cursor hook (D026).
+"""Dedicated hook Python for Cursor/Claude/Codex guards (D026 / D044).
 
 Never point hooks at a brew Cellar interpreter or PYTHONPATH into a source clone.
-Reuse the runtime when version + source hash + python match; prefer uv.
+
+- **Dev checkout** (source tree found): install a copy into ``~/.scope/runtime``
+  and reuse when version + source hash + python match (prefer uv).
+- **Installed CLI** (uv/pipx/wheel, no source tree): use the invoking tool
+  venv's ``sys.executable`` directly (``mode=cli_venv``) so hooks cannot
+  reuse a stale ``~/.scope/runtime`` copy of an older Scope (D044).
 """
 
 from __future__ import annotations
@@ -18,6 +23,8 @@ from pathlib import Path
 from scope.config.paths import ScopePaths
 
 RUNTIME_STAMP_NAME = ".scope-runtime.json"
+MODE_SOURCE = "source_runtime"
+MODE_CLI_VENV = "cli_venv"
 
 
 class RuntimeInstallError(RuntimeError):
@@ -34,6 +41,63 @@ def runtime_python(paths: ScopePaths) -> Path:
 
 def runtime_stamp_path(paths: ScopePaths) -> Path:
     return runtime_dir(paths) / RUNTIME_STAMP_NAME
+
+
+def cli_version() -> str:
+    """Version of the invoking Scope Guard CLI (single source of truth)."""
+    try:
+        from importlib.metadata import version
+
+        return version("scope-guard")
+    except Exception:  # noqa: BLE001
+        from scope import __version__
+
+        return str(__version__)
+
+
+def cli_python() -> Path:
+    return Path(sys.executable)
+
+
+def effective_hook_python(paths: ScopePaths) -> Path | None:
+    """Python the hook launchers should exec (dedicated runtime or CLI venv)."""
+    stamp = read_runtime_stamp(paths)
+    if stamp and str(stamp.get("mode") or "") == MODE_CLI_VENV:
+        raw = str(stamp.get("python_path") or "").strip()
+        if raw:
+            path = Path(raw)
+            if path.is_file():
+                return path
+        return None
+    py = runtime_python(paths)
+    return py if py.is_file() else None
+
+
+def runtime_cli_version_mismatch(paths: ScopePaths) -> str | None:
+    """Human warning when stamp/runtime version ≠ invoking CLI version."""
+    stamp = read_runtime_stamp(paths)
+    if not stamp:
+        return None
+    stamped = str(stamp.get("scope_version") or "").strip()
+    current = cli_version()
+    if stamped and stamped != current:
+        return (
+            f"WARNING: hook runtime stamp is Scope {stamped} but this CLI is "
+            f"{current}. Guards may miss severity/features. "
+            f"Fix: scope setup --adapter all --rebuild-runtime   "
+            f"(or: scope init -y --rebuild-runtime)"
+        )
+    # Dedicated runtime venv: also compare importable version inside it.
+    if str(stamp.get("mode") or MODE_SOURCE) != MODE_CLI_VENV:
+        py = runtime_python(paths)
+        if py.is_file():
+            ok, ver = _runtime_imports_ok(py)
+            if ok and ver and ver != current:
+                return (
+                    f"WARNING: ~/.scope/runtime imports Scope {ver} but this CLI "
+                    f"is {current}. Fix: scope setup --adapter all --rebuild-runtime"
+                )
+    return None
 
 
 def remove_runtime(paths: ScopePaths) -> None:
@@ -233,10 +297,34 @@ def write_runtime_stamp(paths: ScopePaths, stamp: dict) -> None:
 
 def expected_runtime_stamp(project: Path, *, python_version: str) -> dict:
     return {
+        "mode": MODE_SOURCE,
         "scope_version": _scope_version_from_project(project),
         "source_hash": compute_source_hash(project),
         "python_version": python_version,
         "project_root": str(project.resolve()),
+    }
+
+
+def _same_python_path(left: str, right: str) -> bool:
+    if left == right:
+        return True
+    try:
+        return Path(left).resolve() == Path(right).resolve()
+    except OSError:
+        return False
+
+
+def expected_cli_venv_stamp(*, python_version: str) -> dict:
+    # Keep the tool-venv shim path (do not resolve into /usr/bin) so launchers
+    # stay on the uv/pipx environment that has scope-guard installed.
+    py = cli_python()
+    ver = cli_version()
+    return {
+        "mode": MODE_CLI_VENV,
+        "scope_version": ver,
+        "source_hash": f"cli_venv:{ver}",
+        "python_version": python_version,
+        "python_path": str(py),
     }
 
 
@@ -246,6 +334,14 @@ def runtime_stamp_matches(
 ) -> bool:
     if not existing:
         return False
+    if str(expected.get("mode") or MODE_SOURCE) == MODE_CLI_VENV:
+        for key in ("mode", "scope_version", "python_version"):
+            if str(existing.get(key) or "") != str(expected.get(key) or ""):
+                return False
+        return _same_python_path(
+            str(existing.get("python_path") or ""),
+            str(expected.get("python_path") or ""),
+        )
     for key in ("scope_version", "source_hash", "python_version"):
         if str(existing.get(key) or "") != str(expected.get(key) or ""):
             return False
@@ -319,8 +415,41 @@ def _pip_install(py: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _ensure_cli_venv_hook_python(paths: ScopePaths, *, rebuild: bool) -> Path:
+    """Installed dist (no source tree): point hooks at the CLI tool venv (D044)."""
+    py = cli_python()
+    if is_cellar_or_ephemeral(py):
+        raise RuntimeInstallError(
+            f"Installed CLI interpreter is ephemeral/Cellar ({py}); "
+            "cannot use it for durable hooks. Install Scope via pipx/uv tool "
+            "or run setup from a source checkout."
+        )
+    ok, imported = _runtime_imports_ok(py)
+    if not ok:
+        raise RuntimeInstallError(
+            f"Invoking CLI python cannot import Scope: {imported}"
+        )
+    py_ver = _python_version_string(py)
+    expected = expected_cli_venv_stamp(python_version=py_ver)
+    # Prefer metadata CLI version; imported version must match for safety.
+    if imported and imported != expected["scope_version"]:
+        expected["scope_version"] = imported
+        expected["source_hash"] = f"cli_venv:{imported}"
+
+    stamp = None if rebuild else read_runtime_stamp(paths)
+    if runtime_stamp_matches(stamp, expected):
+        return py
+
+    # Drop any stale dedicated ~/.scope/runtime copy (e.g. leftover 0.4.0).
+    remove_runtime(paths)
+    paths.ensure()
+    runtime_dir(paths).mkdir(parents=True, exist_ok=True)
+    write_runtime_stamp(paths, expected)
+    return py
+
+
 def ensure_runtime(paths: ScopePaths, *, rebuild: bool = False) -> Path:
-    """Create/update ~/.scope/runtime. Reuse when stamp + imports match."""
+    """Return the Python used by hook launchers; rebuild/reuse as needed."""
     paths.ensure()
     root = runtime_dir(paths)
     py = runtime_python(paths)
@@ -336,17 +465,28 @@ def ensure_runtime(paths: ScopePaths, *, rebuild: bool = False) -> Path:
     except RuntimeInstallError:
         project = None
 
+    if project is None:
+        return _ensure_cli_venv_hook_python(paths, rebuild=rebuild)
+
     stamp = read_runtime_stamp(paths)
+    # Switching from an old cli_venv stamp back to a checkout: rebuild dedicated venv.
+    if stamp and str(stamp.get("mode") or "") == MODE_CLI_VENV and not rebuild:
+        remove_runtime(paths)
+        py = runtime_python(paths)
+        stamp = None
+
     if py.is_file() and not rebuild:
         ok, ver = _runtime_imports_ok(py)
         if ok:
             py_ver = _python_version_string(py)
-            if project is not None:
-                expected = expected_runtime_stamp(project, python_version=py_ver)
-                if runtime_stamp_matches(stamp, expected):
-                    return py
-            elif stamp and str(stamp.get("scope_version") or "") == ver:
-                # Invoked without a source tree (runtime shim); trust stamp + imports.
+            expected = expected_runtime_stamp(project, python_version=py_ver)
+            # Also refuse reuse when stamp/runtime version ≠ this CLI (D044).
+            current = cli_version()
+            if (
+                runtime_stamp_matches(stamp, expected)
+                and str(stamp.get("scope_version") or "") == current
+                and (not ver or ver == current)
+            ):
                 return py
         # Stale or broken runtime — replace (seed or full rebuild below).
         remove_runtime(paths)
@@ -354,10 +494,10 @@ def ensure_runtime(paths: ScopePaths, *, rebuild: bool = False) -> Path:
 
     # Seed from session test template (avoid per-test venv builds).
     template = _test_runtime_template()
-    if not rebuild and template is not None and project is not None and not py.is_file():
+    if not rebuild and template is not None and not py.is_file():
         _link_or_copy_runtime(template, root)
         py = runtime_python(paths)
-        ok, _ = _runtime_imports_ok(py)
+        ok, ver = _runtime_imports_ok(py)
         py_ver = _python_version_string(py) if ok else ""
         expected = expected_runtime_stamp(project, python_version=py_ver)
         tpl_stamp: dict | None = None
@@ -368,19 +508,20 @@ def ensure_runtime(paths: ScopePaths, *, rebuild: bool = False) -> Path:
                 tpl_stamp = loaded if isinstance(loaded, dict) else None
             except (OSError, json.JSONDecodeError):
                 tpl_stamp = None
-        if ok and runtime_stamp_matches(tpl_stamp, expected):
-            write_runtime_stamp(paths, dict(tpl_stamp or expected))
+        current = cli_version()
+        if (
+            ok
+            and runtime_stamp_matches(tpl_stamp, expected)
+            and str((tpl_stamp or expected).get("scope_version") or "") == current
+            and (not ver or ver == current)
+        ):
+            out = dict(tpl_stamp or expected)
+            out.setdefault("mode", MODE_SOURCE)
+            write_runtime_stamp(paths, out)
             return py
         # Template unusable — fall through to full rebuild.
         remove_runtime(paths)
         py = runtime_python(paths)
-
-    if project is None:
-        raise RuntimeInstallError(
-            "Cannot build ~/.scope/runtime without a Scope source tree "
-            "(pyproject.toml). Re-run setup from a checkout, or pass --rebuild-runtime "
-            "after installing from source."
-        )
 
     base = resolve_venv_base_python()
     # Full rebuild on mismatch so we never mix partial installs.
@@ -430,8 +571,8 @@ def probe_hook_live(
     launcher = paths.hooks_dir / "run_cursor_guard"
     if not launcher.is_file():
         return False, "missing run_cursor_guard launcher", {}
-    if not runtime_python(paths).is_file():
-        return False, "missing ~/.scope/runtime/bin/python", {}
+    if effective_hook_python(paths) is None:
+        return False, "missing hook python (runtime or CLI venv)", {}
 
     state_wrap = False
     try:
@@ -499,15 +640,21 @@ def write_module_launcher(
     link_name: str | None = None,
     adapter_id: str | None = None,
 ) -> Path:
-    """Write ~/.scope/hooks/<launcher> exec'ing runtime python -m <module>."""
+    """Write ~/.scope/hooks/<launcher> exec'ing hook python -m <module>."""
     import shlex
 
-    ensure_runtime(paths, rebuild=rebuild_runtime)
+    rt_py = ensure_runtime(paths, rebuild=rebuild_runtime)
     from scope.adapters.cursor.wrap_shell import ensure_scope_shim
 
     ensure_scope_shim(paths)
     launcher = paths.hooks_dir / launcher_name
-    rt_py = runtime_python(paths)
+    stamp = read_runtime_stamp(paths) or {}
+    mode = str(stamp.get("mode") or MODE_SOURCE)
+    py_note = (
+        "CLI tool venv (installed dist; D044)"
+        if mode == MODE_CLI_VENV
+        else "~/.scope/runtime (not Cellar, not source PYTHONPATH)"
+    )
     wrap_export = "export SCOPE_WRAP=1\n" if wrap_shell else ""
     # Infer adapter from module path when not passed (cursor/claude_code/codex).
     aid = adapter_id
@@ -521,7 +668,7 @@ def write_module_launcher(
     adapter_export = f"export SCOPE_ADAPTER={shlex.quote(aid)}\n"
     script = (
         "#!/bin/sh\n"
-        f"# {comment} — uses ~/.scope/runtime (not Cellar, not source PYTHONPATH).\n"
+        f"# {comment} — uses {py_note}.\n"
         f"export SCOPE_PROFILE={shlex.quote(profile_name)}\n"
         f"export SCOPE_HOME={shlex.quote(str(paths.scope_home))}\n"
         f"{adapter_export}"

@@ -79,7 +79,6 @@ def _wrap_configured(paths: ScopePaths) -> tuple[bool, str]:
 
 def _hook_interpreter_stable(paths: ScopePaths) -> tuple[CoverageLabel, str]:
     """D024/D026: fail on Cellar, temp python, or PYTHONPATH-into-source launchers."""
-    from scope.adapters.cursor.runtime import runtime_python
     from scope.adapters.cursor.wrap_shell import is_ephemeral_interpreter
 
     layout = detect_cursor(paths)
@@ -111,36 +110,50 @@ def _hook_interpreter_stable(paths: ScopePaths) -> tuple[CoverageLabel, str]:
 
     launcher = paths.hooks_dir / "run_cursor_guard"
     if launcher.is_file():
+        from scope.adapters.cursor.runtime import (
+            MODE_CLI_VENV,
+            effective_hook_python,
+            read_runtime_stamp,
+        )
+
         text = launcher.read_text(encoding="utf-8", errors="replace")
         if "PYTHONPATH=" in text:
             return CoverageLabel.FAILED, "launcher sets PYTHONPATH (D026); use ~/.scope/runtime"
         if "/Cellar/" in text or "/cellar/" in text.lower():
             return CoverageLabel.FAILED, "launcher embeds brew Cellar path (D026)"
-        rt = str(runtime_python(paths))
-        if rt not in text and "scope/runtime" not in text.replace("\\", "/"):
+        hook_py = effective_hook_python(paths)
+        stamp = read_runtime_stamp(paths) or {}
+        mode = str(stamp.get("mode") or "")
+        if hook_py is None:
+            return CoverageLabel.FAILED, "missing hook python (runtime or CLI venv; D026/D044)"
+        hook_s = str(hook_py)
+        if hook_s not in text and "scope/runtime" not in text.replace("\\", "/"):
+            if mode == MODE_CLI_VENV:
+                return (
+                    CoverageLabel.FAILED,
+                    "launcher does not exec stamped CLI venv python (D044)",
+                )
             return (
                 CoverageLabel.FAILED,
                 "launcher does not exec ~/.scope/runtime/bin/python (D026)",
             )
-        if not runtime_python(paths).is_file():
-            return CoverageLabel.FAILED, "missing ~/.scope/runtime/bin/python (D026)"
 
     if stable_launcher:
         return (
             CoverageLabel.CONFIGURED_UNVERIFIED,
-            "ok: hooks use ~/.scope/hooks/run_cursor_guard → runtime",
+            "ok: hooks use ~/.scope/hooks/run_cursor_guard → durable python",
         )
     return CoverageLabel.CONFIGURED_UNVERIFIED, "ok: no ephemeral python in Scope hook command"
 
 
 def _hook_live(paths: ScopePaths, *, workspace: Path | None) -> tuple[CoverageLabel, str]:
     """D026: end-to-end launcher check under a minimal env."""
-    from scope.adapters.cursor.runtime import probe_hook_live, runtime_python
+    from scope.adapters.cursor.runtime import effective_hook_python, probe_hook_live
 
     if not (paths.hooks_dir / "run_cursor_guard").is_file():
         return CoverageLabel.UNSUPPORTED, "no run_cursor_guard"
-    if not runtime_python(paths).is_file():
-        return CoverageLabel.FAILED, "missing ~/.scope/runtime/bin/python"
+    if effective_hook_python(paths) is None:
+        return CoverageLabel.FAILED, "missing hook python (runtime or CLI venv)"
     ok, detail, result = probe_hook_live(
         paths, workspace=workspace or Path.cwd()
     )
@@ -151,21 +164,46 @@ def _hook_live(paths: ScopePaths, *, workspace: Path | None) -> tuple[CoverageLa
 
 
 def _runtime_source_fresh(paths: ScopePaths) -> tuple[CoverageLabel, str]:
-    """D032: flag when ~/.scope/runtime stamp does not match the checkout source."""
+    """D032/D044: stamp matches checkout, or CLI-venv mode matches this CLI."""
     from scope.adapters.cursor.runtime import (
+        MODE_CLI_VENV,
         RuntimeInstallError,
         _project_root_for_install,
         _python_version_string,
+        cli_version,
+        effective_hook_python,
+        expected_cli_venv_stamp,
         expected_runtime_stamp,
         read_runtime_stamp,
+        runtime_cli_version_mismatch,
         runtime_python,
         runtime_stamp_matches,
     )
 
+    stamp = read_runtime_stamp(paths)
+    mismatch = runtime_cli_version_mismatch(paths)
+    if mismatch:
+        return CoverageLabel.FAILED, mismatch.replace("WARNING: ", "")
+
+    if stamp and str(stamp.get("mode") or "") == MODE_CLI_VENV:
+        py = effective_hook_python(paths)
+        if py is None:
+            return CoverageLabel.FAILED, "cli_venv stamp present but python missing"
+        py_ver = _python_version_string(py)
+        expected = expected_cli_venv_stamp(python_version=py_ver)
+        if runtime_stamp_matches(stamp, expected):
+            return (
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                f"ok: cli_venv hooks → {py} (Scope {cli_version()})",
+            )
+        return (
+            CoverageLabel.FAILED,
+            "cli_venv stamp stale vs this CLI; run: scope setup --rebuild-runtime",
+        )
+
     py = runtime_python(paths)
     if not py.is_file():
         return CoverageLabel.UNSUPPORTED, "no ~/.scope/runtime (run scope setup)"
-    stamp = read_runtime_stamp(paths)
     if not stamp:
         return CoverageLabel.FAILED, "missing runtime stamp; run: scope setup --rebuild-runtime"
     try:

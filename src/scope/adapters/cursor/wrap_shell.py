@@ -96,8 +96,21 @@ def resolve_scope_entrypoint(*, home: Path | None = None) -> Path:
 
 
 def ensure_scope_shim(paths) -> Path:
-    """Install ~/.scope/bin/scope → runtime/bin/scope for a short stable hint path."""
+    """Install ~/.scope/bin/scope → durable scope entrypoint for wrap hints."""
+    import sys
+    from scope.adapters.cursor.runtime import MODE_CLI_VENV, read_runtime_stamp
+
     runtime_scope = paths.scope_home / "runtime" / "bin" / "scope"
+    stamp = read_runtime_stamp(paths) or {}
+    target: Path | None = None
+    if str(stamp.get("mode") or "") == MODE_CLI_VENV:
+        # Same tool venv as the invoking CLI (uv/pipx).
+        cand = Path(sys.executable).resolve().parent / "scope"
+        if cand.is_file():
+            target = cand
+    if target is None and runtime_scope.is_file():
+        target = runtime_scope
+
     bin_dir = paths.scope_home / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     shim = bin_dir / "scope"
@@ -106,14 +119,13 @@ def ensure_scope_shim(paths) -> Path:
             shim.unlink()
         except OSError:
             pass
-    if runtime_scope.is_file():
+    if target is not None:
         try:
-            shim.symlink_to(runtime_scope)
+            shim.symlink_to(target)
         except OSError:
-            # Fallback: tiny wrapper script
             shim.write_text(
                 "#!/bin/sh\n"
-                f'exec {shlex.quote(str(runtime_scope))} "$@"\n',
+                f'exec {shlex.quote(str(target))} "$@"\n',
                 encoding="utf-8",
             )
             shim.chmod(0o755)
