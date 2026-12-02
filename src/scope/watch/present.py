@@ -20,7 +20,7 @@ from scope.ui.humanize import (
     relative_time,
 )
 from scope.ui.theme import BG, DANGER, FG, FG2, FG3, OK, SEV, agent_status_color, sev_style
-from scope.ui.widgets import BADGE_WIDTH, severity_badge
+from scope.ui.widgets import BADGE_GAP, BADGE_WIDTH, severity_badge
 from scope.watch.protection import ProtectionSnapshot
 
 AGENT_DISPLAY = (
@@ -29,9 +29,11 @@ AGENT_DISPLAY = (
     ("codex", "Codex"),
 )
 
-# Attempted / Agent / Severity / Decision — pad labels to this width
+# Attempted / Agent / Severity / Why / Decision / Rule — pad labels to this width
 # ("Attempted:" is 10 chars; +1 keeps a space before the value).
 DETAIL_LABEL_WIDTH = 11
+# Feed columns (match activity/status): meta + badge sit on the right.
+FEED_META_WIDTH = 22
 
 SEVERITY_WHY = {
     "rule:default.allow": "Permitted by the default allow rule.",
@@ -174,25 +176,64 @@ def format_feed_row(
     home: str = "",
     now: datetime | None = None,
     use_color: bool = True,
+    row_width: int = 72,
 ) -> Text:
+    """Title · fixed meta column · fixed right-aligned severity badge."""
     sev = str(event.get("severity") or "harmless")
     color = SEV.get(sev, FG2)
-    row = Text()
+    title = Text()
     if use_color:
-        row.append("● ", style=Style(color=color))
-        row.append(event_title(event), style=Style(bold=True, color=FG))
+        title.append("● ", style=Style(color=color))
+        title.append(event_title(event), style=Style(bold=True, color=FG))
     else:
-        row.append(f"* {event_title(event)}")
+        title.append(f"* {event_title(event)}")
     if count > 1:
-        row.append(f"  ×{count}", style=Style(color=FG2))
-    meta = (
-        f"{agent_name(str(event.get('adapter') or ''))} · "
-        f"{relative_time(str(event.get('ts') or '') or None, now=now)}"
-    )
-    row.append("  ")
-    row.append(meta, style=Style(color=FG3))
-    row.append(" ")
+        title.append(f"  ×{count}", style=Style(color=FG2))
+
+    agent = agent_name(str(event.get("adapter") or "")).strip()
+    when = relative_time(str(event.get("ts") or "") or None, now=now).strip()
+    meta = f"{agent} · {when}" if when else agent
+    if cell_len(meta) > FEED_META_WIDTH:
+        # Keep the right edge; trim the left of the meta string.
+        overflow = cell_len(meta) - FEED_META_WIDTH
+        meta = meta[overflow:]
+    meta_padded = meta.rjust(FEED_META_WIDTH)
     badge = severity_badge(sev, use_color=use_color)
+
+    # title | meta | gap | badge — pad title so meta/badge columns line up.
+    right_cols = FEED_META_WIDTH + BADGE_GAP + BADGE_WIDTH
+    title_budget = max(8, row_width - right_cols)
+    title_len = cell_len(title.plain)
+    if title_len > title_budget:
+        keep = max(1, title_budget - 1)
+        used = 0
+        end = 0
+        for i, ch in enumerate(title.plain):
+            ch_w = cell_len(ch)
+            if used + ch_w > keep:
+                break
+            used += ch_w
+            end = i + 1
+        clipped = title.plain[:end] + "…"
+        # Overflow is rare; keep the bullet color, dim the rest.
+        title = Text()
+        if use_color and clipped.startswith("● "):
+            title.append("● ", style=Style(color=color))
+            title.append(clipped[2:], style=Style(bold=True, color=FG))
+        else:
+            title.append(clipped, style=Style(bold=True, color=FG) if use_color else Style())
+        title_len = cell_len(title.plain)
+    pad = max(0, title_budget - title_len)
+
+    row = Text()
+    row.append_text(title)
+    if pad:
+        row.append(" " * pad)
+    if use_color:
+        row.append(meta_padded, style=Style(color=FG3))
+    else:
+        row.append(meta_padded)
+    row.append(" " * BADGE_GAP)
     row.append_text(badge)
     return row
 
@@ -266,20 +307,23 @@ def format_event_detail(
         out.append(attempted, style=Style(color=FG2) if use_color else Style())
         out.append("\n")
 
-    agent = agent_name(str(event.get("adapter") or ""))
-    when = relative_time(str(event.get("ts") or "") or None, now=now) or str(
-        event.get("ts") or ""
-    )
+    agent = agent_name(str(event.get("adapter") or "")).strip()
+    when = (
+        relative_time(str(event.get("ts") or "") or None, now=now)
+        or str(event.get("ts") or "")
+    ).strip()
     out.append_text(_detail_label("Agent", use_color=use_color))
-    out.append(agent, style=Style(color=FG) if use_color else Style())
-    if when:
-        out.append(f" · {when}", style=Style(color=FG3) if use_color else Style())
+    agent_value = f"{agent} · {when}" if when else agent
+    out.append(agent_value, style=Style(color=FG) if use_color else Style())
     out.append("\n")
 
     out.append_text(_detail_label("Severity", use_color=use_color))
     out.append_text(severity_pill(sev, use_color=use_color))
     out.append("\n")
-    out.append(_why_line(event), style=Style(color=FG2) if use_color else Style())
+
+    why = _why_line(event)
+    out.append_text(_detail_label("Why", use_color=use_color))
+    out.append(why, style=Style(color=FG2) if use_color else Style())
     out.append("\n")
 
     decision = str(event.get("permission") or event.get("effect") or "").lower()
@@ -292,8 +336,8 @@ def format_event_detail(
 
     rule = str(event.get("rule_id") or "").strip()
     if rule:
-        out.append("\n")
-        out.append(f"rule_id: {rule}", style=Style(color=FG3) if use_color else Style())
+        out.append_text(_detail_label("Rule", use_color=use_color))
+        out.append(rule, style=Style(color=FG3) if use_color else Style())
     return out
 
 

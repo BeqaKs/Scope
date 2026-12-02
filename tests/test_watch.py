@@ -251,30 +251,40 @@ def test_present_humanized_detail_and_feed_row() -> None:
     assert "Blocked read of SSH key" in plain
     assert "Attempted:" in plain
     assert "~/.ssh/id_rsa" in plain
-    assert "/home/user" not in plain.split("rule_id:")[0]
+    assert "/home/user" not in plain.split("Rule", 1)[0]
     assert "Agent:" in plain and "Codex" in plain
+    agent_line = [ln for ln in plain.splitlines() if ln.startswith("Agent:")][0]
+    assert "  · " not in agent_line
+    assert " · " in agent_line
     assert "Severity:" in plain
     # Compact pill at the aligned value column (not the feed badge's rjust pad).
     sev_line = [ln for ln in plain.splitlines() if "Severity:" in ln][0]
     assert sev_line.rstrip().endswith("[HIGH]")
     assert sev_line.index("[") == 11
-    assert "Touched a protected path" in plain
+    why_line = [ln for ln in plain.splitlines() if ln.startswith("Why:")][0]
+    assert "Touched a protected path" in why_line
     assert "Decision:" in plain and "deny" in plain
-    assert "rule_id: fs.protected" in plain
-    assert plain.index("Blocked read") < plain.index("rule_id:")
+    assert "Rule:" in plain and "fs.protected" in plain
+    assert "rule_id:" not in plain
     # Aligned label column.
-    labels = ["Attempted:", "Agent:", "Severity:", "Decision:"]
-    positions = [plain.index(lab) for lab in labels]
-    # Each label starts a line — same column (0 after title).
+    labels = ["Attempted:", "Agent:", "Severity:", "Why:", "Decision:", "Rule:"]
     for lab in labels:
         line = [ln for ln in plain.splitlines() if ln.startswith(lab[: lab.index(":")])][0]
         assert line.index(":") == len(lab) - 1 or line[:10].endswith(":")
 
-    row = format_feed_row(event, 2, use_color=False).plain
+    row = format_feed_row(event, 2, use_color=False, row_width=72).plain
     assert event_title(event) in row
     assert "×2" in row
     assert "Codex" in row
     assert "[HIGH]" in row
+    # Badge and meta are fixed columns — ] edges share an index across severities.
+    high_row = format_feed_row(event, 1, use_color=False, row_width=72).plain
+    med = dict(event)
+    med["severity"] = "medium"
+    med_row = format_feed_row(med, 1, use_color=False, row_width=72).plain
+    # Right-aligned badges share a ] column; [ position varies by label length.
+    assert high_row.index("]") == med_row.index("]")
+    assert len(high_row) == len(med_row) == 72
 
 
 def test_watch_headline_states() -> None:
@@ -324,10 +334,14 @@ def test_textual_pilot_default_hides_harmless(fake_home: Path, monkeypatch) -> N
 
             hint = str(app.query_one("#filter-hint", Static).content)
             assert "hiding" in hint and "harmless" in hint and "s to show" in hint
+            # Hint lives on the feed panel header, not the hero.
+            assert app.query_one("#filter-hint").parent.id == "feed-header"
             assert "● Cursor" in str(app.query_one("#agents", Static).content)
             detail = str(app.query_one("#detail-body", Static).content)
             assert "Blocked" in detail or "Flagged" in detail or "Allowed" in detail
-            assert "rule_id:" in detail
+            assert "Rule:" in detail
+            assert "rule_id:" not in detail
+            assert "Why:" in detail
 
             await pilot.press("s")
             assert app.filters.min_severity == Severity.HIGH
@@ -399,7 +413,10 @@ def test_highlight_shows_humanized_detail_120x30(fake_home: Path, monkeypatch) -
             assert "[HIGH]" in body
             assert "Touched a protected path" in body
             assert "Decision:" in body and "deny" in body
-            assert "rule_id: fs.protected" in body
+            assert "Why:" in body
+            assert "Rule:" in body and "fs.protected" in body
+            assert "rule_id:" not in body
+            assert "  · " not in body
             detail = app.query_one("#detail")
             assert detail.region.width < app.size.width
             assert detail.region.width >= 30
@@ -478,4 +495,5 @@ def test_app_format_event_detail_plain_export() -> None:
     )
     assert isinstance(text, str)
     assert "Blocked read of SSH key" in text
-    assert "rule_id: fs.protected" in text
+    assert "Rule:" in text and "fs.protected" in text
+    assert "rule_id:" not in text

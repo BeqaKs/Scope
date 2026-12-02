@@ -76,10 +76,13 @@ class EventListItem(ListItem):
         *,
         home: str = "",
         use_color: bool = True,
+        row_width: int = 72,
     ) -> None:
         self.event = event
         self.count = count
-        row = format_feed_row(event, count, home=home, use_color=use_color)
+        row = format_feed_row(
+            event, count, home=home, use_color=use_color, row_width=row_width
+        )
         sev = str(event.get("severity") or "unknown")
         label = Label(_to_content(row))
         super().__init__(label, classes=severity_style_name(sev))
@@ -142,13 +145,6 @@ class ScopeWatchApp(App[None]):
         layout: vertical;
         padding: 0 0 0 1;
     }}
-    #filter-hint {{
-        height: 1;
-        width: 1fr;
-        color: {FG3};
-        text-align: right;
-        padding: 0 1 0 0;
-    }}
     #headline {{
         width: 1fr;
         height: 3;
@@ -161,16 +157,38 @@ class ScopeWatchApp(App[None]):
     #sev-strip {{ height: 1; color: {FG3}; }}
     #main {{ height: 1fr; layout: vertical; }}
     #body {{ height: 1fr; }}
+    #feed-panel {{
+        width: 1fr;
+        height: 1fr;
+        layout: vertical;
+        border: solid {HAIR};
+        background: {BG};
+    }}
+    #feed-header {{
+        height: 1;
+        layout: horizontal;
+        padding: 0 1;
+        background: {BG};
+    }}
+    #feed-title {{
+        width: 1fr;
+        color: {FG3};
+    }}
+    #filter-hint {{
+        width: auto;
+        color: {FG3};
+        text-align: right;
+        padding: 0 0 0 1;
+    }}
     #feed {{
         width: 1fr;
         height: 1fr;
-        border: solid {HAIR};
         background: {BG};
+        border: none;
     }}
     #empty {{
         width: 1fr;
         height: 1fr;
-        border: solid {HAIR};
         padding: 2 2;
         color: {FG3};
         text-align: center;
@@ -192,7 +210,7 @@ class ScopeWatchApp(App[None]):
     }}
     Screen.wide-layout #main {{ layout: horizontal; }}
     Screen.wide-layout #body {{ width: 1fr; height: 1fr; }}
-    Screen.wide-layout #empty {{ width: 1fr; height: 1fr; }}
+    Screen.wide-layout #feed-panel {{ width: 1fr; height: 1fr; }}
     Screen.wide-layout #detail {{
         width: 44;
         height: 1fr;
@@ -235,6 +253,12 @@ class ScopeWatchApp(App[None]):
         color: {FG};
         background: transparent;
     }}
+    FooterKey.-command-palette .footer-key--key {{
+        padding: 0 1;
+    }}
+    FooterKey.-command-palette .footer-key--description {{
+        padding: 0 1 0 1;
+    }}
     """
 
     BINDINGS = [
@@ -249,6 +273,8 @@ class ScopeWatchApp(App[None]):
     ]
 
     TITLE = "Scope Watch"
+    # Keep the command palette, but force a spaced "^p palette" in the footer.
+    ENABLE_COMMAND_PALETTE = True
     paused: reactive[bool] = reactive(False)
     show_help_banner: reactive[bool] = reactive(False)
 
@@ -290,21 +316,24 @@ class ScopeWatchApp(App[None]):
         with Horizontal(id="hero"):
             yield Static(id="knight", expand=False, shrink=False)
             with Vertical(id="hero-meta"):
-                yield Static(id="filter-hint", expand=False, shrink=False)
                 yield Static(id="headline", expand=False, shrink=False)
                 yield Static(id="agents", expand=False, shrink=False)
                 yield Static(id="sev-strip", expand=False, shrink=False)
         with Vertical(id="main"):
             with Horizontal(id="body"):
-                yield ListView(id="feed")
-                yield Static(id="empty")
+                with Vertical(id="feed-panel"):
+                    with Horizontal(id="feed-header"):
+                        yield Static("Events", id="feed-title", expand=False, shrink=False)
+                        yield Static(id="filter-hint", expand=False, shrink=False)
+                    yield ListView(id="feed")
+                    yield Static(id="empty")
             with VerticalScroll(id="detail"):
                 yield Static(
                     "Select an event · highlight for detail",
                     id="detail-body",
                 )
         yield Static(HELP_TEXT, id="help")
-        yield Footer()
+        yield Footer(compact=False)
 
     def on_mount(self) -> None:
         self._apply_layout_mode()
@@ -399,27 +428,38 @@ class ScopeWatchApp(App[None]):
                 head.append("\n")
             head.append_text(row)
         self._set_static("headline", head)
-        hidden = hidden_harmless_count(self.events, self.filters.min_severity)
-        hint = filter_hint_text(hidden)
         status_bits: list[str] = []
         if self.paused:
             status_bits.append("PAUSED")
         if self.follower.stats.missing:
             status_bits.append("log missing")
+        agents = agent_pills_text(self.protection, use_color=self._use_color)
         if status_bits:
-            if hint.plain:
-                hint.append("  ·  ", style=f"{FG3}")
-            hint.append(" · ".join(status_bits), style=f"{FG3}")
-        self._set_static("filter-hint", hint)
-        self._set_static(
-            "agents",
-            agent_pills_text(self.protection, use_color=self._use_color),
-        )
+            agents.append(f"  ·  {' · '.join(status_bits)}", style=f"{FG3}")
+        self._set_static("agents", agents)
         counts = summarize_events(self.events).by_severity
         self._set_static(
             "sev-strip",
             severity_strip_text(counts, use_color=self._use_color),
         )
+        self._update_filter_hint()
+
+    def _update_filter_hint(self) -> None:
+        if not self._alive():
+            return
+        hidden = hidden_harmless_count(self.events, self.filters.min_severity)
+        self._set_static("filter-hint", filter_hint_text(hidden))
+
+    def _feed_row_width(self) -> int:
+        try:
+            feed = self.query_one("#feed", ListView)
+            width = feed.size.width or feed.region.width
+        except NoMatches:
+            width = 0
+        if width <= 0:
+            # Wide layout reserves ~44 for detail; leave a little for borders.
+            width = max(40, self.size.width - (48 if self.size.width >= _WIDE_MIN_COLUMNS else 4))
+        return max(40, width - 2)
 
     def headline_row_strings(self) -> list[str]:
         """Plain half-block rows the header is based on (ASCII spaces)."""
@@ -475,6 +515,7 @@ class ScopeWatchApp(App[None]):
             self._selected = None
             self._set_detail_text("Nothing to inspect.")
             self._update_help_line()
+            self._update_filter_hint()
             self._render_hero()
             return
 
@@ -482,9 +523,14 @@ class ScopeWatchApp(App[None]):
         empty.display = False
         self.screen.set_class(False, "empty-feed")
         detail.display = True
+        row_width = self._feed_row_width()
         items = [
             EventListItem(
-                event, count, home=self._home(), use_color=self._use_color
+                event,
+                count,
+                home=self._home(),
+                use_color=self._use_color,
+                row_width=row_width,
             )
             for event, count in collapsed
         ]
@@ -501,6 +547,7 @@ class ScopeWatchApp(App[None]):
         if items:
             self._show_event_detail(items[target_idx].event)
         self._update_help_line()
+        self._update_filter_hint()
         self._render_hero()
 
     def _empty_state_content(self) -> Text:
