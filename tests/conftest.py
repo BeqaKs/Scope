@@ -14,6 +14,7 @@ _SCOPE_ENV_CLEAR = (
     "SCOPE_HOME",
     "SCOPE_WORKSPACE",
     "SCOPE_ADAPTER",
+    "SCOPE_PROBE",
 )
 
 

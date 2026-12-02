@@ -598,6 +598,8 @@ def probe_hook_live(
         "SCOPE_HOME": str(paths.scope_home),
         "SCOPE_WORKSPACE": str(workspace),
         "LANG": "C.UTF-8",
+        # D045: doctor/init self-tests must not append deny noise to activity.jsonl.
+        "SCOPE_PROBE": "1",
     }
     # Launcher already exports SCOPE_PROFILE / SCOPE_WRAP; don't rely on ambient venv.
     proc = subprocess.run(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from scope.activity.probe import is_probe_event
 from scope.activity.severity import Severity, parse_severity, severity_rank
 from scope.activity.query import _is_blocked
 
@@ -45,9 +46,10 @@ def event_adapter(event: dict[str, Any]) -> str:
 
 
 def summarize_events(events: list[dict[str, Any]]) -> WatchSummary:
-    summary = WatchSummary(total=len(events))
+    usable = [e for e in events if not is_probe_event(e)]
+    summary = WatchSummary(total=len(usable))
     worst_rank = -1
-    for event in events:
+    for event in usable:
         sev = parse_severity(str(event.get("severity") or "")) or Severity.HARMLESS
         summary.by_severity[sev.value] = summary.by_severity.get(sev.value, 0) + 1
         rank = severity_rank(sev)

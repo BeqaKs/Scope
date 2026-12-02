@@ -459,6 +459,8 @@ def read_recent_high_events(
     found: list[dict[str, Any]] = []
     import json
 
+    from scope.activity.probe import is_probe_event
+
     for line in lines[-limit:]:
         text = line.strip()
         if not text:
@@ -468,6 +470,8 @@ def read_recent_high_events(
         except json.JSONDecodeError:
             continue
         if not isinstance(obj, dict):
+            continue
+        if is_probe_event(obj):
             continue
         ts = _parse_ts(obj.get("ts"))
         if ts is not None and ts < cutoff:
