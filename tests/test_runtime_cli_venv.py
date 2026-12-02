@@ -119,3 +119,38 @@ def test_write_launcher_uses_cli_python_when_installed(
     # Must not point at a dedicated ~/.scope/runtime/bin/python copy.
     assert f"{paths.scope_home}/runtime/bin/python" not in text
     assert not runtime_python(paths).is_file()
+
+
+def test_claude_live_probe_uses_cli_venv_python(fake_home: Path) -> None:
+    """Regression: scope init --rebuild-runtime failed on Claude after Cursor
+    switched to cli_venv and removed ~/.scope/runtime/bin/python."""
+    from scope.adapters.claude_code.apply import _probe_claude_live
+
+    paths = scope_paths()
+    paths.ensure()
+    paths.hooks_dir.mkdir(parents=True, exist_ok=True)
+    (paths.hooks_dir / "run_claude_guard").write_text("#!/bin/sh\n", encoding="utf-8")
+
+    # Stamp only — no dedicated runtime/bin/python (the post-D044 installed-dist layout).
+    runtime_dir(paths).mkdir(parents=True, exist_ok=True)
+    runtime_stamp_path(paths).write_text(
+        json.dumps(
+            {
+                "mode": MODE_CLI_VENV,
+                "scope_version": cli_version(),
+                "source_hash": f"cli_venv:{cli_version()}",
+                "python_version": "3.11.0",
+                "python_path": str(Path(sys.executable)),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    assert not runtime_python(paths).is_file()
+    assert effective_hook_python(paths) is not None
+
+    ok, detail = _probe_claude_live(
+        paths, workspace=fake_home / "proj", command="echo hi", wrap_shell=False
+    )
+    assert ok, detail

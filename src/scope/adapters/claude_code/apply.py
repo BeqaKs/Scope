@@ -86,14 +86,16 @@ def _probe_claude_live(
     import os
     import subprocess
 
-    from scope.adapters.cursor.runtime import runtime_python
+    from scope.adapters.cursor.runtime import effective_hook_python
 
     launcher = paths.hooks_dir / "run_claude_guard"
     if not launcher.is_file():
         return False, "missing run_claude_guard"
-    rt = runtime_python(paths)
-    if not rt.is_file():
-        return False, "missing runtime python"
+    # D044: after an installed-dist switch, ~/.scope/runtime/bin/python is gone
+    # and hooks use the tool-venv interpreter (mode=cli_venv).
+    rt = effective_hook_python(paths)
+    if rt is None or not rt.is_file():
+        return False, "missing hook python (runtime or CLI venv)"
     payload = {
         "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
