@@ -11,6 +11,8 @@ final class AppModel: ObservableObject {
     @Published var notificationsPaused = false
     @Published var cliMissing = false
     @Published var launchAtLogin = false
+    @Published var updateAvailable = false
+    @Published var stampedCLIVersion: String?
     @Published var severityFilter: Set<Severity> = [.medium, .high, .severe]
     @Published var expandedID: String?
     @Published var followerLive = false
@@ -37,7 +39,9 @@ final class AppModel: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        AppBootstrap.shared.model = self
         notifier.configure()
+        refreshInstallMetadata()
         cliMissing = ScopeCLI.resolveBinary() == nil
         refreshDoctor()
         let log = ScopeCLI.defaultLogURL()
@@ -59,9 +63,7 @@ final class AppModel: ObservableObject {
         clockTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.now = Date() }
         }
-        if #available(macOS 13.0, *) {
-            launchAtLogin = LaunchAtLogin.isEnabled
-        }
+        syncLaunchAtLoginFromService()
     }
 
     func stop() {
@@ -180,11 +182,22 @@ final class AppModel: ObservableObject {
         refreshDoctor()
     }
 
+    func syncLaunchAtLoginFromService() {
+        launchAtLogin = LaunchAtLogin.isEnabled
+    }
+
+    func refreshInstallMetadata() {
+        stampedCLIVersion = ScopeCLI.stampedCLIVersion()
+        updateAvailable = VersionCompare.updateAvailable(
+            appVersion: VersionCompare.bundleShortVersion,
+            cliVersion: stampedCLIVersion
+        )
+    }
+
     func toggleLaunchAtLogin() {
-        guard #available(macOS 13.0, *) else { return }
         do {
             try LaunchAtLogin.setEnabled(!LaunchAtLogin.isEnabled)
-            launchAtLogin = LaunchAtLogin.isEnabled
+            syncLaunchAtLoginFromService()
         } catch {
             // Leave toggle unchanged on failure (permissions / unsigned).
         }

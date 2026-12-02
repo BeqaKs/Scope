@@ -37,6 +37,13 @@ Requires: Xcode 15+ / CLT with **Swift 5.9+**, and `scope` on PATH (or `SCOPE_CL
 - Knight moods: idle / allow / block / severity flash / inactive (doctor INACTIVE)
 - Popover: severity counts, recent medium+, agent status, quick actions
 - Notifications: high/severe only, 2‑min rate limit, pause toggle
-- Optional launch-at-login via `SMAppService`
+- **Start at login** via `SMAppService` (dock menu toggle reflects `mainApp.status`)
+- CLI contract (`docs/design/DISTRIBUTION.md`): `--register-login-item`,
+  `--unregister-login-item`, `--quit`; optional `scopebar://` URL scheme
+- Single instance: a second `open -na` forwards flags via
+  `DistributedNotificationCenter` and exits (one menu bar icon)
+- Reads `~/.scope/install.json` for CLI path + version; subtle **Update available**
+  hint when stamp version ≠ `CFBundleShortVersionString`
+- `build.sh` sets plist version from repo `pyproject.toml` (shared semver)
 
 Sprite frames live in `ScopeBarCore/KnightSprite.swift` — 6c PNG sheets load via `loadPNGSheet`.

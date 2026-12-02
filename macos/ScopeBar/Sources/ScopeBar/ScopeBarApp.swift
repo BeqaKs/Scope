@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct ScopeBarApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     init() {
@@ -23,6 +24,7 @@ struct ScopeBarApp: App {
             KnightIconView(presentation: model.knight)
                 .onAppear {
                     // Label appears at launch — start data loop even before popover opens.
+                    AppBootstrap.shared.model = model
                     model.start()
                 }
         }

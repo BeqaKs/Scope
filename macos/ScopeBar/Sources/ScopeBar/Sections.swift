@@ -365,65 +365,75 @@ struct Dock: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button {
-                needsDoctor ? model.runDoctor() : model.openWatchInTerminal()
-            } label: {
-                HStack(spacing: 8) {
-                    Text(needsDoctor ? "Run doctor" : "Open Watch")
-                        .font(.system(size: 12, weight: .semibold))
-                    if !needsDoctor {
-                        Text("⌘W")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.6))
-                    }
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .frame(height: 32)
-                .background(Capsule().fill(Theme.primary))
+        VStack(alignment: .leading, spacing: 8) {
+            if model.updateAvailable {
+                Text("Update available — run brew upgrade")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel("Update available. Run brew upgrade.")
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut(needsDoctor ? "d" : "w", modifiers: .command)
 
-            Spacer(minLength: 4)
-
-            DockIcon(symbol: model.notificationsPaused ? "bell.slash" : "bell",
-                     help: model.notificationsPaused ? "Resume notifications" : "Pause notifications",
-                     active: model.notificationsPaused) { model.togglePauseNotifications() }
-            DockIcon(symbol: "folder", help: "Open logs folder") { model.openLogsFolder() }
-            if needsDoctor {
-                DockIcon(symbol: "terminal", help: "Open scope watch") { model.openWatchInTerminal() }
-            } else {
-                DockIcon(symbol: "checkmark.shield", help: "Run doctor") { model.runDoctor() }
-            }
-            if snapshotMode {
-                DockIcon(symbol: "ellipsis", help: "More") {}
-            } else {
-                Menu {
-                    Toggle("Launch at login", isOn: Binding(
-                        get: { model.launchAtLogin },
-                        set: { _ in model.toggleLaunchAtLogin() }
-                    ))
-                    Divider()
-                    Button("Quit Scope Guard") { NSApplication.shared.terminate(nil) }
-                        .keyboardShortcut("q")
+            HStack(spacing: 4) {
+                Button {
+                    needsDoctor ? model.runDoctor() : model.openWatchInTerminal()
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 8) {
+                        Text(needsDoctor ? "Run doctor" : "Open Watch")
+                            .font(.system(size: 12, weight: .semibold))
+                        if !needsDoctor {
+                            Text("⌘W")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.6))
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 32)
+                    .background(Capsule().fill(Theme.primary))
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("More")
+                .buttonStyle(.plain)
+                .keyboardShortcut(needsDoctor ? "d" : "w", modifiers: .command)
+
+                Spacer(minLength: 4)
+
+                DockIcon(symbol: model.notificationsPaused ? "bell.slash" : "bell",
+                         help: model.notificationsPaused ? "Resume notifications" : "Pause notifications",
+                         active: model.notificationsPaused) { model.togglePauseNotifications() }
+                DockIcon(symbol: "folder", help: "Open logs folder") { model.openLogsFolder() }
+                if needsDoctor {
+                    DockIcon(symbol: "terminal", help: "Open scope watch") { model.openWatchInTerminal() }
+                } else {
+                    DockIcon(symbol: "checkmark.shield", help: "Run doctor") { model.runDoctor() }
+                }
+                if snapshotMode {
+                    DockIcon(symbol: "ellipsis", help: "More") {}
+                } else {
+                    Menu {
+                        Toggle("Start at login", isOn: Binding(
+                            get: { model.launchAtLogin },
+                            set: { _ in model.toggleLaunchAtLogin() }
+                        ))
+                        Divider()
+                        Button("Quit Scope Guard") { NSApplication.shared.terminate(nil) }
+                            .keyboardShortcut("q")
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("More")
+                }
             }
+            .padding(4)
+            .background(Capsule().fill(Color.white.opacity(0.06)))
+            .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
         }
-        .padding(4)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-        .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
     }
 }
 

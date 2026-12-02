@@ -176,7 +176,7 @@ Today: app probes `SCOPE_CLI`, `~/.local/bin/scope`, `~/.scope/runtime/bin/scope
 | **D1 — Formula + watch default** | Virtualenv formula installs `[watch]`; poet/resources when PyPI exists; caveats; INSTALL.md | **Linux OK** (syntax); Beqa smokes `brew install` on Mac |
 | **D2 — Cask stub + discovery stamp** | Cask formula pointing at a placeholder/ad-hoc zip for private tap; `~/.scope/install.json`; CLI↔app path helpers; formula `depends_on cask` | Cask metadata **Linux OK**; real `.app` zip needs **Mac** |
 | **D3 — Init / uninstall UX** | Prompts, verify, one next step, uninstall login + brew hints, `install.json` | **CLI done (Linux)**; live SMAppService **Mac review** |
-| **D4 — ScopeBar version + update hint** | Plist from `pyproject.toml`; version compare UI | Swift **Mac** |
+| **D4 — ScopeBar version + update hint** | Plist from `pyproject.toml`; version compare UI; argv/URL login-item contract + single-instance forward | Swift **Mac** (D048) |
 | **D5 — Signing & notarization** | Developer ID, notarytool, staple; replace ad-hoc for release artifacts | **Mac only** (+ Apple account) |
 | **D6 — CI outline → implement** | macOS GHA job, release asset, tap bump script | Implement when D0–D5 approved; secrets on Mac/Apple side |
 | **D7 — PyPI Linux/Windows copy** | Init messaging for no menu bar; INSTALL.md cross-platform | **Linux OK** |
