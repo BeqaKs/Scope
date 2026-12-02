@@ -1,0 +1,53 @@
+=== BEFORE: status (after setup) ===
+Scope 1.0.0rc1
+HOME=/tmp/tmp.P8wYTRQo0N
+SCOPE_HOME=/tmp/tmp.P8wYTRQo0N/.scope
+Cursor: /tmp/tmp.P8wYTRQo0N/.cursor (present)
+Claude: /tmp/tmp.P8wYTRQo0N/.claude (missing; cli=no)
+Codex:  /tmp/tmp.P8wYTRQo0N/.codex (missing; cli=no; app=no)
+Installed adapters: [cursor] profile=balanced primary=cursor
+
+Capability                                       Agent                  Hook                   OS                    
+--------------------------------------------------------------------------------------------------------------------
+[cursor] Cursor detected (user-level)            configured-unverified  unsupported            unsupported           
+  detail: /tmp/tmp.P8wYTRQo0N/.cursor
+[cursor] Scope profile installed                 configured-unverified  configured-unverified  unsupported           
+  detail: profile=balanced backup=20261202T144213.562914Z
+[cursor] Policy engine via Cursor hook           advisory               configured-unverified  unsupported           
+  detail: Fail-closed deny/allow; does not constrain subprocesses alone
+[cursor] Strict beforeShellExecution ask         configured-unverified  configured-unverified  unsupported           
+  detail: D015: not advertised; hook emits allow/deny only
+[cursor] Cursor sandbox.json managed (side manifest) configured-unverified  advisory               configured-unverified 
+  detail: keys=['type', 'disableTmpWrite']
+[cursor] OS FS boundary (Seatbelt/Landlock wrap) unsupported            advisory               configured-unverified 
+  detail: no session probe cache; run scope verify (need ['allow_workspace_write', 'deny_cursor_hooks_write', 'deny_outside_write', 'deny_scope_state_write', 'deny_ssh_read', 'deny_symlink_ssh_read'])
+[cursor] Network deny under Scope OS wrap        unsupported            advisory               unsupported           
+  detail: Landlock wrap has no IP network enforcement
+[cursor] Login-shell rc read-only under OS wrap  unsupported            unsupported            unsupported           
+  detail: Landlock cannot grant file-granular $HOME reads without opening ~/.ssh
+[cursor] Hardlink create deny + alias preflight (D016) advisory               advisory               configured-unverified 
+  detail: no session probe cache; run scope verify (need ['allow_hardlink_within_workspace', 'deny_hardlink_create_from_protected', 'hardlink_preflight_detects_alias']); balanced/autonomous warn, strict refuse on pre-existing aliases
+[cursor] Shell wrap via scope run (D017/D023)    advisory               unsupported            unsupported           
+  detail: D017 opt-in off; enable with scope setup --adapter cursor --wrap-shell (require scope run)
+[claude_code] Claude Code detected               failed                 unsupported            unsupported           
+  detail: /tmp/tmp.P8wYTRQo0N/.claude; claude CLI not on PATH
+[claude_code] Scope profile installed            unsupported            unsupported            unsupported           
+  detail: run: scope setup --adapter claude-code
+[claude_code] PreToolUse policy hook             advisory               unsupported            unsupported           
+  detail: no Scope PreToolUse hook
+[claude_code] Command rewrite (updatedInput)     advisory               configured-unverified  unsupported           
+  detail: Documented by Claude Code; Scope wrap mode does not rely on it (deny-until-scope-run, same honesty as Cursor D023)
+[claude_code] Preserved permissions deny/ask     unsupported            advisory               unsupported           
+  detail: Merge never removes deny/ask; D031: policy allow is wire passthrough (no permissionDecision allow) so Claude ask prompts still apply
+[claude_code] Shell wrap via scope run           unsupported            unsupported            unsupported           
+  detail: opt-in: scope setup --adapter claude-code --wrap-shell
+[codex] Codex detected (CLI and/or app)          failed                 unsupported            unsupported           
+  detail: cli=absent; app=absent; /tmp/tmp.P8wYTRQo0N/.codex
+[codex] sandbox_mode / approval_policy           unsupported            unsupported            unsupported           
+  detail: run: scope setup --adapter codex
+[codex] PreToolUse Scope hook                    unsupported            unsupported            unsupported           
+  detail: no Scope hooks.json entry
+[codex] Per-command Scope policy                 unsupported            unsupported            unsupported           
+  detail: no Scope PreToolUse hook
+
+Labels: enforced-verified | configured-unverified | advisory | unsupported | failed

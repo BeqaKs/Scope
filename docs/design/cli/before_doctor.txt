@@ -1,0 +1,17 @@
+=== BEFORE: doctor ===
+Check                        Label                  Detail
+----------------------------------------------------------------------------------------------------
+scope_install                configured-unverified  ok: profile=balanced adapters=['cursor']
+cursor_hooks_integrity       configured-unverified  ok: Scope hook present on beforeShellExecution, beforeReadFile, beforeMCPExecution
+cursor_guard_script          configured-unverified  ok: guard matches package source
+claude_hooks_integrity       unsupported            Claude Code adapter not installed
+codex_config                 unsupported            Codex adapter not installed
+side_manifest                configured-unverified  ok: sandbox_keys=['type', 'disableTmpWrite']; last_applied=['hooks.json', 'sandbox.json']
+os_sandbox_available         configured-unverified  ok: landlock ABI 4
+profile_consistency          configured-unverified  ok: profile balanced loads
+last_verify                  configured-unverified  no last_verify.json; run scope verify
+hardlink_preflight           configured-unverified  allow: clean
+runtime_source               configured-unverified  ok: runtime stamp matches package source hash
+hook_interpreter             configured-unverified  ok: hooks use ~/.scope/hooks/run_cursor_guard → durable python
+hook_live                    configured-unverified  ok: live decision permission=allow
+shell_wrap                   unsupported            wrap_shell_via_scope_run off (D017)
