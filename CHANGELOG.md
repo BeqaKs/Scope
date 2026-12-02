@@ -25,6 +25,10 @@
   art deferred; priorities 6a → 6b → 6d.
 
 ### Changed
+- **D049 ScopeBar signing/notarization:** `macos/release.sh` Developer ID
+  (hardened runtime, timestamp, minimal entitlements), `notarytool` + staple,
+  `ScopeBar-<version>.zip` + sha256; identity/profile via
+  `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE` (keychain only).
 - **D048 ScopeBar CLI contract (Swift):** argv
   `--register-login-item` / `--unregister-login-item` / `--quit`, optional
   `scopebar://` URL scheme, single-instance flag forwarding, Start at login

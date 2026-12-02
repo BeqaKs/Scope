@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Minimal entitlements for ScopeBar (Developer ID + hardened runtime).
+  Menu-bar + SMAppService do not need App Sandbox or special security.* keys.
+  Add keys here only when a capability is proven necessary.
+-->
+<plist version="1.0">
+<dict>
+</dict>
+</plist>

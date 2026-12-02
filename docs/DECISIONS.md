@@ -274,3 +274,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** D047 shipped the Python half; ScopeBar must honor the flags, stay single-instance under `open -na`, and share semver with `pyproject.toml`.
 - **Decision:** SwiftPM `ScopeBarCore` parses `--register-login-item` / `--unregister-login-item` / `--quit` and `scopebar://` URLs; `LoginItemServing` wraps `SMAppService.mainApp` (fake in tests); secondary instances forward via `DistributedNotificationCenter` then exit; dock **Start at login** reflects service status; prefer `install.json` for CLI path + update hint; `macos/build.sh` stamps `CFBundleShortVersionString` from `pyproject.toml`. No Developer ID / notarize / replace of `~/Applications/ScopeBar.app` in agent runs.
 - **Date:** 2026-12-02
+
+## D049 — ScopeBar Developer ID + notarization via release.sh
+
+- **Context:** Beqa created **Developer ID Application: Beqa Ksovreli (G7ZW265P54)** and notary keychain profile `scope-notary`. Distribution D5 needs a repeatable Mac script without putting credentials in git.
+- **Decision:** `macos/build.sh` stays ad-hoc for daily work. `macos/release.sh` force-signs inside-out (no `--deep`) with hardened runtime + timestamp + `macos/ScopeBar.entitlements`, submits via `notarytool --keychain-profile`, staples, writes `macos/dist/ScopeBar-<version>.zip`, prints sha256. Identity/profile overridable with `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE`. Never print or commit credentials; do not auto-install to `~/Applications`, tag, or publish the tap from the script.
+- **Date:** 2026-12-02
