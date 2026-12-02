@@ -320,7 +320,8 @@ def _assert_primary_fields_visible(app, *, size: tuple[int, int]) -> None:
     ):
         assert needle in visible_text, (
             f"{needle!r} not in first {visible_lines} lines at {size}; "
-            f"detail.height={detail.region.height} layout_wide={app.has_class('wide-layout')}"
+            f"detail.height={detail.region.height} "
+            f"layout_wide={app.screen.has_class('wide-layout')}"
         )
 
 
@@ -345,7 +346,7 @@ def test_enter_opens_detail_and_fields_visible_80x24(fake_home: Path) -> None:
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause(0.3)
             assert len(app.events) >= 2
-            assert not app.has_class("wide-layout")
+            assert not app.screen.has_class("wide-layout")
             feed = app.query_one("#feed", ListView)
             feed.focus()
             feed.index = 1  # high / fs.protected row
@@ -359,7 +360,11 @@ def test_enter_opens_detail_and_fields_visible_80x24(fake_home: Path) -> None:
             assert "severity: high" in body
             assert "rule: fs.protected" in body
             detail = app.query_one("#detail")
+            # Bottom bar: full terminal width, short height.
+            assert detail.region.width == app.size.width
             assert detail.region.height >= 8
+            assert detail.region.height < app.size.height // 2
+            assert detail.region.y > app.size.height // 3
             _assert_primary_fields_visible(app, size=(80, 24))
 
     asyncio.run(_run())
@@ -385,7 +390,7 @@ def test_detail_fields_visible_120x40_wide_layout(fake_home: Path) -> None:
     async def _run() -> None:
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause(0.3)
-            assert app.has_class("wide-layout")
+            assert app.screen.has_class("wide-layout")
             feed = app.query_one("#feed", ListView)
             feed.focus()
             feed.index = 1
@@ -393,8 +398,11 @@ def test_detail_fields_visible_120x40_wide_layout(fake_home: Path) -> None:
             await pilot.press("enter")
             await pilot.pause()
             detail = app.query_one("#detail")
+            # Right-side panel: narrower than screen, tall (~full content height).
+            assert detail.region.width < app.size.width
             assert detail.region.width >= 30
-            assert detail.region.height >= 10
+            assert detail.region.height >= app.size.height // 2
+            assert detail.region.x > 0
             _assert_primary_fields_visible(app, size=(120, 40))
 
     asyncio.run(_run())

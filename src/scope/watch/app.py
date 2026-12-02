@@ -257,8 +257,9 @@ class ScopeWatchApp(App[None]):
         self._apply_layout_mode()
 
     def _apply_layout_mode(self) -> None:
+        # CSS uses Screen.wide-layout — class must live on the screen, not the App.
         wide = self.size.width >= _WIDE_MIN_COLUMNS
-        self.set_class(wide, "wide-layout")
+        self.screen.set_class(wide, "wide-layout")
 
     def _annotate(self, event: dict[str, Any]) -> dict[str, Any]:
         return annotate_event(
