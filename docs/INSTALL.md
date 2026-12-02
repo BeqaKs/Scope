@@ -17,9 +17,11 @@ Current tree version: **`1.0.0rc1`**. Agents must **not** create tags or GitHub 
 ## Happy path (after Beqa publishes the tap)
 
 ```bash
-brew install beqaks/tap/scope-guard
+brew install --cask beqaks/tap/scope-bar   # CLI + ScopeBar.app (one step)
 scope init
 ```
+
+CLI-only: `brew install beqaks/tap/scope-guard`. Packaging sources: [`packaging/homebrew/`](../packaging/homebrew/).
 
 ## Works today (no tags / public tap required)
 
@@ -61,12 +63,15 @@ scope init -y
 
 | Path in Scope repo | Purpose |
 | --- | --- |
-| `Formula/scope-guard.rb` | Formula template (`class ScopeGuard`) — copy into the tap |
+| `packaging/homebrew/Formula/scope-guard.rb` | Virtualenv formula + `[watch]` resources — copy into the tap |
+| `packaging/homebrew/Casks/scope-bar.rb` | Notarized ScopeBar cask (`depends_on` the formula) |
+| `Formula/scope-guard.rb` | Legacy stub pointer (prefer `packaging/homebrew/`) |
 | `scripts/homebrew_update_formula.sh` | Fill `url` / `sha256` from an **existing** tag tarball |
+| `packaging/homebrew/test-local.sh` | Throwaway local tap smoke (no publish) |
 
 - Tap repo: **`BeqaKs/homebrew-tap`** (private for now; public at launch)
-- Install line: **`brew install beqaks/tap/scope-guard`**
-- Agents prepare the formula here; **do not push to the tap** until Beqa does.
+- Install line: **`brew install --cask beqaks/tap/scope-bar`**
+- Agents prepare packaging here; **do not push to the tap** until Beqa does.
 
 ## PyPI Trusted Publishing (OIDC)
 

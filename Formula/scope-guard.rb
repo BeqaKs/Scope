@@ -1,15 +1,12 @@
-# Homebrew formula for Scope Guard (CLI: `scope`).
-# Dist / product name: scope-guard. Command remains `scope`.
+# Legacy stub — canonical packaging lives in packaging/homebrew/.
+# Copy packaging/homebrew/Formula/scope-guard.rb + Casks/scope-bar.rb into
+# BeqaKs/homebrew-tap when publishing (Beqa only; agents do not push the tap).
 #
-# Tap: BeqaKs/homebrew-tap (private until launch; public at launch)
-#   brew install beqaks/tap/scope-guard
+# Single-command UX:
+#   brew install --cask beqaks/tap/scope-bar
 #
-# After Beqa cuts a GitHub tag, refresh url/sha256 in this repo (do not push
-# the tap from agents):
-#   bash scripts/homebrew_update_formula.sh v1.0.0rc1
-#
-# Once `scope-guard` is on PyPI, prefer a poet-generated resource formula;
-# until then this builds from the GitHub source tarball.
+# After Beqa cuts a GitHub tag, refresh url/sha256:
+#   bash scripts/homebrew_update_formula.sh v1.0.0rc1 packaging/homebrew/Formula/scope-guard.rb
 
 class ScopeGuard < Formula
   include Language::Python::Virtualenv
@@ -21,12 +18,21 @@ class ScopeGuard < Formula
   license "Apache-2.0"
   head "https://github.com/BeqaKs/Scope.git", branch: "main"
 
-  depends_on "python@3.12"
+  depends_on "python@3.13"
 
   def install
-    virtualenv_create(libexec, "python3.12")
-    system libexec/"bin/pip", "install", buildpath.to_s
+    # Prefer packaging/homebrew/Formula/scope-guard.rb (full resource blocks).
+    virtualenv_create(libexec, "python3.13")
+    system libexec/"bin/pip", "install", "#{buildpath}[watch]"
     bin.install_symlink libexec/"bin/scope"
+  end
+
+  def caveats
+    <<~EOS
+      Canonical formula+cask: packaging/homebrew/ (see docs/design/DISTRIBUTION.md).
+      One-step install once the tap is public:
+        brew install --cask beqaks/tap/scope-bar
+    EOS
   end
 
   test do

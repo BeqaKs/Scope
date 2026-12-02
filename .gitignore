@@ -1,13 +1,18 @@
 .venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-*.egg-info/
 dist/
 build/
-.scope/
-poc-output/
 *.log
 .DS_Store
+.scope/
+poc-output/
+
+# Local brew smoke artifacts / backups (never publish)
+.brew-test-backups/
+packaging/homebrew/dist/*
+!packaging/homebrew/dist/.gitignore
