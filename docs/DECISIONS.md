@@ -256,3 +256,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** `scope doctor` (and setup/init live probes) ran real hook self-tests that logged policy denials (e.g. `workspace.unsafe` when cwd is `$HOME`) into `~/.scope/logs/activity.jsonl`. ScopeBar polled doctor and the feed filled with fake medium events.
 - **Decision:** Live probes set ``SCOPE_PROBE=1``. `ActivityRecorder.emit` no-ops in probe mode (and when `probe=true`). `scope activity`, severity burst reads, watch follow, and summary counts skip probe-tagged lines. Probe results still appear in doctor output; the user activity log is unchanged.
 - **Date:** 2026-12-02
+
+## D046 — CLI presentation matches ScopeBar
+
+- **Context:** Beqa approved the CLI redesign mocks (`docs/design/CLI_REDESIGN.md`, `6a6ca9b`). The old status/doctor/activity dumps looked like debug tables next to ScopeBar.
+- **Decision:** Pretty TTY output uses `scope.ui` (Rich): hero knight + headlines for status/init, humanized doctor groups, activity with severity badges / collapse / relative time. `--json` payloads unchanged. `NO_COLOR` / non-TTY emit the same layout without ANSI/knight. Capability matrix and raw doctor ids behind `--verbose`.
+- **Date:** 2026-12-02

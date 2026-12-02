@@ -90,4 +90,4 @@ def test_doctor_leaves_activity_jsonl_unchanged(fake_home: Path) -> None:
     if before_stat is not None and log.is_file():
         assert log.stat().st_size == before_stat.st_size
     # Probe must still have run (hook_live reported in doctor text).
-    assert "hook_live" in result.stdout
+    assert ("hook_live" in result.stdout) or ("Live hook probe" in result.stdout)

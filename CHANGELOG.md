@@ -24,6 +24,11 @@
 - **Phase 6 UX plan** approved — mascot name **Scope** (knight + scope);
   art deferred; priorities 6a → 6b → 6d.
 
+### Changed
+- **D046 CLI redesign:** `scope status` / `doctor` / `activity` / `init` success and
+  errors use ScopeBar-aligned Rich presentation (hero, humanizer, severity palette).
+  `--json` unchanged; matrix / raw doctor ids via `--verbose`.
+
 ### Fixed
 - **D045 doctor probe noise:** live hook self-tests set `SCOPE_PROBE=1` and
   do not append to `activity.jsonl`; activity/summary/follow ignore probe tags.
