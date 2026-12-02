@@ -20,7 +20,7 @@ SEVERITY_CYCLE: tuple[Severity, ...] = (
 @dataclass
 class WatchFilters:
     adapter: str | None = None
-    min_severity: Severity = Severity.HARMLESS
+    min_severity: Severity = Severity.MEDIUM
     rule_id: str = ""
     text: str = ""
 
@@ -40,7 +40,7 @@ class WatchFilters:
 
     def clear(self) -> None:
         self.adapter = None
-        self.min_severity = Severity.HARMLESS
+        self.min_severity = Severity.MEDIUM
         self.rule_id = ""
         self.text = ""
 
@@ -100,9 +100,9 @@ def severity_style_name(severity: str | Severity | None) -> str:
 
 
 SEVERITY_COLORS: dict[str, str] = {
-    "harmless": "#7d9b8a",
-    "medium": "#d4a017",
-    "high": "#d35400",
-    "severe": "#c0392b",
+    "harmless": "#9E9E9E",
+    "medium": "#E8B233",
+    "high": "#F2802E",
+    "severe": "#ED4D45",
     "unknown": "#888888",
 }

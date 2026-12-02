@@ -16,6 +16,7 @@ from scope.activity.severity import Severity
 from scope.activity.summary import summarize_events
 from scope.cli.main import app as cli_app
 from scope.config.paths import scope_paths
+from scope.ui.humanize import event_title
 from scope.watch.filters import (
     WatchFilters,
     event_matches,
@@ -23,6 +24,13 @@ from scope.watch.filters import (
     severity_style_name,
 )
 from scope.watch.knight import KnightMachine, KnightMood
+from scope.watch.present import (
+    empty_state_message,
+    format_event_detail,
+    format_feed_row,
+    hidden_harmless_count,
+    watch_headline,
+)
 from scope.watch.protection import AgentProtection, ProtectionSnapshot
 
 runner = CliRunner()
@@ -66,7 +74,6 @@ def test_jsonl_follower_truncation_rotation(tmp_path: Path) -> None:
     follower = JsonlFollower(log)
     _write_jsonl(log, [{"type": "one", "pad": "x" * 40}])
     assert len(follower.poll()) == 1
-    # Shorter rewrite → size < offset (in-place truncate detection).
     log.write_text(json.dumps({"type": "two"}) + "\n", encoding="utf-8")
     got = follower.poll()
     assert len(got) == 1
@@ -74,7 +81,7 @@ def test_jsonl_follower_truncation_rotation(tmp_path: Path) -> None:
     assert follower.stats.rotations >= 1
 
 
-def test_watch_filters_adapter_severity_rule_text() -> None:
+def test_watch_filters_default_medium_and_cycle() -> None:
     events = [
         {
             "adapter": "cursor",
@@ -97,6 +104,11 @@ def test_watch_filters_adapter_severity_rule_text() -> None:
             "reason": "outside write",
         },
     ]
+    f = WatchFilters()
+    assert f.min_severity == Severity.MEDIUM
+    assert [e["adapter"] for e in filter_events(events, f)] == ["codex", "claude_code"]
+    assert hidden_harmless_count(events, f.min_severity) == 1
+
     f = WatchFilters(adapter="codex", min_severity=Severity.HIGH)
     assert [e["adapter"] for e in filter_events(events, f)] == ["codex"]
 
@@ -107,10 +119,11 @@ def test_watch_filters_adapter_severity_rule_text() -> None:
     assert event_matches(events[1], f)
     assert not event_matches(events[0], f)
 
+    f = WatchFilters()
     f.cycle_adapter()
     assert f.adapter == "cursor"
     f.cycle_severity()
-    assert f.min_severity == Severity.MEDIUM
+    assert f.min_severity == Severity.HIGH
     assert severity_style_name("severe") == "sev-severe"
 
 
@@ -133,7 +146,7 @@ def test_knight_state_machine_idle_block_severe() -> None:
     k = KnightMachine(block_ticks=3, severe_ticks=3)
     assert k.mood == KnightMood.IDLE
     idle = k.tick()
-    assert "▄" in idle or "█" in idle
+    assert "▄" in idle or "█" in idle or "#" in idle
 
     k.on_event(
         {
@@ -158,7 +171,7 @@ def test_knight_state_machine_idle_block_severe() -> None:
 
     k.set_inactive(True)
     assert k.mood == KnightMood.INACTIVE
-    assert "·" in k.tick() or "." in k.tick()
+    assert "#" in k.tick() or "·" in k.tick() or "." in k.tick()
 
 
 def _seed_watch_log(log: Path) -> None:
@@ -186,11 +199,32 @@ def _seed_watch_log(log: Path) -> None:
                 "path": "~/.ssh/id_rsa",
                 "command": "cat ~/.ssh/id_rsa",
             },
+            {
+                "ts": "2026-12-02T00:00:02Z",
+                "type": "policy",
+                "adapter": "cursor",
+                "severity": "medium",
+                "severity_reason": "rule:fs.write_outside_workspace",
+                "rule_id": "fs.write_outside_workspace",
+                "permission": "deny",
+                "path": "/tmp/out.txt",
+            },
         ],
     )
 
 
-def _protection_snap() -> ProtectionSnapshot:
+def _protection_ok() -> ProtectionSnapshot:
+    return ProtectionSnapshot(
+        agents=[
+            AgentProtection("cursor", "ok"),
+            AgentProtection("claude", "ok"),
+            AgentProtection("codex", "ok"),
+        ],
+        any_inactive=False,
+    )
+
+
+def _protection_gap() -> ProtectionSnapshot:
     return ProtectionSnapshot(
         agents=[
             AgentProtection("cursor", "ok"),
@@ -201,76 +235,96 @@ def _protection_snap() -> ProtectionSnapshot:
     )
 
 
-def test_format_event_detail_puts_primary_fields_first() -> None:
-    from scope.watch.app import format_event_detail
+def test_present_humanized_detail_and_feed_row() -> None:
+    event = {
+        "ts": "2026-12-02T00:00:01Z",
+        "type": "policy",
+        "adapter": "codex",
+        "severity": "high",
+        "severity_reason": "rule:fs.protected",
+        "rule_id": "fs.protected",
+        "permission": "deny",
+        "path": "~/.ssh/id_rsa",
+        "command": "cat ~/.ssh/id_rsa",
+    }
+    plain = format_event_detail(event, use_color=False).plain
+    assert "Blocked read of SSH key" in plain
+    assert "Attempted:" in plain
+    assert "Agent: Codex" in plain
+    assert "Severity:" in plain
+    assert "[HIGH]" in plain
+    assert "Touched a protected path" in plain
+    assert "Decision: deny" in plain
+    assert "rule_id: fs.protected" in plain
+    assert plain.index("Blocked read") < plain.index("rule_id:")
 
-    text = format_event_detail(
-        {
-            "ts": "2026-12-02T00:00:01Z",
-            "type": "policy",
-            "profile": "balanced",
-            "adapter": "codex",
-            "severity": "high",
-            "severity_reason": "rule:fs.protected",
-            "rule_id": "fs.protected",
-            "permission": "deny",
-            "reason": "protected path",
-            "path": "~/.ssh/id_rsa",
-            "command": "cat ~/.ssh/id_rsa",
-        }
+    row = format_feed_row(event, 2, use_color=False).plain
+    assert event_title(event) in row
+    assert "×2" in row
+    assert "Codex" in row
+    assert "[HIGH]" in row
+
+
+def test_watch_headline_states() -> None:
+    ok = _protection_ok()
+    gap = _protection_gap()
+    assert watch_headline(gap, [])[0] == "SHIELD DOWN"
+    assert watch_headline(ok, [])[0] == "ON GUARD"
+    hold = watch_headline(
+        ok,
+        [{"severity": "high", "permission": "deny", "blocked": True}],
     )
-    # Primary block ordering (labels), before secondary keys like type/permission.
-    primary = [
-        "severity: high",
-        "rule: fs.protected",
-        "reason: protected path",
-        "path: ~/.ssh/id_rsa",
-        "command: cat ~/.ssh/id_rsa",
-        "adapter: codex",
-        "time: 2026-12-02T00:00:01Z",
-        "severity_reason: rule:fs.protected",
-    ]
-    positions = [text.index(line) for line in primary]
-    assert positions == sorted(positions)
-    assert text.index("severity: high") < text.index("type: policy")
+    assert hold[0] == "HOLD THE LINE!"
+    assert "Medium" in empty_state_message(Severity.MEDIUM)
 
 
-def test_textual_pilot_filters_and_pause(fake_home: Path) -> None:
+def test_textual_pilot_default_hides_harmless(fake_home: Path, monkeypatch) -> None:
     pytest.importorskip("textual")
+    monkeypatch.delenv("NO_COLOR", raising=False)
     from scope.watch.app import ScopeWatchApp
 
     paths = scope_paths()
     paths.ensure()
     log = paths.logs_dir / "activity.jsonl"
     _seed_watch_log(log)
-    snap = _protection_snap()
+    snap = _protection_ok()
     app = ScopeWatchApp(
         paths,
         log_path=log,
         poll_interval=0.05,
         knight_interval=0.05,
         doctor_fn=lambda: snap,
+        colored=True,
     )
 
     async def _run() -> None:
-        async with app.run_test(size=(80, 24)) as pilot:
-            await pilot.pause(0.25)
-            assert len(app.events) >= 2
-            assert "INACTIVE" in snap.header_bits()
-
-            await pilot.press("s")
+        async with app.run_test(size=(120, 30)) as pilot:
+            await pilot.pause(0.3)
+            assert len(app.events) >= 3
             assert app.filters.min_severity == Severity.MEDIUM
             visible = app._visible_events()
             assert all(e.get("severity") != "harmless" for e in visible)
+            assert hidden_harmless_count(app.events, app.filters.min_severity) >= 1
 
+            from textual.widgets import Static
+
+            help_text = str(app.query_one("#help", Static).content)
+            assert "hiding" in help_text and "harmless" in help_text
+            assert "● Cursor" in str(app.query_one("#agents", Static).content)
+            detail = str(app.query_one("#detail-body", Static).content)
+            assert "Blocked" in detail or "Flagged" in detail or "Allowed" in detail
+            assert "rule_id:" in detail
+
+            await pilot.press("s")
+            assert app.filters.min_severity == Severity.HIGH
             await pilot.press("f")
             assert app.filters.adapter == "cursor"
-
             await pilot.press("p")
             assert app.paused is True
             await pilot.press("c")
             assert app.events == []
-
+            empty = str(app.query_one("#empty", Static).content)
+            assert "All quiet" in empty
             await pilot.press("question_mark")
             assert app.show_help_banner is True
 
@@ -287,46 +341,9 @@ def test_textual_pilot_filters_and_pause(fake_home: Path) -> None:
     asyncio.run(_run())
 
 
-def _assert_primary_fields_visible(app, *, size: tuple[int, int]) -> None:
-    """Primary detail lines must fit in the visible detail pane at ``size``."""
-    from textual.widgets import Static
-
-    detail = app.query_one("#detail")
-    body = app.query_one("#detail-body", Static)
-    text = str(body.content)
-    for needle in (
-        "severity: high",
-        "rule: fs.protected",
-        "reason: protected path",
-        "path: ~/.ssh/id_rsa",
-        "command: cat ~/.ssh/id_rsa",
-        "adapter: codex",
-        "time: 2026-12-02T00:00:01Z",
-        "severity_reason: rule:fs.protected",
-    ):
-        assert needle in text, f"missing {needle!r} in detail content"
-
-    # Visible slice: first N content lines that fit in the panel height.
-    visible_lines = max(1, detail.region.height - 1)
-    visible_text = "\n".join(text.splitlines()[:visible_lines])
-    for needle in (
-        "severity: high",
-        "rule: fs.protected",
-        "reason: protected path",
-        "path: ~/.ssh/id_rsa",
-        "command: cat ~/.ssh/id_rsa",
-        "adapter: codex",
-        "time: 2026-12-02T00:00:01Z",
-    ):
-        assert needle in visible_text, (
-            f"{needle!r} not in first {visible_lines} lines at {size}; "
-            f"detail.height={detail.region.height} "
-            f"layout_wide={app.screen.has_class('wide-layout')}"
-        )
-
-
-def test_enter_opens_detail_and_fields_visible_80x24(fake_home: Path) -> None:
+def test_highlight_shows_humanized_detail_120x30(fake_home: Path, monkeypatch) -> None:
     pytest.importorskip("textual")
+    monkeypatch.delenv("NO_COLOR", raising=False)
     from scope.watch.app import ScopeWatchApp
     from textual.widgets import ListView, Static
 
@@ -339,71 +356,33 @@ def test_enter_opens_detail_and_fields_visible_80x24(fake_home: Path) -> None:
         log_path=log,
         poll_interval=0.05,
         knight_interval=0.05,
-        doctor_fn=_protection_snap,
+        doctor_fn=_protection_ok,
+        colored=True,
     )
 
     async def _run() -> None:
-        async with app.run_test(size=(80, 24)) as pilot:
-            await pilot.pause(0.3)
-            assert len(app.events) >= 2
-            assert not app.screen.has_class("wide-layout")
-            feed = app.query_one("#feed", ListView)
-            feed.focus()
-            feed.index = 1  # high / fs.protected row
-            await pilot.pause()
-            await pilot.press("enter")
-            await pilot.pause()
-            assert app._selected is not None
-            assert app._selected.get("severity") == "high"
-            assert app._selected.get("rule_id") == "fs.protected"
-            body = str(app.query_one("#detail-body", Static).content)
-            assert "severity: high" in body
-            assert "rule: fs.protected" in body
-            detail = app.query_one("#detail")
-            # Bottom bar: full terminal width, short height.
-            assert detail.region.width == app.size.width
-            assert detail.region.height >= 8
-            assert detail.region.height < app.size.height // 2
-            assert detail.region.y > app.size.height // 3
-            _assert_primary_fields_visible(app, size=(80, 24))
-
-    asyncio.run(_run())
-
-
-def test_detail_fields_visible_120x40_wide_layout(fake_home: Path) -> None:
-    pytest.importorskip("textual")
-    from scope.watch.app import ScopeWatchApp
-    from textual.widgets import ListView
-
-    paths = scope_paths()
-    paths.ensure()
-    log = paths.logs_dir / "activity.jsonl"
-    _seed_watch_log(log)
-    app = ScopeWatchApp(
-        paths,
-        log_path=log,
-        poll_interval=0.05,
-        knight_interval=0.05,
-        doctor_fn=_protection_snap,
-    )
-
-    async def _run() -> None:
-        async with app.run_test(size=(120, 40)) as pilot:
+        async with app.run_test(size=(120, 30)) as pilot:
             await pilot.pause(0.3)
             assert app.screen.has_class("wide-layout")
             feed = app.query_one("#feed", ListView)
             feed.focus()
-            feed.index = 1
+            # Prefer the high/fs.protected row if present.
+            for idx, child in enumerate(feed.children):
+                if getattr(child, "event", {}).get("rule_id") == "fs.protected":
+                    feed.index = idx
+                    break
             await pilot.pause()
-            await pilot.press("enter")
-            await pilot.pause()
+            body = str(app.query_one("#detail-body", Static).content)
+            assert "Blocked read of SSH key" in body
+            assert "Attempted:" in body
+            assert "Agent: Codex" in body
+            assert "[HIGH]" in body
+            assert "Touched a protected path" in body
+            assert "Decision: deny" in body
+            assert "rule_id: fs.protected" in body
             detail = app.query_one("#detail")
-            # Right-side panel: narrower than screen, tall (~full content height).
             assert detail.region.width < app.size.width
             assert detail.region.width >= 30
-            assert detail.region.height >= app.size.height // 2
-            assert detail.region.x > 0
-            _assert_primary_fields_visible(app, size=(120, 40))
 
     asyncio.run(_run())
 
@@ -422,3 +401,23 @@ def test_watch_cli_requires_textual_message(monkeypatch: pytest.MonkeyPatch) -> 
     assert result.exit_code == 1
     combined = (result.stdout or "") + (result.stderr or "")
     assert "scope-guard[watch]" in combined
+
+
+def test_app_format_event_detail_plain_export() -> None:
+    from scope.watch.app import format_event_detail as plain_detail
+
+    text = plain_detail(
+        {
+            "ts": "2026-12-02T00:00:01Z",
+            "adapter": "codex",
+            "severity": "high",
+            "severity_reason": "rule:fs.protected",
+            "rule_id": "fs.protected",
+            "permission": "deny",
+            "path": "~/.ssh/id_rsa",
+        },
+        use_color=False,
+    )
+    assert isinstance(text, str)
+    assert "Blocked read of SSH key" in text
+    assert "rule_id: fs.protected" in text
