@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any
-
-from pydantic import BaseModel, Field
 
 
 class EvidenceKind(str, Enum):
@@ -27,22 +26,36 @@ class Effect(str, Enum):
     DENY = "deny"
 
 
-class Action(BaseModel):
+@dataclass
+class Action:
     kind: ActionKind
-    command: str | None = None
-    path: str | None = None
     workspace: Path
     home: Path
-    extra: dict[str, Any] = Field(default_factory=dict)
+    command: str | None = None
+    path: str | None = None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if isinstance(self.kind, str):
+            self.kind = ActionKind(self.kind)
+        self.workspace = Path(self.workspace)
+        self.home = Path(self.home)
 
 
-class Decision(BaseModel):
+@dataclass
+class Decision:
     effect: Effect
     reason: str
     rule_id: str
     evidence: EvidenceKind = EvidenceKind.INFERRED
     # Cursor hook permission field (allow|deny only until ask is verified)
     permission: str = "allow"
+
+    def __post_init__(self) -> None:
+        if isinstance(self.effect, str):
+            self.effect = Effect(self.effect)
+        if isinstance(self.evidence, str):
+            self.evidence = EvidenceKind(self.evidence)
 
     def as_hook_response(self) -> dict[str, str]:
         if self.effect == Effect.DENY:

@@ -129,7 +129,7 @@ Doctor/status signals (`codex_hook_trust` INACTIVE, etc.) feed the menu bar **in
 
 ### Library
 
-**Textual** as optional extra (`scope[watch]` → `textual`). Core install stays typer/pydantic/yaml.
+**Textual** as optional extra (`scope[watch]` → `textual`). Core install stays typer/rich (no pydantic/yaml — D052).
 
 Why Textual: header + list + detail panes, keybindings, room for a sprite widget. Rich-only is too weak for a lasting “app” layout.
 

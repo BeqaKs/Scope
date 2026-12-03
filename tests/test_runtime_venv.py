@@ -29,14 +29,14 @@ def test_resolve_venv_base_python_rejects_cellar_only(monkeypatch: pytest.Monkey
     assert base.is_file()
 
 
-def test_old_launcher_pattern_fails_closed_without_deps(tmp_path: Path) -> None:
-    """Why the lab passed before: pytest used .venv (has pydantic) as sys.executable.
+def test_guard_policy_path_runs_on_bare_python_stdlib_only(tmp_path: Path) -> None:
+    """D052: hook policy no longer needs pydantic — bare venv + PYTHONPATH=src works.
 
-    Replicate Mac d659e0d: exec a venv-*base* style interpreter that has no
-    pydantic, with PYTHONPATH=src only → ModuleNotFoundError / fail-closed.
+    Historical Mac bug (d659e0d) was ModuleNotFoundError: pydantic under a
+    Cellar base interpreter. After dropping pydantic, the guard decision path
+    is stdlib + Scope only (typer/rich are CLI-only).
     """
     empty = tmp_path / "bare-venv"
-    # Prefer uv: Debian lab often lacks ensurepip for nested `python -m venv`.
     import shutil
 
     uv = shutil.which("uv")
@@ -56,24 +56,22 @@ def test_old_launcher_pattern_fails_closed_without_deps(tmp_path: Path) -> None:
     bare_py = empty / "bin" / "python"
     assert bare_py.is_file()
     missing = subprocess.run(
-        [str(bare_py), "-c", "import pydantic"],
+        [str(bare_py), "-c", "import typer"],
         capture_output=True,
         text=True,
     )
-    assert missing.returncode != 0, "bare venv unexpectedly has pydantic"
+    assert missing.returncode != 0, "bare venv unexpectedly has typer"
 
     import scope as scope_pkg
 
     src_root = Path(scope_pkg.__file__).resolve().parent.parent
     assert (src_root / "scope").is_dir() or (src_root / "scope" / "__init__.py").is_file()
-    # src layout: .../src/scope/__init__.py → parent.parent is src
     py_path = str(src_root)
 
     home = tmp_path / "home"
     home.mkdir()
     guard = Path(__file__).resolve().parents[1] / "src" / "scope" / "adapters" / "cursor" / "guard.py"
     if not guard.is_file():
-        # Installed layout — copy module path from package
         guard = Path(scope_pkg.__file__).resolve().parent / "adapters" / "cursor" / "guard.py"
     assert guard.is_file()
 
@@ -102,10 +100,9 @@ def test_old_launcher_pattern_fails_closed_without_deps(tmp_path: Path) -> None:
     )
     out = (run.stdout or "").strip()
     data = json.loads(out) if out else {}
-    msg = str(data.get("user_message") or "")
-    assert data.get("permission") == "deny"
-    assert "hook failed closed" in msg.lower() or "ModuleNotFoundError" in (run.stderr or "")
-    assert "pydantic" in (run.stderr or "") or "pydantic" in msg.lower() or "hook failed closed" in msg.lower()
+    assert run.returncode == 0, run.stderr
+    assert data.get("permission") in {"allow", "deny"}
+    assert "hook failed closed" not in str(data.get("user_message") or "").lower()
 
 
 def test_setup_runtime_survives_minimal_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -132,7 +129,7 @@ def test_setup_runtime_survives_minimal_env(tmp_path: Path, monkeypatch: pytest.
         [
             str(rt),
             "-c",
-            "import pydantic, scope; print('ok')",
+            "import typer, scope; print('ok')",
         ],
         capture_output=True,
         text=True,
