@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -324,7 +324,7 @@ def _parse_ts(raw: Any) -> datetime | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -341,7 +341,7 @@ def _burst_upgrade(
     if not recent:
         return current, reason
     adapter = str(event.get("adapter") or "")
-    now = _parse_ts(event.get("ts")) or datetime.now(timezone.utc)
+    now = _parse_ts(event.get("ts")) or datetime.now(UTC)
     window = timedelta(minutes=config.burst_window_minutes)
     highs = 0
     for other in recent:
@@ -465,7 +465,7 @@ def read_recent_high_events(
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return []
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+    cutoff = datetime.now(UTC) - timedelta(minutes=window_minutes)
     found: list[dict[str, Any]] = []
     import json
 

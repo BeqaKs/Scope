@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -168,7 +168,7 @@ def collect_snapshot(paths: ScopePaths) -> dict[str, Any]:
 
     return {
         "version": INTEGRITY_VERSION,
-        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "recorded_at": datetime.now(UTC).isoformat(),
         "hooks": hooks,
         "agent_configs": agent_configs,
     }

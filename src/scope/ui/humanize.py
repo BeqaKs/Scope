@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 RULE_PHRASES: dict[str, str] = {
@@ -169,7 +169,7 @@ def parse_ts(ts: str | None) -> datetime | None:
     except ValueError:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -177,7 +177,7 @@ def relative_time(ts: str | None, *, now: datetime | None = None) -> str:
     dt = parse_ts(ts)
     if dt is None:
         return ""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     secs = max(0, int((now - dt).total_seconds()))
     if secs < 45:
         return "just now"

@@ -3,7 +3,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from poc.fixture import make_fixture
 from poc.logutil import JsonlLogger
 

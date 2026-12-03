@@ -3,7 +3,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from poc.macos_runner import (
     PROFILE_TEMPLATE,
     describe_returncode,

@@ -220,9 +220,7 @@ def detect_codex_rollback_conflicts(paths: ScopePaths) -> list[str]:
                 ):
                     conflicts.append(HASH_CONFIG)
     if HASH_HOOKS in expected:
-        if not layout.hooks_path.is_file():
-            conflicts.append(HASH_HOOKS)
-        elif hashlib.sha256(layout.hooks_path.read_bytes()).hexdigest() != expected[HASH_HOOKS]:
+        if not layout.hooks_path.is_file() or hashlib.sha256(layout.hooks_path.read_bytes()).hexdigest() != expected[HASH_HOOKS]:
             conflicts.append(HASH_HOOKS)
     return conflicts
 

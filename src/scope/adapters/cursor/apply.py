@@ -8,11 +8,15 @@ import shutil
 from pathlib import Path
 
 from scope.adapters.backup import create_backup, restore_backup
-from scope.adapters.base import AdapterId, ApplyResult as SharedApplyResult
+from scope.adapters.base import AdapterId
+from scope.adapters.base import ApplyResult as SharedApplyResult
 from scope.adapters.cursor.detect import CursorLayout, detect_cursor
-from scope.adapters.cursor.hooks_merge import SCOPE_HOOK_EVENTS, merge_hooks, write_json as write_hooks
-from scope.adapters.cursor.permissions_merge import merge_permissions, write_json as write_perms
-from scope.adapters.cursor.sandbox_merge import merge_sandbox, write_json as write_sandbox
+from scope.adapters.cursor.hooks_merge import SCOPE_HOOK_EVENTS, merge_hooks
+from scope.adapters.cursor.hooks_merge import write_json as write_hooks
+from scope.adapters.cursor.permissions_merge import merge_permissions
+from scope.adapters.cursor.permissions_merge import write_json as write_perms
+from scope.adapters.cursor.sandbox_merge import merge_sandbox
+from scope.adapters.cursor.sandbox_merge import write_json as write_sandbox
 from scope.adapters.events import emit_adapter_event
 from scope.config.manifest import (
     clear_manifest,

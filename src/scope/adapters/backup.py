@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ class BackupResult:
 
 def _new_backup_id() -> str:
     # Microsecond precision so rapid profile switches do not collide.
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
 
 
 def create_backup(
@@ -54,7 +54,7 @@ def create_backup(
 
     manifest = {
         "backup_id": bid,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "files": manifest_files,
         "meta": meta or {},
     }

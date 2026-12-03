@@ -8,10 +8,10 @@ import pytest
 
 from scope.adapters.cursor.runtime import (
     RuntimeInstallError,
+    _ensure_cli_venv_hook_python,
     cli_python,
     homebrew_opt_python,
     is_cellar_or_ephemeral,
-    _ensure_cli_venv_hook_python,
 )
 from scope.config.paths import scope_paths
 

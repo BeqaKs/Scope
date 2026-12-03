@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from rich.text import Text
 from textual.app import App, ComposeResult
@@ -38,7 +39,6 @@ from scope.watch.present import (
     empty_state_hint,
     empty_state_message,
     filter_hint_text,
-    format_event_detail as _format_event_detail_rich,
     format_feed_row,
     headline_available_width,
     headline_plain_rows,
@@ -48,6 +48,9 @@ from scope.watch.present import (
     textual_headline_rows,
     watch_headline,
     watch_headline_rows,
+)
+from scope.watch.present import (
+    format_event_detail as _format_event_detail_rich,
 )
 from scope.watch.protection import ProtectionSnapshot, protection_snapshot
 
@@ -322,13 +325,12 @@ class ScopeWatchApp(App[None]):
                 yield Static(id="agents", expand=False, shrink=False)
                 yield Static(id="sev-strip", expand=False, shrink=False)
         with Vertical(id="main"):
-            with Horizontal(id="body"):
-                with Vertical(id="feed-panel"):
-                    with Horizontal(id="feed-header"):
-                        yield Static("Events", id="feed-title", expand=False, shrink=False)
-                        yield Static(id="filter-hint", expand=False, shrink=False)
-                    yield ListView(id="feed")
-                    yield Static(id="empty")
+            with Horizontal(id="body"), Vertical(id="feed-panel"):
+                with Horizontal(id="feed-header"):
+                    yield Static("Events", id="feed-title", expand=False, shrink=False)
+                    yield Static(id="filter-hint", expand=False, shrink=False)
+                yield ListView(id="feed")
+                yield Static(id="empty")
             with VerticalScroll(id="detail"):
                 yield Static(
                     "Select an event · highlight for detail",

@@ -7,9 +7,9 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from scope.cli.main import app
-from scope.cli.init_flow import DetectedAgent, choose_adapters, detect_agents
 from scope.adapters.base import AdapterId
+from scope.cli.init_flow import DetectedAgent, choose_adapters, detect_agents
+from scope.cli.main import app
 from scope.config.paths import scope_paths
 
 runner = CliRunner()
