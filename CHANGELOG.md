@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **Phase E1 adapters (D060):** Devin Local, Cline, Gemini CLI, GitHub Copilot
+  and Kiro install via `scope setup --adapter …` with per-agent launchers,
+  integrity, rollback and allow-only uninstall stubs.
 - **Phase 3 polish (D059):** README rewrite, CONTRIBUTING / SECURITY, issue + PR
   templates, ruff lint config (`[tool.ruff]` + `dev` extra). License left for
   owner confirmation (TODO in README).

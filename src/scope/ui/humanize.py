@@ -40,6 +40,8 @@ def agent_key(adapter: str | None) -> str:
     raw = (adapter or "").strip().lower().replace("-", "_")
     if raw in {"claude", "claude_code"}:
         return "claude_code"
+    if raw == "gemini":
+        return "gemini_cli"
     return raw
 
 
@@ -49,6 +51,11 @@ def agent_name(adapter: str | None) -> str:
         "cursor": "Cursor",
         "claude_code": "Claude Code",
         "codex": "Codex",
+        "devin": "Devin Local",
+        "cline": "Cline",
+        "gemini_cli": "Gemini CLI",
+        "copilot": "GitHub Copilot",
+        "kiro": "Kiro",
         "": "Unknown agent",
     }.get(key, _sentence_case(adapter or "unknown"))
 

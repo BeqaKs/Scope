@@ -10,6 +10,7 @@ import typer
 
 from scope import __version__
 from scope.adapters.base import (
+    ADAPTER_DISPLAY_NAMES,
     AdapterId,
     ApplyResult,
     parse_adapter_id,
@@ -179,13 +180,14 @@ def setup_cmd(
         "cursor",
         "--adapter",
         "-a",
-        help="Agent adapter: cursor | claude-code | codex | all (default: cursor). "
-        "Only the named adapter is modified unless `all`.",
+        help="Agent adapter: cursor | claude-code | codex | devin | cline | gemini | "
+        "copilot | kiro | all (default: cursor). Only the named adapter is modified unless `all`.",
     ),
     project: Optional[Path] = typer.Option(
         None,
         "--project",
-        help="Optional project directory (detects .cursor/).",
+        help="Optional project directory (detects .cursor/; also wires "
+        "Devin .devin/hooks.v1.json and Cline .clinerules/hooks/PreToolUse).",
     ),
     create_cursor_dir: bool = typer.Option(
         True,
@@ -195,7 +197,8 @@ def setup_cmd(
     create_config_dir: bool = typer.Option(
         True,
         "--create-config-dir/--no-create-config-dir",
-        help="Create ~/.claude or ~/.codex if missing (tests/fixtures).",
+        help="Create the agent's config dir (~/.claude, ~/.codex, ~/.gemini, …) if missing "
+        "(tests/fixtures).",
     ),
     wrap_shell: bool = typer.Option(
         False,
@@ -270,6 +273,12 @@ def setup_cmd(
         typer.echo("")
         for line in TRUST_NEXT_STEPS:
             typer.secho(line, fg=typer.colors.YELLOW)
+    if any(r.adapter == AdapterId.CLINE for r in results):
+        typer.secho(
+            "Cline: the VS Code extension needs 'Enable Hooks' in feature settings "
+            "and a project hook (scope setup --adapter cline --project <dir>).",
+            fg=typer.colors.YELLOW,
+        )
 
 
 @app.command("status")
@@ -359,8 +368,14 @@ def _rollback_one(paths: ScopePaths, aid: AdapterId, *, force: bool) -> list[str
         restored = rollback_claude(paths, force=force).restored
         typer.echo("Rolled back Claude Code settings.json.")
         return restored
-    restored = rollback_codex(paths, force=force).restored
-    typer.echo("Rolled back Codex config.")
+    if aid == AdapterId.CODEX:
+        restored = rollback_codex(paths, force=force).restored
+        typer.echo("Rolled back Codex config.")
+        return restored
+    from scope.adapters.registry import get_adapter
+
+    restored = get_adapter(aid).rollback(paths, force=force).restored
+    typer.echo(f"Rolled back {ADAPTER_DISPLAY_NAMES[aid]} hook config.")
     return restored
 
 
@@ -370,8 +385,8 @@ def rollback_cmd(
         None,
         "--adapter",
         "-a",
-        help="Adapter to roll back: cursor | claude-code | codex. "
-        "Omit to restore every installed adapter.",
+        help="Adapter to roll back: cursor | claude-code | codex | devin | cline | gemini | "
+        "copilot | kiro. Omit to restore every installed adapter.",
     ),
     force: bool = typer.Option(
         False,
@@ -383,6 +398,7 @@ def rollback_cmd(
     from scope.adapters.claude_code.apply import ClaudeRollbackConflictError
     from scope.adapters.codex.apply import CodexRollbackConflictError
     from scope.adapters.cursor.apply import RollbackConflictError
+    from scope.adapters.file_hook import FileHookRollbackConflictError
 
     paths = _paths()
     state = load_state(paths)
@@ -417,7 +433,12 @@ def rollback_cmd(
     except FileNotFoundError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
-    except (RollbackConflictError, ClaudeRollbackConflictError, CodexRollbackConflictError) as exc:
+    except (
+        RollbackConflictError,
+        ClaudeRollbackConflictError,
+        CodexRollbackConflictError,
+        FileHookRollbackConflictError,
+    ) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     for path in restored_all:
@@ -432,7 +453,8 @@ def uninstall_cmd(
         "all",
         "--adapter",
         "-a",
-        help="Adapter to uninstall: cursor | claude-code | codex | all (default: all).",
+        help="Adapter to uninstall: cursor | claude-code | codex | devin | cline | gemini | "
+        "copilot | kiro | all (default: all).",
     ),
     restore: bool = typer.Option(
         True,
@@ -471,10 +493,14 @@ def uninstall_cmd(
             from scope.adapters.claude_code.apply import uninstall_claude
 
             restored = uninstall_claude(paths, restore=restore)
-        else:
+        elif aid == AdapterId.CODEX:
             from scope.adapters.codex.apply import uninstall_codex
 
             restored = uninstall_codex(paths, restore=restore)
+        else:
+            from scope.adapters.registry import get_adapter
+
+            restored = get_adapter(aid).uninstall(paths, restore=restore)
         typer.echo(f"Scope uninstall complete ({aid.value}).")
         for path in restored:
             typer.echo(f"Restored: {path}")
@@ -523,7 +549,7 @@ def run_cmd(
         None,
         "--agent",
         "-a",
-        help="Attribute activity to adapter (cursor|claude-code|codex). "
+        help="Attribute activity to adapter (cursor|claude-code|codex|devin|cline|gemini|copilot|kiro). "
         "With SCOPE_AGENT_LAUNCH=1 and no command, launch that agent's CLI.",
     ),
 ) -> None:
@@ -552,6 +578,11 @@ def run_cmd(
                 AdapterId.CURSOR: "cursor-agent",
                 AdapterId.CLAUDE_CODE: "claude",
                 AdapterId.CODEX: "codex",
+                AdapterId.DEVIN: "devin",
+                AdapterId.CLINE: "cline",
+                AdapterId.GEMINI_CLI: "gemini",
+                AdapterId.COPILOT: "copilot",
+                AdapterId.KIRO: "kiro-cli",
             }[aid]
             resolved = shutil.which(binary)
             if not resolved:

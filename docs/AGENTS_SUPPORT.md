@@ -1,29 +1,44 @@
 # Agent support matrix
 
-Decision: **D057**. Scope ships install/apply for agents with a proven hook wire.
-Candidates with official pre-tool hooks are tracked here; plugin-only surfaces
-stay design-only until packaging is decided.
+Decisions: **D057**, **D060**. Scope ships install/apply for agents with an
+official pre-tool hook wire; plugin-only surfaces stay design-only until
+packaging is decided.
 
 ## Shipped (install via `scope setup --adapter …`)
 
-| Agent | Status | Mechanism | Official docs |
-| --- | --- | --- | --- |
-| Cursor | shipped | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | https://cursor.com/docs/hooks |
-| Claude Code | shipped | Settings `hooks.PreToolUse` + `permissionDecision` | https://code.claude.com/docs/en/hooks |
-| Codex | shipped | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | https://learn.chatgpt.com/docs/hooks |
+| Agent | Status | Mechanism | Allow / deny wire | Official docs |
+| --- | --- | --- | --- | --- |
+| Cursor | shipped | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | Cursor JSON | https://cursor.com/docs/hooks |
+| Claude Code | shipped | Settings `hooks.PreToolUse` + `permissionDecision` | `permissionDecision` | https://code.claude.com/docs/en/hooks |
+| Codex | shipped | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
+| Devin Local | shipped | `~/.config/devin/config.json` `hooks.PreToolUse`; `.devin/hooks.v1.json` with `--project` | allow = empty; deny = exit 2 + `{"decision":"block"}` | https://docs.devin.ai/cli/extensibility/hooks/overview |
+| Cline | shipped | CLI `~/.cline/hooks/PreToolUse.sh`; `.clinerules/hooks/PreToolUse` with `--project` | allow = `{"cancel": false}`; deny = `{"cancel": true, "errorMessage"}` | https://docs.cline.bot/customization/clineignore · SDK: https://docs.cline.bot/sdk/plugins |
+| Gemini CLI | shipped | `~/.gemini/settings.json` `hooks.BeforeTool` | allow = empty; deny = `{"decision":"deny","reason"}` on exit 0 | https://geminicli.com/docs/hooks/ |
+| GitHub Copilot (CLI / cloud agent) | shipped | `~/.copilot/hooks/scope-guard.json` `preToolUse` | allow = empty; deny = `permissionDecision` deny, exit 2 | https://docs.github.com/en/copilot/reference/hooks-reference |
+| Kiro | shipped | `~/.kiro/hooks/scope-guard.json` (three `PreToolUse` hooks: `shell`, `read`, `write`) | allow = empty; deny = exit 2 + stderr reason | https://kiro.dev/docs/hooks/ |
 
-## Documented hooks — pending Scope wire
+All five E1 adapters (**D060**) share one launcher shim (`~/.scope/hooks/run_<agent>_guard`
+through `hook_runner`), integrity hashing, backup/rollback and allow-only
+uninstall stubs. Allow is never an explicit "allow" decision, so the agent's own
+permission prompts still run (D031); Cline is the exception because its wire has
+no empty-allow form.
 
-Official file/command hooks exist. Scope **detects** home markers only; it does
-**not** merge configs or install launchers yet (quality gate before shipping).
+### Agent notes
 
-| Agent | Status | Mechanism | Official docs |
-| --- | --- | --- | --- |
-| Devin Local (Windsurf) | documented_pending_wire | `.devin/hooks.v1.json` `PreToolUse` | https://docs.devin.ai/cli/extensibility/hooks/overview |
-| Cline | documented_pending_wire | `.clinerules/hooks/PreToolUse` / `.cline/hooks/` | https://docs.cline.bot/customization/clineignore · SDK: https://docs.cline.bot/sdk/plugins |
-| Gemini CLI | documented_pending_wire | `settings.json` → `hooks.BeforeTool` | https://geminicli.com/docs/hooks/ |
-| GitHub Copilot (CLI / cloud agent) | documented_pending_wire | `preToolUse` in `.github/hooks/*.json` / `~/.copilot/hooks/` | https://docs.github.com/en/copilot/reference/hooks-reference |
-| Kiro | documented_pending_wire | `.kiro/hooks/*.json` `PreToolUse` / `PermissionRequest` | https://kiro.dev/docs/hooks/ |
+- **Cline.** Hooks are a script, not a config merge. Scope writes a small shim
+  at `~/.cline/hooks/PreToolUse.sh` (CLI) and, with `--project`,
+  `.clinerules/hooks/PreToolUse`. The **VS Code extension** only runs hooks when
+  **Enable Hooks** is switched on in its settings, and its own global hooks
+  directory (`~/Documents/Cline/Hooks`) is not wired. Hooks are skipped in
+  `--yolo` mode. An existing user script is backed up and restored on
+  `scope rollback`; `scope uninstall` leaves an allow-only shim in place.
+- **Devin Local.** Also reads Claude Code hook files; `write_to_process` is not
+  matched.
+- **Copilot.** `COPILOT_HOME` is not honoured; only `~/.copilot` is wired.
+- **Gemini CLI.** Settings with comments or invalid JSON are refused rather than
+  rewritten.
+- Coverage labels for these agents stay `CONFIGURED_UNVERIFIED`: Scope has not
+  observed a live session of each agent.
 
 ## Design-only (plugin / in-process API)
 
