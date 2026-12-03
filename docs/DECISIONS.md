@@ -353,3 +353,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Launch readiness requires an adversarial pass across wired agents' shell/FS surfaces before claiming coverage.
 - **Decision:** Run fake-HOME red-team probes (encoding, writers, `-C` tools, hardlinks, quoting, heredocs, chains). Close real bypasses in `policy.py`: path-component sensitive matches, absolute/`-C` protected-path mention, richer `chmod`/`chown`/`truncate`/`install`/`setfattr` parsers, and hardlink inode alias deny on FS + shell path tokens (`path_aliases_protected_inode`; inode index includes agent config files). Document covered vs residual gaps in `docs/security/REDTEAM.md` without overclaiming; keep intentional ALLOW cases for hex-built paths and unicode homoglyphs as known limitations (no shell AST).
 - **Date:** 2026-12-03
+
+## D062 — Phase E3: ruff + full pytest in CI
+
+- **Context:** D059 added ruff config but kept CI pytest-only; launch needs a lint gate without mass-reformatting history.
+- **Decision:** Add a dedicated `ruff` job on ubuntu in `.github/workflows/test.yml` (`ruff check src tests`) alongside the existing ubuntu+macos pytest matrix (full suite). Apply safe autofixes (I/F/UP). Fix real unused locals / import order. Defer stylistic SIM* and Typer `B008` / `UP042` via `[tool.ruff.lint] ignore` until a dedicated cleanup; do not run `ruff format` or the full suite as a local gate for this step — CI is authoritative.
+- **Date:** 2026-12-03

@@ -86,6 +86,15 @@ select = [
 ]
 ignore = [
   "E501",  # line length — formatter/line-length owns wrapping
+  # Style / API churn deferred for launch CI gate (D062); keep E/F/I/UP correctness.
+  "B008",  # Typer Option()/Path defaults
+  "UP042", # str, Enum → StrEnum (wide touch surface)
+  "SIM102",
+  "SIM103",
+  "SIM105",
+  "SIM108",
+  "SIM110",
+  "SIM212",
 ]
 
 [tool.ruff.lint.per-file-ignores]

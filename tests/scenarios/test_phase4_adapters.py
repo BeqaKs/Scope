@@ -17,7 +17,6 @@ from scope.adapters.claude_code.settings_merge import is_scope_matcher_group
 from scope.adapters.codex.config_merge import read_string_setting
 from scope.adapters.hook_wire import claude_or_codex_wire, wire_has_permission_decision
 from scope.cli.main import app
-from scope.config.paths import scope_paths
 
 pytestmark = [pytest.mark.scenario]
 runner = CliRunner()

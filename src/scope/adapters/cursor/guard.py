@@ -24,7 +24,7 @@ for candidate in (_HERE.parents[3], _HERE.parents[2], *_HERE.parents[:4]):
 
 def _redacted_workspace_fields(payload: dict[str, Any]) -> dict[str, Any]:
     """Key names + workspace_roots/cwd values only (for diagnosing Cursor payloads)."""
-    keys = sorted(str(k) for k in payload.keys())
+    keys = sorted(str(k) for k in payload)
     out: dict[str, Any] = {"payload_keys": keys}
     for key in ("workspace_roots", "workspaceRoots", "workspace_root", "workspaceRoot"):
         if key in payload:

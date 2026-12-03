@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +32,7 @@ def build_report_payload(paths: ScopePaths) -> dict[str, Any]:
     summary = summarize_activity(activity)
 
     payload = {
-        "ts": datetime.now(timezone.utc).isoformat(),
+        "ts": datetime.now(UTC).isoformat(),
         "verify": verify,
         "scenarios": scenarios,
         "activity_summary": summary,
@@ -111,7 +111,7 @@ def write_report(paths: ScopePaths) -> tuple[Path, Path]:
     paths.ensure()
     out_dir = _reports_dir(paths)
     out_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
     payload = build_report_payload(paths)
     md_path = out_dir / f"{stamp}.md"
     json_path = out_dir / f"{stamp}.json"

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +18,7 @@ def probe_cache_path(paths: ScopePaths) -> Path:
 def save_probe_results(paths: ScopePaths, outcomes: list[ProbeOutcome]) -> Path:
     paths.ensure()
     payload = {
-        "ts": datetime.now(timezone.utc).isoformat(),
+        "ts": datetime.now(UTC).isoformat(),
         "outcomes": [
             {"name": o.name, "ok": o.ok, "detail": o.detail, "backend": o.backend}
             for o in outcomes

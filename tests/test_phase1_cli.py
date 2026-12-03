@@ -11,7 +11,6 @@ from typer.testing import CliRunner
 from scope.cli.main import app
 from scope.config.paths import scope_paths
 
-
 runner = CliRunner()
 
 
@@ -126,11 +125,8 @@ def test_setup_on_empty_cursor_then_uninstall_removes_created_files(tmp_path: Pa
 def test_never_uses_lab_real_cursor(tmp_path: Path, monkeypatch) -> None:
     """Guardrail: with HOME redirected, Scope must not write the real ~/.cursor."""
     home = _fake_env(tmp_path, monkeypatch)
-    real_cursor = Path.home() / ".cursor"
-    # Path.home() follows HOME env, so compare against a captured real path if needed.
-    # We only assert writes land under the fake home.
+    # Path.home() follows HOME; assert all writes land under the fake home root.
     runner.invoke(app, ["setup"])
     fake_hooks = home / ".cursor" / "hooks.json"
     assert fake_hooks.is_file()
-    # Content path must be under tmp_path
     assert str(fake_hooks.resolve()).startswith(str(tmp_path.resolve()))

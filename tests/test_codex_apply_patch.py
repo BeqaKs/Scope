@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from typer.testing import CliRunner
+
 from scope.adapters.codex.apply_patch import (
     extract_apply_patch_paths,
     is_apply_patch_tool,
@@ -12,7 +14,6 @@ from scope.adapters.codex.apply_patch import (
 from scope.adapters.codex.guard import evaluate as codex_evaluate
 from scope.adapters.codex.hooks_merge import SCOPE_MATCHER, merge_hooks
 from scope.cli.main import app
-from typer.testing import CliRunner
 
 FIXTURES = Path(__file__).parent / "fixtures" / "codex_0_173"
 runner = CliRunner()

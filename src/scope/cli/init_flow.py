@@ -25,7 +25,6 @@ from scope.adapters.kiro.detect import detect_kiro
 from scope.config.paths import ScopePaths
 from scope.config.profiles import DEFAULT_PROFILE, ProfileName
 
-
 # On an empty machine `init -y` prepares only these; the file-hook agents are
 # installed only when detected, so Scope never invents ~/.kiro or ~/.gemini.
 DEFAULT_FALLBACK_ADAPTERS = frozenset(

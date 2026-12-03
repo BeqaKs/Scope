@@ -422,8 +422,9 @@ def test_textual_pilot_default_hides_harmless(fake_home: Path, monkeypatch) -> N
 def test_highlight_shows_humanized_detail_120x30(fake_home: Path, monkeypatch) -> None:
     pytest.importorskip("textual")
     monkeypatch.delenv("NO_COLOR", raising=False)
-    from scope.watch.app import ScopeWatchApp
     from textual.widgets import ListView, Static
+
+    from scope.watch.app import ScopeWatchApp
 
     paths = scope_paths()
     paths.ensure()
@@ -473,8 +474,9 @@ def test_headline_widget_rows_match_render_headline(
 ) -> None:
     pytest.importorskip("textual")
     monkeypatch.delenv("NO_COLOR", raising=False)
-    from scope.watch.app import ScopeWatchApp
     from textual.widgets import Static
+
+    from scope.watch.app import ScopeWatchApp
 
     paths = scope_paths()
     paths.ensure()
@@ -515,8 +517,9 @@ def test_headline_widget_rows_match_render_headline(
 def test_feed_columns_stable_under_highlight(fake_home: Path, monkeypatch) -> None:
     pytest.importorskip("textual")
     monkeypatch.delenv("NO_COLOR", raising=False)
-    from scope.watch.app import ScopeWatchApp
     from textual.widgets import Label, ListView
+
+    from scope.watch.app import ScopeWatchApp
 
     paths = scope_paths()
     paths.ensure()

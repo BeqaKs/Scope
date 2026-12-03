@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from rich import box
@@ -30,7 +29,7 @@ from scope.ui.humanize import (
     relative_time,
 )
 from scope.ui.knight import KNIGHT_MIN_WIDTH, render_knight
-from scope.ui.theme import CARD, DANGER, FG, FG2, FG3, HAIR, NEUTRAL, OK, WARN
+from scope.ui.theme import DANGER, FG, FG2, FG3, HAIR, OK
 from scope.ui.widgets import (
     BADGE_GAP,
     BADGE_WIDTH,
@@ -191,7 +190,6 @@ def render_status(
     con.print(severity_tiles(counts, use_color=colored))
     con.print()
     print_section(con, "Agents", w)
-    agents = [(agent_name(a.adapter), a.status) for a in snap.agents]
     # Always show three canonical agents
     by_key = {a.adapter: a for a in snap.agents}
     ordered = []

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -31,7 +31,7 @@ runner = CliRunner()
 
 def _ev(**fields: object) -> dict:
     base = {
-        "ts": datetime.now(timezone.utc).isoformat(),
+        "ts": datetime.now(UTC).isoformat(),
         "type": "policy_decision",
         "evidence": "inferred",
         "adapter": "codex",
@@ -110,7 +110,7 @@ def test_exfil_shape_escalates_to_severe() -> None:
 
 def test_burst_escalates_fifth_high() -> None:
     cfg = SeverityConfig(burst_count=5, burst_window_minutes=10)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     recent = []
     for i in range(4):
         recent.append(
@@ -135,7 +135,7 @@ def test_burst_escalates_fifth_high() -> None:
 
 def test_burst_respects_adapter_boundary() -> None:
     cfg = SeverityConfig(burst_count=5, burst_window_minutes=10)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     recent = [
         _ev(
             ts=(now - timedelta(minutes=1)).isoformat(),
@@ -208,7 +208,7 @@ def test_invalid_override_level_ignored(tmp_path: Path) -> None:
 def test_derive_on_read_old_jsonl(tmp_path: Path) -> None:
     log = tmp_path / "activity.jsonl"
     old = {
-        "ts": datetime.now(timezone.utc).isoformat(),
+        "ts": datetime.now(UTC).isoformat(),
         "type": "policy_decision",
         "permission": "deny",
         "rule_id": "shell.sensitive_path",

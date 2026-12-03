@@ -1,4 +1,3 @@
-from pathlib import Path
 
 from poc.fixture import make_fixture
 from poc.hook import evaluate

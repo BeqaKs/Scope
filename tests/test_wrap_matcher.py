@@ -39,7 +39,7 @@ def test_matcher_accepts_bare_and_runtime_scope(tmp_path: Path, monkeypatch: pyt
     ):
         assert is_properly_scoped(cmd, workspace=ws, home=home), cmd
 
-    assert not is_properly_scoped(f"scope run -w / -- echo hi", workspace=ws, home=home)
+    assert not is_properly_scoped("scope run -w / -- echo hi", workspace=ws, home=home)
     assert not is_properly_scoped("scope run -w ~ -- echo hi", workspace=ws, home=home)
     assert not is_properly_scoped(f"scope run -w {ws} echo hi", workspace=ws, home=home)
 

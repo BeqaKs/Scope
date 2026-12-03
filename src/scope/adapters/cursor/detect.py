@@ -9,7 +9,6 @@ from typing import Any
 
 from scope.config.paths import ScopePaths
 
-
 CURSOR_FILES = ("hooks.json", "sandbox.json", "permissions.json")
 
 
