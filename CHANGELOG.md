@@ -3,6 +3,18 @@
 ## Unreleased
 
 ### Added
+- **Phase 3 polish (D059):** README rewrite, CONTRIBUTING / SECURITY, issue + PR
+  templates, ruff lint config (`[tool.ruff]` + `dev` extra). License left for
+  owner confirmation (TODO in README).
+- **Phase 2.5 adapters (D057/D058):** `AgentAdapter` registry for Cursor /
+  Claude Code / Codex; `docs/AGENTS_SUPPORT.md`; detect-only candidate specs;
+  MCP stdio proxy prototype (`SCOPE_MCP_PROXY=1`); `scope run --agent`.
+- **Phase 2 scenarios (D054/D055/D056):** `docs/testing/SCENARIOS.md`, fake-HOME
+  launch suite, GitHub Actions pytest on ubuntu + macos; relative `../../.scope`
+  shell deny; CLI tests aligned with dashboard / `hook_runner`.
+- **Phase 0/1 hardening (D053):** threat/failure policy, integrity hashes,
+  resilient hook runner, python-missing allow + high alert, Claude/Codex
+  file-only protect.
 - **Phase 6d menu bar (D043):** SwiftPM `macos/ScopeBar/` + `build.sh`/`run.sh`;
   MenuBarExtra knight + popover; `scope doctor --json` / `scope status --json`.
 - **Phase 6b `scope watch` (D042):** Textual TUI (`scope-guard[watch]`), live

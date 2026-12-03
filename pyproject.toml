@@ -29,7 +29,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Textual stays optional for lean core installs; include in `dev` so watch tests run.
-dev = ["pytest>=8.0", "textual>=0.70"]
+dev = ["pytest>=8.0", "textual>=0.70", "ruff>=0.8"]
 watch = ["textual>=0.70"]
 
 [project.urls]
@@ -69,3 +69,28 @@ include = [
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E",   # pycodestyle errors
+  "F",   # pyflakes
+  "I",   # isort
+  "UP",  # pyupgrade
+  "B",   # bugbear (subset via defaults)
+  "SIM", # simplify
+]
+ignore = [
+  "E501",  # line length — formatter/line-length owns wrapping
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
