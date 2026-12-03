@@ -20,6 +20,7 @@ class AdapterRecord:
     installed_at: str | None = None
     wrap_shell_via_scope_run: bool = False
     notes: list[str] = field(default_factory=list)
+    managed_files: list[str] = field(default_factory=list)
 
     def touch_installed(self) -> None:
         self.installed_at = datetime.now(timezone.utc).isoformat()
@@ -33,16 +34,20 @@ class AdapterRecord:
             installed_at=_opt_str(raw.get("installed_at")),
             wrap_shell_via_scope_run=bool(raw.get("wrap_shell_via_scope_run", False)),
             notes=[str(x) for x in (raw.get("notes") or [])],
+            managed_files=[str(x) for x in (raw.get("managed_files") or [])],
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "backup_id": self.backup_id,
             "original_backup_id": self.original_backup_id,
             "installed_at": self.installed_at,
             "wrap_shell_via_scope_run": self.wrap_shell_via_scope_run,
             "notes": list(self.notes),
         }
+        if self.managed_files:
+            out["managed_files"] = list(self.managed_files)
+        return out
 
 
 @dataclass
@@ -76,6 +81,7 @@ class ScopeState:
         original_backup_id: str,
         wrap_shell: bool,
         notes: list[str] | None = None,
+        managed_files: list[str] | None = None,
     ) -> AdapterRecord:
         rec = self.adapters.get(adapter_id) or AdapterRecord()
         if not rec.original_backup_id:
@@ -84,6 +90,8 @@ class ScopeState:
         rec.wrap_shell_via_scope_run = wrap_shell
         if notes is not None:
             rec.notes = list(notes)
+        if managed_files is not None:
+            rec.managed_files = list(managed_files)
         rec.touch_installed()
         self.adapters[adapter_id] = rec
         # Mirror cursor fields for back-compat when Cursor is the target.

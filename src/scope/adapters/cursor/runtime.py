@@ -701,6 +701,22 @@ def safe_hook_command(launcher: Path) -> str:
     return text
 
 
+_CURSOR_ALLOW_JSON = (
+    '{"permission":"allow","hookSpecificOutput":'
+    '{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
+)
+_CLINE_ALLOW_JSON = '{"cancel": false}'
+
+
+def _allow_echo(adapter_id: str) -> str:
+    """Shell command printing the agent's allow answer (empty for passthrough agents)."""
+    if adapter_id == "cursor":
+        return f"echo '{_CURSOR_ALLOW_JSON}'\n"
+    if adapter_id == "cline":
+        return f"echo '{_CLINE_ALLOW_JSON}'\n"
+    return ""
+
+
 def write_module_launcher(
     paths: ScopePaths,
     *,
@@ -733,7 +749,6 @@ def write_module_launcher(
         else "~/.scope/runtime (not Cellar, not source PYTHONPATH)"
     )
     wrap_export = "export SCOPE_WRAP=1\n" if wrap_shell else ""
-    # Infer adapter from module path when not passed (cursor/claude_code/codex).
     aid = adapter_id
     if not aid:
         if "claude_code" in module:
@@ -746,20 +761,12 @@ def write_module_launcher(
 
     py_q = shlex.quote(str(rt_py))
     # D053: missing Python → ALLOW + loud alert (flag + high-severity activity).
-    # Cursor needs JSON allow; Claude/Codex allow = empty stdout + exit 0.
     alert_snip = shell_raise_python_missing_snippet()
     warn_line = (
         "  echo \"Scope: Python missing — allowing this turn so your agent "
         "keeps working. Fix: scope doctor\" >&2\n"
     )
-    if aid == "cursor":
-        allow_tail = (
-            "  echo '{\"permission\":\"allow\",\"hookSpecificOutput\":"
-            "{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'\n"
-            "  exit 0\n"
-        )
-    else:
-        allow_tail = "  exit 0\n"
+    allow_tail = "".join(f"  {line}\n" for line in (_allow_echo(aid) + "exit 0").splitlines())
     script = (
         "#!/bin/sh\n"
         f"# {comment} — uses {py_note}; resilient runner (D053).\n"
@@ -837,6 +844,18 @@ CURSOR_LAUNCHER_NAMES = (
     "run_cursor_guard",
 )
 
+OTHER_ADAPTER_LAUNCHER_NAMES = frozenset(
+    {
+        "run_claude_guard",
+        "run_codex_guard",
+        "run_devin_guard",
+        "run_cline_guard",
+        "run_gemini_guard",
+        "run_copilot_guard",
+        "run_kiro_guard",
+    }
+)
+
 
 def collect_registered_cursor_hook_paths(paths: ScopePaths) -> list[Path]:
     """Launchers Cursor may still invoke after uninstall (hooks.json + hooks dir)."""
@@ -857,7 +876,12 @@ def collect_registered_cursor_hook_paths(paths: ScopePaths) -> list[Path]:
     # Any existing Scope launchers already on disk under hooks/
     if hooks_dir.is_dir():
         for child in hooks_dir.iterdir():
-            if child.is_file() and child.name.startswith("run_") and "guard" in child.name:
+            if (
+                child.is_file()
+                and child.name.startswith("run_")
+                and "guard" in child.name
+                and child.name not in OTHER_ADAPTER_LAUNCHER_NAMES
+            ):
                 add(child)
 
     # Commands referenced from ~/.cursor/hooks.json (absolute or bare launcher names)
@@ -889,13 +913,29 @@ def collect_registered_cursor_hook_paths(paths: ScopePaths) -> list[Path]:
     return found
 
 
-def write_allow_only_hook_stubs(launchers: list[Path]) -> list[Path]:
+def allow_only_stub_script(adapter_id: str) -> str:
+    """Allow-only uninstall stub in the answer shape the agent expects."""
+    if adapter_id == "cursor":
+        return ALLOW_ONLY_HOOK_STUB
+    return (
+        "#!/bin/sh\n"
+        "# Scope uninstall stub — allow-only so the agent does not fail closed after "
+        "Scope is removed.\n"
+        "# Replaced by the real guard on the next `scope init` / `scope setup`.\n"
+        f"{_allow_echo(adapter_id)}"
+        "exit 0\n"
+    )
+
+
+def write_allow_only_hook_stubs(
+    launchers: list[Path], *, script: str = ALLOW_ONLY_HOOK_STUB
+) -> list[Path]:
     """Write executable allow-only stubs at the given launcher paths."""
     written: list[Path] = []
     for path in launchers:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(ALLOW_ONLY_HOOK_STUB, encoding="utf-8")
+            path.write_text(script, encoding="utf-8")
             path.chmod(0o755)
             written.append(path)
         except OSError:

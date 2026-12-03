@@ -1,7 +1,8 @@
 """Resilient hook entrypoint — timeouts, crashes, missing config (D053).
 
 Agents invoke ``python -m scope.adapters.hook_runner`` via the shell launcher.
-Exit codes are only 0 (allow) or 2 (deny). Never hangs past SCOPE_HOOK_TIMEOUT.
+Exit codes are only 0 or 2; the deny wire is per agent (hook_wire.py). Never
+hangs past SCOPE_HOOK_TIMEOUT.
 """
 
 from __future__ import annotations
@@ -40,20 +41,33 @@ def _adapter_id() -> str:
     return (os.environ.get("SCOPE_ADAPTER") or "cursor").strip().lower()
 
 
+_GUARD_MODULES = {
+    "claude_code": "scope.adapters.claude_code.guard",
+    "codex": "scope.adapters.codex.guard",
+    "devin": "scope.adapters.devin.guard",
+    "cline": "scope.adapters.cline.guard",
+    "gemini_cli": "scope.adapters.gemini_cli.guard",
+    "copilot": "scope.adapters.copilot.guard",
+    "kiro": "scope.adapters.kiro.guard",
+}
+
+
 def _guard_module_for(adapter: str) -> str:
-    if adapter in {"claude", "claude_code", "claude-code"}:
-        return "scope.adapters.claude_code.guard"
-    if adapter == "codex":
-        return "scope.adapters.codex.guard"
-    return "scope.adapters.cursor.guard"
+    from scope.adapters.hook_wire import canonical_adapter
+
+    return _GUARD_MODULES.get(canonical_adapter(adapter), "scope.adapters.cursor.guard")
 
 
 def _emit_allow(message: str) -> int:
+    from scope.adapters.hook_wire import wire_for_adapter
+
     print(message, file=sys.stderr)
-    adapter = _adapter_id()
-    if adapter in {"claude", "claude_code", "claude-code", "codex"}:
-        # Claude/Codex allow = empty stdout + exit 0 (D031).
-        return 0
+    wired = wire_for_adapter(_adapter_id(), {"permission": "allow"})
+    if wired is not None:
+        text, code = wired
+        if text:
+            sys.stdout.write(text)
+        return code
     json.dump(_ALLOW_CURSOR, sys.stdout)
     sys.stdout.write("\n")
     return 0
@@ -61,7 +75,8 @@ def _emit_allow(message: str) -> int:
 
 def _emit_deny(user_message: str, *, rule_id: str, reason: str) -> int:
     print(user_message, file=sys.stderr)
-    adapter = _adapter_id()
+    from scope.adapters.hook_wire import wire_for_adapter
+
     result = {
         "permission": "deny",
         "user_message": user_message,
@@ -69,10 +84,9 @@ def _emit_deny(user_message: str, *, rule_id: str, reason: str) -> int:
         "rule_id": rule_id,
         "reason": reason,
     }
-    if adapter in {"claude", "claude_code", "claude-code", "codex"}:
-        from scope.adapters.hook_wire import claude_or_codex_wire
-
-        text, code = claude_or_codex_wire(result)
+    wired = wire_for_adapter(_adapter_id(), result)
+    if wired is not None:
+        text, code = wired
         if text:
             sys.stdout.write(text)
         return code
