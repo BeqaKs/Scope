@@ -8,20 +8,17 @@ merge their configs. Plugin-only agents stay design-only in docs/AGENTS_SUPPORT.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 
 from scope.config.paths import ScopePaths
 
 
-class SupportStatus(str, Enum):
+class SupportStatus(StrEnum):
     SHIPPED = "shipped"
     DOCUMENTED_PENDING_WIRE = "documented_pending_wire"
     DESIGN_ONLY_PLUGIN = "design_only_plugin"
     UNSUPPORTED = "unsupported"
-
-    def __str__(self) -> str:  # pragma: no cover
-        return self.value
 
 
 @dataclass(frozen=True)

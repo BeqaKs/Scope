@@ -335,3 +335,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Hooks miss MCP stdio helpers and skipped-hook paths; `scope run` today only wraps arbitrary commands.
 - **Decision:** Design in `docs/design/MCP_AND_AGENT_RUN.md`. Ship a **prototype** stdio MCP proxy (`python -m scope.mcp_proxy`, requires `SCOPE_MCP_PROXY=1`) that denies `tools/call` via the same policy engine. Extend `scope run --agent <id>` to set `SCOPE_ADAPTER`; optional `SCOPE_AGENT_LAUNCH=1` resolves a known CLI when no command is given. Full install/doctor integration is a later phase.
 - **Date:** 2026-12-03
+
+## D059 — Phase 3 repo polish (no license pick)
+
+- **Context:** Launch readiness needs clear README, contributor/security docs, templates, and a lint baseline without expanding CI to Swift or mass-reformatting history.
+- **Decision:** Rewrite README (one-command install, what it protects, design-render screenshot placeholders). Add CONTRIBUTING.md, SECURITY.md, issue/PR templates, CHANGELOG entries for Phases 0–2.5. Add **ruff** to `[project.optional-dependencies] dev` + `[tool.ruff]` (E/F/I/UP/B/SIM; ignore E501). Do **not** change the license choice — leave Apache-2.0 as-is with an explicit **TODO for the owner** in README before public tag/PyPI/tap. Keep CI pytest-only.
+- **Date:** 2026-12-03
