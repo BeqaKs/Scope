@@ -13,6 +13,7 @@ from scope.adapters.base import (
     parse_adapter_id,
     parse_adapter_ids,
 )
+from scope.adapters.registry import get_adapter, list_adapters
 
 __all__ = [
     "ADAPTER_CLI_NAMES",
@@ -24,6 +25,8 @@ __all__ = [
     "RollbackResult",
     "StatusRow",
     "format_status_table",
+    "get_adapter",
+    "list_adapters",
     "parse_adapter_id",
     "parse_adapter_ids",
 ]
