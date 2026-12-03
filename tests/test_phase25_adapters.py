@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -10,9 +9,9 @@ from typer.testing import CliRunner
 
 from scope.adapters.base import AdapterId, AgentAdapter
 from scope.adapters.candidates import (
+    FILE_HOOK_CANDIDATES,
     SupportStatus,
     detect_file_hook_candidates,
-    FILE_HOOK_CANDIDATES,
 )
 from scope.adapters.registry import get_adapter, list_adapters
 from scope.cli.main import app

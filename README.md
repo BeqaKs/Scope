@@ -2,66 +2,73 @@
 
 **Autonomy, within boundaries.**
 
-Local-first security companion for AI coding agents (Cursor, Claude Code, Codex).  
-Product / dist name: **Scope Guard** (`scope-guard`). CLI: **`scope`**.  
-The mascot is **Scope** — a knight looking through a scope. Apache 2.0.
+Scope Guard is a **local** security companion for AI coding agents. It installs
+fail-closed hooks so agents cannot quietly read secrets, rewrite their own
+permissions, or run destructive shell without a deny.
 
-## Install
+CLI: **`scope`** · Package: **`scope-guard`** · Mascot: **Scope** (a knight looking through a scope)
+
+## Install (one command)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.sh | bash
-scope init
+curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.sh | bash && scope init
 ```
 
-(`pipx install "git+https://github.com/BeqaKs/Scope.git"` works today. Homebrew: `brew install beqaks/tap/scope-guard` after the tap ships — see [`docs/INSTALL.md`](docs/INSTALL.md). Current version: `1.0.0rc1`.)
+Then restart Cursor / Claude Code / Codex so hooks reload.
 
-## Quick start (dev checkout)
+Dev checkout: `uv venv && source .venv/bin/activate && uv pip install -e ".[dev]" && scope init -y`
+
+## What it protects
+
+| Surface | Examples |
+| --- | --- |
+| Credentials | `~/.ssh`, cloud CLIs, keychains |
+| Agent config | `~/.cursor`, Claude/Codex hook & settings files, `~/.scope` |
+| Shell | Sensitive paths, destructive patterns, optional OS wrap via `scope run` |
+| Honesty | Labels stay `configured-unverified` until `scope verify` probes pass |
+
+Shipped agents: **Cursor**, **Claude Code**, **Codex**.  
+Support matrix: [`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md) · Threat model: [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md)
+
+## Everyday commands
 
 ```bash
-uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
-scope init -y               # detect agents, install hooks, doctor
-scope status
+scope status                 # shield / agents / recent activity
+scope doctor                 # install health
 scope activity --min-severity medium
-scope watch                 # live TUI (needs textual; included in .[dev] / [watch])
-scope uninstall --adapter all
+scope watch                  # live TUI (pip install 'scope-guard[watch]')
+scope uninstall -y           # remove hooks (leaves allow stubs so agents keep working)
 ```
 
-Legacy non-interactive: `scope setup --adapter cursor|claude-code|codex|all`.
+## Screenshots
 
-## Watch
+Design renders (placeholders until Mac captures land):
+
+| | |
+| --- | --- |
+| Status | ![status](docs/design/cli/real/status_protected_120.png) |
+| Doctor | ![doctor](docs/design/cli/real/doctor_120.png) |
+| Activity | ![activity](docs/design/cli/real/activity_120.png) |
+| Watch | see [`docs/images/scope-watch-placeholder.md`](docs/images/scope-watch-placeholder.md) |
+
+More: [`docs/design/cli/real/`](docs/design/cli/real/)
+
+## macOS menu bar (ScopeBar)
+
+Build on a Mac (not this Linux worker):
 
 ```bash
-pip install 'scope-guard[watch]'   # if not already
-scope watch
-```
-
-Keys: `q` quit · `f` adapter · `s` severity · `r` rule · `/` search · `p` pause · Enter detail · `c` clear view · `?` help.
-
-**Screenshot placeholder:** `docs/images/scope-watch.png` (Mac capture after 6b review — see [`docs/images/scope-watch-placeholder.md`](docs/images/scope-watch-placeholder.md)).
-
-## macOS menu bar (Phase 6d)
-
-Build on a Mac (not the homelab):
-
-```bash
-bash macos/build.sh
-bash macos/run.sh
-cd macos/ScopeBar && swift test
+bash macos/build.sh && bash macos/run.sh
 ```
 
 See [`macos/README.md`](macos/README.md).
 
-## Docs
+## Docs & contributing
 
-[`docs/INSTALL.md`](docs/INSTALL.md) · [`docs/SEVERITY.md`](docs/SEVERITY.md) · [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md)
+[`docs/INSTALL.md`](docs/INSTALL.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
-## Tests
+## License
 
-```bash
-pytest tests/test_severity.py tests/test_install_init.py tests/test_cli_version.py tests/test_watch.py -q
-# macOS fake HOME:
-bash scripts/scenarios_macos.sh
-```
-
-Automated tests use fake HOME only — never real `~/.cursor` / `~/.claude` / `~/.codex`.
+**TODO (owner):** confirm the public license before tagging / PyPI / Homebrew tap.
+`LICENSE` and `pyproject.toml` currently say Apache-2.0 — do not treat that as a
+final launch decision until the owner reaffirms it.
