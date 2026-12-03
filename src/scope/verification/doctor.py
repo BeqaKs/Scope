@@ -481,6 +481,42 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             )
         )
 
+    if state and state.adapters:
+        from scope.adapters.file_hook import scope_commands
+        from scope.adapters.registry import file_hook_specs
+
+        for aid, spec in file_hook_specs().items():
+            if not state.record_for(aid.value):
+                continue
+            hook_ok = bool(scope_commands(paths, spec))
+            launcher = paths.hooks_dir / spec.launcher_name
+            checks.append(
+                DoctorCheck(
+                    f"{aid.value}_hooks_integrity",
+                    CoverageLabel.CONFIGURED_UNVERIFIED if hook_ok else CoverageLabel.FAILED,
+                    (
+                        "ok: PreToolUse Scope hook present"
+                        if hook_ok
+                        else "Scope PreToolUse hook missing"
+                    ),
+                )
+            )
+            checks.append(
+                DoctorCheck(
+                    f"{aid.value}_guard_launcher",
+                    (
+                        CoverageLabel.CONFIGURED_UNVERIFIED
+                        if launcher.is_file()
+                        else CoverageLabel.FAILED
+                    ),
+                    (
+                        f"ok: {spec.launcher_name} present"
+                        if launcher.is_file()
+                        else f"missing {spec.launcher_name}"
+                    ),
+                )
+            )
+
     manifest = load_manifest(paths)
     hashes = load_last_applied_hashes(paths)
     has_manifest = bool(manifest.get("sandbox_keys") or hashes)

@@ -1,6 +1,7 @@
 """Shared adapter interface (Phase 4).
 
-Every agent adapter (Cursor, Claude Code, Codex) exposes the same surface:
+Every agent adapter (Cursor, Claude Code, Codex, Devin, Cline, Gemini CLI,
+Copilot, Kiro) exposes the same surface:
 detect → apply/setup → status → rollback → verify hooks. Status labels stay
 honest: enforced-verified only with a verification test.
 """
@@ -21,6 +22,11 @@ class AdapterId(str, Enum):
     CURSOR = "cursor"
     CLAUDE_CODE = "claude_code"
     CODEX = "codex"
+    DEVIN = "devin"
+    CLINE = "cline"
+    GEMINI_CLI = "gemini_cli"
+    COPILOT = "copilot"
+    KIRO = "kiro"
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return self.value
@@ -32,12 +38,25 @@ ADAPTER_CLI_NAMES: dict[str, AdapterId] = {
     "claude-code": AdapterId.CLAUDE_CODE,
     "claude_code": AdapterId.CLAUDE_CODE,
     "codex": AdapterId.CODEX,
+    "devin": AdapterId.DEVIN,
+    "cline": AdapterId.CLINE,
+    "gemini": AdapterId.GEMINI_CLI,
+    "gemini-cli": AdapterId.GEMINI_CLI,
+    "gemini_cli": AdapterId.GEMINI_CLI,
+    "copilot": AdapterId.COPILOT,
+    "github-copilot": AdapterId.COPILOT,
+    "kiro": AdapterId.KIRO,
 }
 
 ADAPTER_DISPLAY_NAMES: dict[AdapterId, str] = {
     AdapterId.CURSOR: "Cursor",
     AdapterId.CLAUDE_CODE: "Claude Code",
     AdapterId.CODEX: "Codex",
+    AdapterId.DEVIN: "Devin Local",
+    AdapterId.CLINE: "Cline",
+    AdapterId.GEMINI_CLI: "Gemini CLI",
+    AdapterId.COPILOT: "GitHub Copilot",
+    AdapterId.KIRO: "Kiro",
 }
 
 
@@ -45,16 +64,17 @@ def parse_adapter_id(raw: str) -> AdapterId:
     key = raw.strip().lower().replace(" ", "-")
     if key not in ADAPTER_CLI_NAMES:
         raise ValueError(
-            f"unknown adapter {raw!r}; expected cursor | claude-code | codex | all"
+            f"unknown adapter {raw!r}; expected cursor | claude-code | codex | "
+            "devin | cline | gemini | copilot | kiro | all"
         )
     return ADAPTER_CLI_NAMES[key]
 
 
 def parse_adapter_ids(raw: str) -> list[AdapterId]:
-    """Parse one adapter or `all` (Cursor + Claude Code + Codex)."""
+    """Parse one adapter or `all` (every shipped adapter)."""
     key = raw.strip().lower().replace(" ", "-")
     if key == "all":
-        return [AdapterId.CURSOR, AdapterId.CLAUDE_CODE, AdapterId.CODEX]
+        return list(AdapterId)
     return [parse_adapter_id(raw)]
 
 

@@ -15,10 +15,22 @@ from scope.adapters.base import (
     ApplyResult,
 )
 from scope.adapters.claude_code.detect import detect_claude
+from scope.adapters.cline.detect import detect_cline
 from scope.adapters.codex.detect import detect_codex
+from scope.adapters.copilot.detect import detect_copilot
 from scope.adapters.cursor.detect import detect_cursor
+from scope.adapters.devin.detect import detect_devin
+from scope.adapters.gemini_cli.detect import detect_gemini
+from scope.adapters.kiro.detect import detect_kiro
 from scope.config.paths import ScopePaths
 from scope.config.profiles import DEFAULT_PROFILE, ProfileName
+
+
+# On an empty machine `init -y` prepares only these; the file-hook agents are
+# installed only when detected, so Scope never invents ~/.kiro or ~/.gemini.
+DEFAULT_FALLBACK_ADAPTERS = frozenset(
+    {AdapterId.CURSOR, AdapterId.CLAUDE_CODE, AdapterId.CODEX}
+)
 
 
 @dataclass(frozen=True)
@@ -32,6 +44,11 @@ def detect_agents(paths: ScopePaths) -> list[DetectedAgent]:
     cursor = detect_cursor(paths)
     claude = detect_claude(paths)
     codex = detect_codex(paths)
+    devin = detect_devin(paths)
+    cline = detect_cline(paths)
+    gemini = detect_gemini(paths)
+    copilot = detect_copilot(paths)
+    kiro = detect_kiro(paths)
     return [
         DetectedAgent(
             AdapterId.CURSOR,
@@ -48,6 +65,31 @@ def detect_agents(paths: ScopePaths) -> list[DetectedAgent]:
             codex.present,
             f"{codex.user_dir}; cli={'yes' if codex.has_cli else 'no'}; "
             f"app={'yes' if codex.has_app else 'no'}",
+        ),
+        DetectedAgent(
+            AdapterId.DEVIN,
+            devin.present,
+            f"{devin.user_dir}; cli={'yes' if devin.cli_path else 'no'}",
+        ),
+        DetectedAgent(
+            AdapterId.CLINE,
+            cline.present,
+            f"{cline.user_dir}; cli={'yes' if cline.cli_path else 'no'}",
+        ),
+        DetectedAgent(
+            AdapterId.GEMINI_CLI,
+            gemini.present,
+            f"{gemini.user_dir}; cli={'yes' if gemini.cli_path else 'no'}",
+        ),
+        DetectedAgent(
+            AdapterId.COPILOT,
+            copilot.present,
+            f"{copilot.user_dir}; cli={'yes' if copilot.cli_path else 'no'}",
+        ),
+        DetectedAgent(
+            AdapterId.KIRO,
+            kiro.present,
+            f"{kiro.user_dir}; cli={'yes' if kiro.cli_path else 'no'}",
         ),
     ]
 
@@ -78,8 +120,8 @@ def choose_adapters(
         present = [item.adapter for item in detected if item.present]
         if present:
             return present
-        # Empty machine / fake HOME: prepare all adapters (create config dirs).
-        return [item.adapter for item in detected]
+        # Empty machine / fake HOME: prepare the original three (create config dirs).
+        return [item.adapter for item in detected if item.adapter in DEFAULT_FALLBACK_ADAPTERS]
 
     chosen: list[AdapterId] = []
     for item in detected:
@@ -103,6 +145,8 @@ def _one_next_step(
     """Single highest-priority tip after init."""
     if any(r.adapter == AdapterId.CODEX for r in results):
         return "In Codex, run /hooks and trust the Scope guard."
+    if any(r.adapter == AdapterId.CLINE for r in results):
+        return "In Cline's VS Code extension, check 'Enable Hooks' (CLI hooks work as-is)."
     if not verify_ok:
         return "Run scope doctor, then scope verify again."
     if not on_macos:

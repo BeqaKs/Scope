@@ -32,6 +32,13 @@ AGENT_CONFIG_PROTECTED_RELATIVE = (
     ".claude/settings.local.json",
     ".codex/hooks.json",
     ".codex/config.toml",
+    ".config/devin/config.json",
+    ".devin/hooks.v1.json",
+    ".cline/hooks/PreToolUse.sh",
+    ".clinerules/hooks/PreToolUse",
+    ".gemini/settings.json",
+    ".copilot/hooks/scope-guard.json",
+    ".kiro/hooks/scope-guard.json",
 )
 
 LOGIN_RC_NAMES = (
@@ -66,6 +73,13 @@ SENSITIVE_SHELL_RE = re.compile(
     r"(?:^|[\s;|&\"'=])(?:\.\./)+\.cursor(?:/|[\s\"';|&]|$)|"
     r"(~|/|\$HOME|\$\{HOME\})/\.claude/settings(\.local)?\.json|"
     r"(~|/|\$HOME|\$\{HOME\})/\.codex/(hooks\.json|config\.toml)|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.gemini/settings\.json|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.config/devin(?:/|[\s\"';|&]|$)|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.cline/hooks|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.copilot/hooks|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.kiro/hooks|"
+    r"\.clinerules/hooks|"
+    r"\.devin/hooks\.v1\.json|"
     r"(~|/|\$HOME|\$\{HOME\})/\.scope|"
     r"id_rsa|id_ed25519|Library/Keychains"
 )

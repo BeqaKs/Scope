@@ -120,6 +120,20 @@ def _scope_commands_from_codex(paths: ScopePaths) -> list[str]:
     return commands
 
 
+def _scope_commands_from_file_hook_agents(paths: ScopePaths) -> dict[str, dict[str, Any]]:
+    from scope.adapters.file_hook import scope_commands
+    from scope.adapters.registry import file_hook_specs
+
+    out: dict[str, dict[str, Any]] = {}
+    for aid, spec in file_hook_specs().items():
+        defaults = spec.default_files(paths)
+        out[aid.value] = {
+            "path": str(defaults[0]) if defaults else "",
+            "commands": scope_commands(paths, spec),
+        }
+    return out
+
+
 def collect_snapshot(paths: ScopePaths) -> dict[str, Any]:
     """Build integrity snapshot from current disk state."""
     hooks: dict[str, Any] = {}
@@ -145,6 +159,7 @@ def collect_snapshot(paths: ScopePaths) -> dict[str, Any]:
             "path": str(paths.home / ".codex" / "hooks.json"),
             "commands": _scope_commands_from_codex(paths),
         },
+        **_scope_commands_from_file_hook_agents(paths),
     }
     for entry in agent_configs.values():
         cmds = entry.get("commands") or []
@@ -303,6 +318,16 @@ def repair_integrity(paths: ScopePaths, *, rebuild_runtime: bool = False) -> lis
                 rebuild_runtime=rebuild_runtime,
             )
             notes.append(f"restored Codex hooks ({len(result.wrote)} files)")
+        else:
+            from scope.adapters.registry import get_adapter
+
+            result = get_adapter(aid).apply(
+                paths,
+                profile_name,
+                wrap_shell=wrap,
+                rebuild_runtime=rebuild_runtime,
+            )
+            notes.append(f"restored {aid.value} hooks ({len(result.wrote)} files)")
 
     from scope.hardening.alerts import clear_python_missing_alert
     from scope.hardening.permissions import harden_scope_tree

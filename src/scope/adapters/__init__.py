@@ -1,4 +1,4 @@
-"""Agent adapters — Cursor, Claude Code, Codex (shared AgentAdapter protocol)."""
+"""Agent adapters — Cursor, Claude Code, Codex, Devin, Cline, Gemini CLI, Copilot, Kiro."""
 
 from scope.adapters.base import (
     ADAPTER_CLI_NAMES,

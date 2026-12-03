@@ -12,6 +12,11 @@ _ADAPTER_LABELS = {
     "claude_code": "Claude Code",
     "claude-code": "Claude Code",
     "codex": "Codex",
+    "devin": "Devin Local",
+    "cline": "Cline",
+    "gemini_cli": "Gemini CLI",
+    "copilot": "GitHub Copilot",
+    "kiro": "Kiro",
 }
 
 

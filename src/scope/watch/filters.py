@@ -8,7 +8,17 @@ from typing import Any
 from scope.activity.severity import Severity, meets_min_severity, parse_severity
 from scope.activity.summary import event_adapter
 
-ADAPTER_CYCLE: tuple[str | None, ...] = (None, "cursor", "claude_code", "codex")
+ADAPTER_CYCLE: tuple[str | None, ...] = (
+    None,
+    "cursor",
+    "claude_code",
+    "codex",
+    "devin",
+    "cline",
+    "gemini_cli",
+    "copilot",
+    "kiro",
+)
 SEVERITY_CYCLE: tuple[Severity, ...] = (
     Severity.HARMLESS,
     Severity.MEDIUM,

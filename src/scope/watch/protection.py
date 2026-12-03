@@ -9,6 +9,8 @@ from scope.config.paths import ScopePaths
 from scope.core.labels import CoverageLabel
 from scope.verification.doctor import DoctorCheck, run_doctor
 
+FILE_HOOK_AGENT_KEYS = ("devin", "cline", "gemini_cli", "copilot", "kiro")
+
 
 @dataclass
 class AgentProtection:
@@ -107,5 +109,15 @@ def protection_snapshot(
             checks=by_name,
         ),
     ]
+    for adapter in FILE_HOOK_AGENT_KEYS:
+        if f"{adapter}_hooks_integrity" in by_name:
+            agents.append(
+                _agent_from_checks(
+                    adapter,
+                    integrity_name=f"{adapter}_hooks_integrity",
+                    trust_name=None,
+                    checks=by_name,
+                )
+            )
     any_inactive = any(a.status in {"inactive", "failed"} for a in agents)
     return ProtectionSnapshot(agents=agents, any_inactive=any_inactive, checks=checks)
