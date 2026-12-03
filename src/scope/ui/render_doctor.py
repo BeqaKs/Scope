@@ -29,12 +29,16 @@ _CHECK_META: dict[str, tuple[str, str]] = {
     "last_verify": ("Protection", "OS sandbox session verify"),
     "hardlink_preflight": ("Protection", "Hardlink preflight"),
     "side_manifest": ("Protection", "Managed side manifest"),
+    "tamper_integrity": ("Protection", "Hook tamper hashes"),
     "scope_install": ("Runtime", "Scope install"),
     "profile_consistency": ("Runtime", "Profile loads"),
     "runtime_source": ("Runtime", "CLI and hook runtime match"),
     "hook_interpreter": ("Runtime", "Hook interpreter"),
     "hook_live": ("Runtime", "Live hook probe"),
     "shell_wrap": ("Runtime", "Shell wrap via scope run"),
+    "scope_permissions": ("Runtime", "~/.scope permissions"),
+    "scopebar": ("Runtime", "ScopeBar menu app"),
+    "running_agent_caveat": ("Runtime", "Restart agent after changes"),
 }
 
 
@@ -59,14 +63,20 @@ def _fix_for(name: str, state: str, detail: str) -> str:
     if state in {"ok", "skip"}:
         return ""
     d = detail.lower()
+    if name in {"tamper_integrity", "scope_permissions"} or "repair" in d:
+        return "Run scope repair"
     if name == "last_verify" or "verify" in d:
         return "Run scope verify"
+    if name == "scopebar" or "scopebar" in d:
+        return "brew install --cask beqaks/tap/scope-bar"
     if "init" in d or "not installed" in d or "missing" in d:
         return "Run scope init"
     if "trust" in d or "inactive" in d:
         return "In codex, run /hooks and trust Scope guard"
-    if "mismatch" in d or "runtime" in name:
+    if "mismatch" in d or "runtime" in name or "cellar" in d:
         return "Run scope setup --rebuild-runtime"
+    if "interpreter" in name or "python" in d:
+        return "Run scope init"
     return "Run scope doctor"
 
 

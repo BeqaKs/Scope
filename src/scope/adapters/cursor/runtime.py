@@ -686,6 +686,21 @@ def probe_hook_live(
     return True, f"permission={result.get('permission')} rule={result.get('rule_id')}", result
 
 
+def safe_hook_command(launcher: Path) -> str:
+    """Absolute launcher path for agent hook configs — never a shell string with args.
+
+    Hook inputs must not be interpolated into shell; the agent config command is
+    solely this path (no metacharacters, no concatenation of untrusted text).
+    """
+    text = str(launcher.expanduser())
+    # Refuse anything that would require shell evaluation.
+    if any(ch in text for ch in ('"', "'", "`", "$", ";", "|", "&", "\n", "\r")):
+        raise RuntimeInstallError(
+            f"hook launcher path contains shell metacharacters: {text!r}"
+        )
+    return text
+
+
 def write_module_launcher(
     paths: ScopePaths,
     *,
@@ -698,7 +713,11 @@ def write_module_launcher(
     link_name: str | None = None,
     adapter_id: str | None = None,
 ) -> Path:
-    """Write ~/.scope/hooks/<launcher> exec'ing hook python -m <module>."""
+    """Write ~/.scope/hooks/<launcher> — resilient shim → hook_runner (D053).
+
+    Missing/broken interpreter → allow + warn (never brick the agent). Live
+    guard path goes through ``scope.adapters.hook_runner`` (timeout/crash policy).
+    """
     import shlex
 
     rt_py = ensure_runtime(paths, rebuild=rebuild_runtime)
@@ -723,18 +742,39 @@ def write_module_launcher(
             aid = "codex"
         else:
             aid = "cursor"
-    adapter_export = f"export SCOPE_ADAPTER={shlex.quote(aid)}\n"
+    py_q = shlex.quote(str(rt_py))
+    # D053 failure policy: missing Python must allow (D051 lesson — never brick).
+    # Cursor needs JSON allow; Claude/Codex allow = empty stdout + exit 0.
+    if aid == "cursor":
+        allow_body = (
+            "  echo \"Scope: Python missing — allowing this turn so your agent "
+            "keeps working. Fix: scope doctor\" >&2\n"
+            "  echo '{\"permission\":\"allow\",\"hookSpecificOutput\":"
+            "{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'\n"
+            "  exit 0\n"
+        )
+    else:
+        allow_body = (
+            "  echo \"Scope: Python missing — allowing this turn so your agent "
+            "keeps working. Fix: scope doctor\" >&2\n"
+            "  exit 0\n"
+        )
     script = (
         "#!/bin/sh\n"
-        f"# {comment} — uses {py_note}.\n"
+        f"# {comment} — uses {py_note}; resilient runner (D053).\n"
+        f"# Target guard module (via hook_runner): {module}\n"
         f"export SCOPE_PROFILE={shlex.quote(profile_name)}\n"
         f"export SCOPE_HOME={shlex.quote(str(paths.scope_home))}\n"
-        f"{adapter_export}"
+        f"export SCOPE_ADAPTER={shlex.quote(aid)}\n"
         f"{wrap_export}"
-        f"exec {shlex.quote(str(rt_py))} -m {module} \"$@\"\n"
+        f"SCOPE_PY={py_q}\n"
+        "if [ ! -x \"$SCOPE_PY\" ] && [ ! -f \"$SCOPE_PY\" ]; then\n"
+        f"{allow_body}"
+        "fi\n"
+        f'exec "$SCOPE_PY" -m scope.adapters.hook_runner "$@"\n'
     )
     launcher.write_text(script, encoding="utf-8")
-    launcher.chmod(0o755)
+    launcher.chmod(0o700)
 
     text = launcher.read_text(encoding="utf-8")
     if "PYTHONPATH=" in text or "/Cellar/" in text:
@@ -743,7 +783,7 @@ def write_module_launcher(
     if link_name:
         local_bin = paths.home / ".local" / "bin"
         try:
-            local_bin.mkdir(parents=True, exist_ok=True)
+            local_bin.mkdir(mode=0o700, parents=True, exist_ok=True)
             link = local_bin / link_name
             if link.is_symlink() or link.exists():
                 try:

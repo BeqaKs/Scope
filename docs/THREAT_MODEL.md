@@ -2,6 +2,9 @@
 
 Updated for Phase 2 (2026-12-01).
 
+For launch-readiness failure policy and Phase 1 hardening controls, see
+[`docs/security/THREAT_MODEL.md`](security/THREAT_MODEL.md) (D053).
+
 ## 1. Assets
 
 | Asset | Why it matters |

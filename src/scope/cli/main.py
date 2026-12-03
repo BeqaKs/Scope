@@ -862,6 +862,50 @@ def doctor_cmd(
         raise typer.Exit(code=1)
 
 
+@app.command("repair")
+def repair_cmd(
+    rebuild_runtime: bool = typer.Option(
+        False,
+        "--rebuild-runtime",
+        help="Force rebuild of the hook Python runtime before restoring launchers.",
+    ),
+) -> None:
+    """Restore tampered hooks and re-lock ~/.scope permissions."""
+    from scope.hardening.integrity import check_integrity, repair_integrity
+    from scope.hardening.permissions import harden_scope_tree
+
+    paths = _paths()
+    if load_state(paths) is None:
+        typer.secho(
+            "Scope is not installed. Fix: scope init",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    before = check_integrity(paths)
+    if before.ok and not before.missing_record:
+        typer.echo("Hooks look intact — refreshing permissions and integrity record.")
+    else:
+        typer.echo(f"Repairing: {before.detail}")
+
+    notes = repair_integrity(paths, rebuild_runtime=rebuild_runtime)
+    harden_scope_tree(paths)
+    for note in notes:
+        typer.echo(f"  · {note}")
+
+    after = check_integrity(paths)
+    if after.ok:
+        typer.secho("Repair complete. Restart your agent so hooks reload.", fg=typer.colors.GREEN)
+    else:
+        typer.secho(
+            f"Repair finished but integrity still reports: {after.detail}",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+
 @app.command("report")
 def report_cmd() -> None:
     """Write Markdown + JSON report of last verify and activity summary."""
