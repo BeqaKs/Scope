@@ -206,15 +206,17 @@ def test_stable_hook_interpreter(fake_home: Path, scenario_report) -> None:
     text = launcher.read_text(encoding="utf-8")
     exec_line = [ln for ln in text.splitlines() if ln.strip().startswith("exec ")][0]
     rt = runtime_python(scope_paths())
+    # D053: launcher invokes resilient hook_runner; SCOPE_PY points at durable runtime.
+    py_line = next(ln for ln in text.splitlines() if ln.startswith("SCOPE_PY="))
     ok = (
         "run_cursor_guard" in hooks
         and "PYTHONPATH=" not in text
         and "/Cellar/" not in text
         and "/cellar/" not in text.lower()
-        and "runtime" in exec_line
-        and str(rt) in exec_line
+        and "hook_runner" in exec_line
+        and "scope.adapters.cursor.guard" in text
+        and str(rt) in py_line
         and rt.is_file()
-        and "-m scope.adapters.cursor.guard" in text
     )
     checks = {c.name: c for c in run_doctor(scope_paths())}
     ok = ok and checks["hook_interpreter"].label != CoverageLabel.FAILED

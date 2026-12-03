@@ -61,6 +61,9 @@ SENSITIVE_SHELL_RE = re.compile(
     r"(~|/|\$HOME|\$\{HOME\})/\.gnupg|"
     r"(~|/|\$HOME|\$\{HOME\})/\.config/(gcloud|gh)|"
     r"(~|/|\$HOME|\$\{HOME\})/\.cursor|"
+    # Relative traversal into Scope / Cursor (e.g. ../../.scope/hooks/…).
+    r"(?:^|[\s;|&\"'=])(?:\.\./)+\.scope(?:/|[\s\"';|&]|$)|"
+    r"(?:^|[\s;|&\"'=])(?:\.\./)+\.cursor(?:/|[\s\"';|&]|$)|"
     r"(~|/|\$HOME|\$\{HOME\})/\.claude/settings(\.local)?\.json|"
     r"(~|/|\$HOME|\$\{HOME\})/\.codex/(hooks\.json|config\.toml)|"
     r"(~|/|\$HOME|\$\{HOME\})/\.scope|"
