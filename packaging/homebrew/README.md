@@ -6,7 +6,7 @@
 
 | Path | Role |
 | --- | --- |
-| `Formula/scope-guard.rb` | Python virtualenv formula (`scope` CLI + `[watch]` resources); build deps `rust` + `libyaml` |
+| `Formula/scope-guard.rb` | Python virtualenv formula (`scope` CLI + `[watch]` resources); **runtime-only** `python@3.13` (no rust/llvm/libyaml — D052) |
 | `Casks/scope-bar.rb` | Notarized `ScopeBar.app` zip (`depends_on formula: "scope-guard"`) |
 | `dist/` | Local-only artifacts (gitignored): lean sdist, zip copy, test appdir |
 | `test-local.sh` | Throwaway tap `beqaks/scope-local` smoke (isolated `--appdir`) |
