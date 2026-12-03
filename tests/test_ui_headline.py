@@ -82,8 +82,6 @@ def test_word_gaps_are_three_cells() -> None:
         top = banner_rows(name)[0]
         words = name.split(" ")
         # first glyph of word0 ends, then WORD_GAP blanks, then first glyph of word1
-        w0 = render_glyph(BITMAPS[words[0][0].upper()])[0]
-        # Build prefix of first word to find boundary more reliably:
         parts: list[str] = []
         for i, ch in enumerate(words[0].upper()):
             if i:

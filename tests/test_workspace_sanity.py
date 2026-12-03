@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 from scope.adapters.cursor.guard import evaluate
 from scope.adapters.cursor.wrap_shell import select_hook_workspace
 from scope.cli.main import app
-from scope.core.workspace_sanity import is_unsafe_workspace, UNSAFE_WORKSPACE_RULE
+from scope.core.workspace_sanity import UNSAFE_WORKSPACE_RULE, is_unsafe_workspace
 
 runner = CliRunner()
 

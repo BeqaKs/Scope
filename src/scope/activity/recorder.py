@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -60,7 +60,7 @@ class ActivityRecorder:
                 return
             ev = evidence.value if isinstance(evidence, EvidenceKind) else str(evidence)
             record: dict[str, Any] = {
-                "ts": datetime.now(timezone.utc).isoformat(),
+                "ts": datetime.now(UTC).isoformat(),
                 "type": event_type,
                 "evidence": ev,
                 **redact_obj(fields),

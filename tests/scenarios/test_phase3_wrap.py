@@ -143,7 +143,7 @@ def test_wrap_denies_unwrapped_allows_scoped(fake_home: Path, monkeypatch, scena
     ok = ok and is_properly_scoped(bare, workspace=ws, home=fake_home)
 
     # Bypass: -w / must not count as this workspace
-    bad = f"scope run -w / -- /bin/bash -lc 'echo hi'"
+    bad = "scope run -w / -- /bin/bash -lc 'echo hi'"
     bypass = evaluate({"command": bad, "hook_event_name": "beforeShellExecution"})
     ok = ok and bypass.get("permission") == "deny"
 

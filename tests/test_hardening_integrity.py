@@ -11,7 +11,7 @@ from scope.cli.main import app
 from scope.config.paths import scope_paths
 from scope.core.models import Action, ActionKind, Effect
 from scope.core.policy import decide
-from scope.hardening.integrity import check_integrity, record_integrity, repair_integrity
+from scope.hardening.integrity import check_integrity, repair_integrity
 
 runner = CliRunner()
 
@@ -118,8 +118,8 @@ def test_policy_allows_non_config_writes_under_claude_and_codex(
     Workspace lives *under* ~/.claude or ~/.codex so outside-workspace does not
     mask the agent-config check; settings still deny via fs.protected.
     """
-    from scope.core.policy import _path_is_protected
     from scope.config.profiles import get_profile
+    from scope.core.policy import _path_is_protected
 
     home = fake_home
     prof = get_profile("balanced")

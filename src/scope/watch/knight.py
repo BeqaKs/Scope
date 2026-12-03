@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
@@ -78,11 +78,7 @@ class KnightMachine:
             self.mood = KnightMood.INACTIVE
             return
         self.ticks_in_mood += 1
-        if self.mood == KnightMood.BLOCK and self.ticks_in_mood >= self.block_ticks:
-            self.mood = KnightMood.IDLE
-            self.ticks_in_mood = 0
-            self.flash_severity = None
-        elif self.mood == KnightMood.SEVERE and self.ticks_in_mood >= self.severe_ticks:
+        if self.mood == KnightMood.BLOCK and self.ticks_in_mood >= self.block_ticks or self.mood == KnightMood.SEVERE and self.ticks_in_mood >= self.severe_ticks:
             self.mood = KnightMood.IDLE
             self.ticks_in_mood = 0
             self.flash_severity = None

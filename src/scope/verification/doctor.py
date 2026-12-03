@@ -6,7 +6,7 @@ import hashlib
 import json
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from scope.adapters.cursor.detect import detect_cursor
@@ -252,8 +252,8 @@ def _verify_freshness(paths: ScopePaths, *, max_age_hours: float = 24.0) -> tupl
     except ValueError:
         return CoverageLabel.FAILED, f"unparseable verify ts: {ts_raw}"
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    age_h = (datetime.now(timezone.utc) - ts).total_seconds() / 3600.0
+        ts = ts.replace(tzinfo=UTC)
+    age_h = (datetime.now(UTC) - ts).total_seconds() / 3600.0
     passed = passed_probes(paths)
     if age_h > max_age_hours:
         return (

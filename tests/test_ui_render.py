@@ -3,26 +3,22 @@
 from __future__ import annotations
 
 import json
-import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 
 from rich.console import Console
 from typer.testing import CliRunner
 
-from scope.activity.recorder import ActivityRecorder
+from scope.activity.query import query_activity
 from scope.cli.main import app
 from scope.config.paths import scope_paths
-from scope.core.models import EvidenceKind
 from scope.ui.console import use_color
-from scope.ui.humanize import event_title
 from scope.ui.render_activity import render_activity
 from scope.ui.render_doctor import render_doctor
 from scope.ui.render_status import render_status
 from scope.verification.doctor import run_doctor
-from scope.verification.status_json import doctor_payload, status_payload
-from scope.activity.query import query_activity
+from scope.verification.status_json import status_payload
 
 runner = CliRunner()
 
@@ -126,9 +122,8 @@ def test_activity_severity_and_badges(fake_home: Path) -> None:
     paths = scope_paths()
     paths.ensure()
     log = paths.logs_dir / "activity.jsonl"
-    rec = ActivityRecorder(log)
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
-    # Emit via recorder then patch severity/rule by writing JSONL directly for control
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    # Write JSONL directly for severity/rule control
     events = [
         {
             "ts": now,
@@ -215,7 +210,7 @@ def test_activity_badge_gap_from_meta(fake_home: Path) -> None:
     paths = scope_paths()
     paths.ensure()
     log = paths.logs_dir / "activity.jsonl"
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
     events = [
         {
             "ts": now,
@@ -307,7 +302,6 @@ def test_json_outputs_unchanged_shape(fake_home: Path) -> None:
     runner.invoke(app, ["setup", "--adapter", "cursor"])
     paths = scope_paths()
     status = status_payload(paths)
-    doctor = doctor_payload(paths)
     r1 = runner.invoke(app, ["status", "--json"])
     r2 = runner.invoke(app, ["doctor", "--json"])
     assert r1.exit_code == 0

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
+from scope.adapters.base import AdapterId, ApplyResult
 from scope.bar.client import (
     QUIT_ARG,
     REGISTER_LOGIN_ARG,
@@ -17,9 +18,8 @@ from scope.bar.client import (
     launch_app,
     unregister_login_item,
 )
-from scope.cli.main import app
 from scope.cli.init_flow import _one_next_step
-from scope.adapters.base import AdapterId, ApplyResult
+from scope.cli.main import app
 from scope.config.install_stamp import load_stamp, write_stamp
 from scope.config.paths import scope_paths
 from scope.config.profiles import ProfileName

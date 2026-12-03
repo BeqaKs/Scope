@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from scope.adapters.cursor.guard import evaluate, main as cursor_main
+from scope.adapters.cursor.guard import evaluate
+from scope.adapters.cursor.guard import main as cursor_main
 from scope.adapters.hook_runner import main as runner_main
 from scope.cli.main import app
 

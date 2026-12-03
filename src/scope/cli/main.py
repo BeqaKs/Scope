@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
 
 import typer
 
@@ -21,6 +20,7 @@ from scope.adapters.cursor.detect import detect_cursor
 from scope.config.paths import ScopePaths, scope_paths
 from scope.config.profiles import DEFAULT_PROFILE, ProfileName, get_profile, list_profiles
 from scope.config.state import load_state
+from scope.ui.render_error import install_error_formatter
 
 app = typer.Typer(
     name="scope",
@@ -28,8 +28,6 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
-
-from scope.ui.render_error import install_error_formatter
 
 install_error_formatter()
 
@@ -183,7 +181,7 @@ def setup_cmd(
         help="Agent adapter: cursor | claude-code | codex | devin | cline | gemini | "
         "copilot | kiro | all (default: cursor). Only the named adapter is modified unless `all`.",
     ),
-    project: Optional[Path] = typer.Option(
+    project: Path | None = typer.Option(
         None,
         "--project",
         help="Optional project directory (detects .cursor/; also wires "
@@ -314,8 +312,8 @@ def profile_cmd(
         "-a",
         help="Agent adapter to re-apply (default: cursor).",
     ),
-    project: Optional[Path] = typer.Option(None, "--project"),
-    wrap_shell: Optional[bool] = typer.Option(
+    project: Path | None = typer.Option(None, "--project"),
+    wrap_shell: bool | None = typer.Option(
         None,
         "--wrap-shell/--no-wrap-shell",
         help="Enable/disable require-scope-run wrap mode (default: keep current).",
@@ -381,7 +379,7 @@ def _rollback_one(paths: ScopePaths, aid: AdapterId, *, force: bool) -> list[str
 
 @app.command("rollback")
 def rollback_cmd(
-    adapter: Optional[str] = typer.Option(
+    adapter: str | None = typer.Option(
         None,
         "--adapter",
         "-a",
@@ -545,7 +543,7 @@ def run_cmd(
         "-w",
         help="Workspace root allowed for writes.",
     ),
-    agent: Optional[str] = typer.Option(
+    agent: str | None = typer.Option(
         None,
         "--agent",
         "-a",
@@ -697,7 +695,7 @@ def run_cmd(
 
 @app.command("verify")
 def verify_cmd(
-    scenario: Optional[str] = typer.Option(
+    scenario: str | None = typer.Option(
         None,
         "--scenario",
         "-s",
@@ -775,12 +773,12 @@ def verify_cmd(
 
 @app.command("activity")
 def activity_cmd(
-    since: Optional[str] = typer.Option(None, "--since", help="ISO timestamp lower bound."),
+    since: str | None = typer.Option(None, "--since", help="ISO timestamp lower bound."),
     blocked: bool = typer.Option(False, "--blocked", help="Only denied/failed/refuse events."),
-    profile: Optional[str] = typer.Option(None, "--profile", help="Filter by profile field."),
+    profile: str | None = typer.Option(None, "--profile", help="Filter by profile field."),
     as_json: bool = typer.Option(False, "--json", help="Emit JSON array of events."),
     limit: int = typer.Option(200, "--limit", help="Max events (from end of match set)."),
-    min_severity: Optional[str] = typer.Option(
+    min_severity: str | None = typer.Option(
         None,
         "--min-severity",
         help="Only events at this severity or higher: harmless|medium|high|severe.",
@@ -834,12 +832,12 @@ def activity_cmd(
 
 @app.command("log")
 def log_cmd(
-    since: Optional[str] = typer.Option(None, "--since"),
+    since: str | None = typer.Option(None, "--since"),
     blocked: bool = typer.Option(False, "--blocked"),
-    profile: Optional[str] = typer.Option(None, "--profile"),
+    profile: str | None = typer.Option(None, "--profile"),
     as_json: bool = typer.Option(False, "--json"),
     limit: int = typer.Option(200, "--limit"),
-    min_severity: Optional[str] = typer.Option(None, "--min-severity"),
+    min_severity: str | None = typer.Option(None, "--min-severity"),
 ) -> None:
     """Alias for `scope activity`."""
     activity_cmd(
@@ -854,7 +852,7 @@ def log_cmd(
 
 @app.command("watch")
 def watch_cmd(
-    log_path: Optional[Path] = typer.Option(
+    log_path: Path | None = typer.Option(
         None,
         "--log",
         help="Activity JSONL path (default: ~/.scope/logs/activity.jsonl).",

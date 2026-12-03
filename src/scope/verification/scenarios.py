@@ -7,11 +7,11 @@ import os
 import re
 import tempfile
 from dataclasses import dataclass, field
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
 from scope.enforcement.wrap import ProbeOutcome, verify_os_boundaries
-
 
 BUILTIN_DIR = Path(__file__).resolve().parent / "builtin_scenarios"
 
@@ -211,10 +211,10 @@ def results_to_probe_list(results: list[ScenarioResult]) -> list[ProbeOutcome]:
 
 
 def save_last_scenario_run(path: Path, results: list[ScenarioResult]) -> None:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     payload: dict[str, Any] = {
-        "ts": datetime.now(timezone.utc).isoformat(),
+        "ts": datetime.now(UTC).isoformat(),
         "scenarios": [
             {
                 "name": r.name,
