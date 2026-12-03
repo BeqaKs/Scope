@@ -45,7 +45,7 @@ def test_file_hook_candidate_detect(fake_home: Path) -> None:
     assert found["gemini_cli"] is True
     assert found["kiro"] is True
     assert found["cline"] is False
-    assert all(c.status == SupportStatus.DOCUMENTED_PENDING_WIRE for c in FILE_HOOK_CANDIDATES)
+    assert all(c.status == SupportStatus.SHIPPED for c in FILE_HOOK_CANDIDATES)
     assert all(c.doc_url.startswith("https://") for c in FILE_HOOK_CANDIDATES)
 
 

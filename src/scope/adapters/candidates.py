@@ -1,8 +1,7 @@
-"""Candidate agent adapters with official hook docs — detect only until wired.
+"""Agent catalogue: shipped file-hook adapters and design-only candidates.
 
-Shipped install/apply remains Cursor / Claude Code / Codex (see registry.py).
-Candidates below have vendor-documented pre-tool hooks; Scope does not yet
-merge their configs. Plugin-only agents stay design-only in docs/AGENTS_SUPPORT.md.
+Install/apply for every shipped adapter lives in registry.py. Plugin-only
+agents stay design-only in docs/AGENTS_SUPPORT.md.
 """
 
 from __future__ import annotations
@@ -33,23 +32,23 @@ class CandidateSpec:
     notes: str = ""
 
 
-# File/command-hook style — eligible for a future Scope merge module.
+# File/command-hook style adapters wired in E1.
 FILE_HOOK_CANDIDATES: tuple[CandidateSpec, ...] = (
     CandidateSpec(
         id="devin",
         display_name="Devin Local (Windsurf)",
         doc_url="https://docs.devin.ai/cli/extensibility/hooks/overview",
-        status=SupportStatus.DOCUMENTED_PENDING_WIRE,
-        mechanism=".devin/hooks.v1.json PreToolUse (block / rewrite)",
-        home_markers=(".devin", ".windsurf"),
+        status=SupportStatus.SHIPPED,
+        mechanism="~/.config/devin/config.json hooks.PreToolUse (+ .devin/hooks.v1.json)",
+        home_markers=(".config/devin", ".devin", ".windsurf"),
         notes="Windsurf Cascade hooks rebranded; use Devin Local docs as source of truth.",
     ),
     CandidateSpec(
         id="cline",
         display_name="Cline",
         doc_url="https://docs.cline.bot/customization/clineignore",
-        status=SupportStatus.DOCUMENTED_PENDING_WIRE,
-        mechanism="PreToolUse scripts under .clinerules/hooks/ or .cline/hooks/",
+        status=SupportStatus.SHIPPED,
+        mechanism="PreToolUse script: ~/.cline/hooks/PreToolUse.sh, .clinerules/hooks/PreToolUse",
         home_markers=(".cline", ".clinerules"),
         notes="Also SDK plugin beforeTool: https://docs.cline.bot/sdk/plugins",
     ),
@@ -57,16 +56,16 @@ FILE_HOOK_CANDIDATES: tuple[CandidateSpec, ...] = (
         id="gemini_cli",
         display_name="Gemini CLI",
         doc_url="https://geminicli.com/docs/hooks/",
-        status=SupportStatus.DOCUMENTED_PENDING_WIRE,
-        mechanism="settings.json hooks.BeforeTool (deny / rewrite / exit 2)",
+        status=SupportStatus.SHIPPED,
+        mechanism="~/.gemini/settings.json hooks.BeforeTool (decision deny)",
         home_markers=(".gemini",),
     ),
     CandidateSpec(
         id="copilot",
         display_name="GitHub Copilot (CLI / cloud agent)",
         doc_url="https://docs.github.com/en/copilot/reference/hooks-reference",
-        status=SupportStatus.DOCUMENTED_PENDING_WIRE,
-        mechanism="preToolUse hooks in .github/hooks/*.json or ~/.copilot/hooks/",
+        status=SupportStatus.SHIPPED,
+        mechanism="~/.copilot/hooks/scope-guard.json preToolUse (permissionDecision deny)",
         home_markers=(".copilot",),
         notes="VS Code agent hooks are a separate preview surface.",
     ),
@@ -74,8 +73,8 @@ FILE_HOOK_CANDIDATES: tuple[CandidateSpec, ...] = (
         id="kiro",
         display_name="Kiro",
         doc_url="https://kiro.dev/docs/hooks/",
-        status=SupportStatus.DOCUMENTED_PENDING_WIRE,
-        mechanism=".kiro/hooks/*.json PreToolUse / PermissionRequest",
+        status=SupportStatus.SHIPPED,
+        mechanism="~/.kiro/hooks/scope-guard.json PreToolUse (exit 2)",
         home_markers=(".kiro",),
     ),
 )

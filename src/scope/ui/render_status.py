@@ -202,6 +202,8 @@ def render_status(
             ordered.append((label, a.status))
         else:
             ordered.append((label, "missing"))
+    core_keys = {"cursor", "claude", "claude_code", "codex"}
+    ordered.extend((agent_name(a.adapter), a.status) for a in snap.agents if a.adapter not in core_keys)
     con.print(agent_pills(ordered, use_color=colored))
     for a in snap.agents:
         note = fix_note(a.adapter, a.status, a.detail)

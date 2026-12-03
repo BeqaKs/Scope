@@ -40,6 +40,8 @@ def event_adapter(event: dict[str, Any]) -> str:
     text = str(raw).strip().lower().replace("-", "_")
     if text in {"claude", "claude_code"}:
         return "claude_code"
+    if text == "gemini":
+        return "gemini_cli"
     if text in {"cursor", "codex"}:
         return text
     return text or "unknown"

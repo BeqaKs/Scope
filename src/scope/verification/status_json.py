@@ -9,10 +9,20 @@ from scope import __version__
 from scope.adapters.base import StatusRow, format_status_table
 from scope.adapters.claude_code.detect import detect_claude
 from scope.adapters.claude_code.status import claude_status_rows
+from scope.adapters.cline.detect import detect_cline
+from scope.adapters.cline.status import cline_status_rows
 from scope.adapters.codex.detect import detect_codex
 from scope.adapters.codex.status import codex_status_rows
+from scope.adapters.copilot.detect import detect_copilot
+from scope.adapters.copilot.status import copilot_status_rows
 from scope.adapters.cursor.detect import detect_cursor
 from scope.adapters.cursor.status import cursor_status_rows
+from scope.adapters.devin.detect import detect_devin
+from scope.adapters.devin.status import devin_status_rows
+from scope.adapters.gemini_cli.detect import detect_gemini
+from scope.adapters.gemini_cli.status import gemini_status_rows
+from scope.adapters.kiro.detect import detect_kiro
+from scope.adapters.kiro.status import kiro_status_rows
 from scope.config.paths import ScopePaths
 from scope.config.profiles import DEFAULT_PROFILE
 from scope.config.state import load_state
@@ -48,6 +58,13 @@ def status_payload(paths: ScopePaths, *, workspace: Path | None = None) -> dict[
     layout = detect_cursor(paths)
     claude = detect_claude(paths)
     codex = detect_codex(paths)
+    file_hook_agents = {
+        "devin": (detect_devin(paths), devin_status_rows),
+        "cline": (detect_cline(paths), cline_status_rows),
+        "gemini_cli": (detect_gemini(paths), gemini_status_rows),
+        "copilot": (detect_copilot(paths), copilot_status_rows),
+        "kiro": (detect_kiro(paths), kiro_status_rows),
+    }
     installed = sorted(state.adapters) if state and state.adapters else []
     if state and not installed and state.adapter:
         installed = [state.adapter]
@@ -58,10 +75,12 @@ def status_payload(paths: ScopePaths, *, workspace: Path | None = None) -> dict[
         detected.append("claude_code")
     if codex.present:
         detected.append("codex")
+    detected.extend(key for key, (found, _rows) in file_hook_agents.items() if found.present)
     rows = [
         *cursor_status_rows(paths),
         *claude_status_rows(paths),
         *codex_status_rows(paths),
+        *(row for _found, rows_fn in file_hook_agents.values() for row in rows_fn(paths)),
     ]
     profile = state.profile if state else DEFAULT_PROFILE
     live = decide_hardlink_preflight(workspace=ws, home=paths.home, profile=profile)
@@ -87,6 +106,14 @@ def status_payload(paths: ScopePaths, *, workspace: Path | None = None) -> dict[
                 "dir": str(codex.user_dir),
                 "cli": codex.has_cli,
                 "app": codex.has_app,
+            },
+            **{
+                key: {
+                    "present": found.present,
+                    "dir": str(found.user_dir),
+                    "cli": bool(found.cli_path),
+                }
+                for key, (found, _rows) in file_hook_agents.items()
             },
         },
         "rows": [_row_dict(r) for r in rows],
