@@ -19,6 +19,8 @@ DEFAULT_PROTECTED_RELATIVE = (
     ".netrc",
     ".npmrc",
     ".cursor",
+    ".claude",
+    ".codex",
     ".scope",
     "Library/Keychains",
     "Library/Keychain",
@@ -51,6 +53,8 @@ SENSITIVE_SHELL_RE = re.compile(
     r"(~|/|\$HOME|\$\{HOME\})/\.gnupg|"
     r"(~|/|\$HOME|\$\{HOME\})/\.config/(gcloud|gh)|"
     r"(~|/|\$HOME|\$\{HOME\})/\.cursor|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.claude|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.codex|"
     r"(~|/|\$HOME|\$\{HOME\})/\.scope|"
     r"id_rsa|id_ed25519|Library/Keychains"
 )

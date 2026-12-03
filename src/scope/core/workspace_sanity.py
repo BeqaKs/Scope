@@ -40,6 +40,8 @@ _PROTECTED_HOME_TOP = frozenset(
     {
         ".ssh",
         ".cursor",
+        ".claude",
+        ".codex",
         ".scope",
         ".aws",
         ".gnupg",

@@ -298,3 +298,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Fresh `brew install beqaks/tap/scope-guard` pulled rust+llvm (~2.3GB+) to build `pydantic-core` from sdist. Separately, `scope init` failed closed because `sys.executable` was `/opt/homebrew/Cellar/scope-guard/…/libexec/bin/python` (ephemeral under D026/D044).
 - **Decision:** Drop **pydantic** and **pyyaml** from core deps (dataclasses + tiny YAML subset for scenarios). Homebrew formula depends only on `python@3.13` — pure-Python resource sdists, no `rust`/`libyaml`. For installed-dist hooks, rewrite Cellar `libexec` interpreters to `$HOMEBREW_PREFIX/opt/<formula>/libexec/…` (also `/usr/local`); keep rejecting true ephemeral paths.
 - **Date:** 2026-12-02
+
+## D053 — Launch Phase 0/1: failure policy + hardening
+
+- **Context:** Launch-readiness needs an explicit threat/failure policy (esp. D051 exit-126 brick) and hardening: tamper hashes, resilient hook runner, `~/.scope` perms, redaction, doctor depth. Stop after Phase 1 for owner review.
+- **Decision:** Document policy in `docs/security/THREAT_MODEL.md`. Infrastructure misses (Python gone, `~/.scope` gone, uninstall stubs) **allow** + warn so agents keep working; guard crash / timeout / bad or unknown payload **block**. Record launcher + Scope hook-command hashes in `~/.scope/integrity.json` at init; `scope repair` restores. Hook runner shim never hangs; exits only 0 or 2 with a clear message. Dirs `0700` / files `0600`. Protect `.claude` / `.codex` like `.cursor` / `.scope`. No new heavy deps.
+- **Date:** 2026-12-03

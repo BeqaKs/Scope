@@ -24,12 +24,27 @@ class ScopePaths:
     reports_dir: Path
 
     def ensure(self) -> None:
-        self.scope_home.mkdir(parents=True, exist_ok=True)
-        self.backups_dir.mkdir(parents=True, exist_ok=True)
-        self.hooks_dir.mkdir(parents=True, exist_ok=True)
-        self.logs_dir.mkdir(parents=True, exist_ok=True)
-        self.scenarios_dir.mkdir(parents=True, exist_ok=True)
-        self.reports_dir.mkdir(parents=True, exist_ok=True)
+        """Create ~/.scope tree and lock modes (dirs 0700; see harden_scope_tree)."""
+        for path in (
+            self.scope_home,
+            self.backups_dir,
+            self.hooks_dir,
+            self.logs_dir,
+            self.scenarios_dir,
+            self.reports_dir,
+        ):
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                path.chmod(0o700)
+            except OSError:
+                pass
+        # Best-effort deeper lockdown (files 0600 / launchers 0700).
+        try:
+            from scope.hardening.permissions import harden_scope_tree
+
+            harden_scope_tree(self)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def scope_paths(*, home: Path | None = None, scope_home: Path | None = None) -> ScopePaths:
