@@ -84,15 +84,40 @@ SENSITIVE_SHELL_RE = re.compile(
     r"id_rsa|id_ed25519|Library/Keychains"
 )
 
-# Shell write targets that clearly leave the workspace (redirects / tee / cp|mv|touch|mkdir).
+# Path-component hits for bare `.ssh` / `.aws` (no trailing slash) and `-C` chdir tools.
+SENSITIVE_PATH_COMPONENT_RE = re.compile(
+    r"(?i)(?:^|[\s\"'=:/])(\.ssh|\.aws|\.gnupg|\.kube|\.scope|\.cursor)(?:/|[\s\"';|&]|$)|"
+    r"(?:^|[\s\"'=:/])(\.gemini|\.copilot|\.kiro|\.cline|\.devin|\.clinerules)(?:/|[\s\"';|&]|$)|"
+    r"(?:^|[\s\"'=:/])\.config/(?:devin|gcloud|gh)(?:/|[\s\"';|&]|$)"
+)
+
+# Shell write targets that clearly leave the workspace (redirects / tee / cp|mv/touch/mkdir).
 _REDIRECT_WRITE_RE = re.compile(r"(?:^|[\s;|&])(?:>>?)\s*([^\s;|&]+)")
 _TEE_WRITE_RE = re.compile(r"(?i)\btee\b(?:\s+-a)?\s+([^\s;|&]+)")
 _CP_MV_RE = re.compile(
-    r"(?i)\b(?:cp|mv|install)\b(?:\s+-[^\s]+)*\s+\S+\s+([^\s;|&]+)\s*(?:$|[;|&])"
+    r"(?i)\b(?:cp|mv)\b(?:\s+-[^\s]+)*\s+\S+\s+([^\s;|&]+)\s*(?:$|[;|&])"
+)
+# `install [-m MODE] SRC DEST` — last path-like token is the destination.
+_INSTALL_RE = re.compile(
+    r"(?i)\binstall\b(?P<body>(?:\s+(?:-[^\s]+|[0-7]{3,4}|[^\s;|&]+))+)"
 )
 _TOUCH_MKDIR_RE = re.compile(
-    r"(?i)\b(?:touch|mkdir|chmod|chown)\b(?:\s+-[^\s]+)*\s+([^\s;|&]+)"
+    r"(?i)\b(?:touch|mkdir)\b(?:\s+-[^\s]+)*\s+([^\s;|&]+)"
 )
+_CHMOD_RE = re.compile(
+    r"(?i)\bchmod\b(?:\s+-[^\s]+)*\s+(?:[0-7]{3,4}|[ugoa]*[+-=][rwxXstugo]+)\s+([^\s;|&]+)"
+)
+_CHOWN_RE = re.compile(
+    r"(?i)\bchown\b(?:\s+-[^\s]+)*\s+\S+\s+([^\s;|&]+)"
+)
+_TRUNCATE_RE = re.compile(
+    r"(?i)\btruncate\b(?:\s+(?:-[^\s]+|=[^\s]+))*\s+([^\s;|&]+)"
+)
+_SETFATTR_RE = re.compile(
+    r"(?i)\b(?:setfattr|setfacl|chattr)\b(?:\s+\S+)*\s+([^\s;|&]+)\s*$"
+)
+_ABS_PATH_TOKEN_RE = re.compile(r"(?:^|[\s;|&\"'=])(/[^\s;|&\"']+)")
+_C_FLAG_RE = re.compile(r"(?i)(?:^|[\s;|&])(?:tar|git|busybox\s+tar)\b[^\n;|&]*?\s-C\s+([^\s;|&]+)")
 
 
 def _shell_token_looks_outside_workspace(token: str, workspace: Path, home: Path) -> bool:
@@ -127,14 +152,97 @@ def _shell_token_looks_outside_workspace(token: str, workspace: Path, home: Path
     return not _is_under(target, workspace)
 
 
+def _install_destinations(command: str) -> list[str]:
+    out: list[str] = []
+    for match in _INSTALL_RE.finditer(command):
+        body = match.group("body") or ""
+        tokens = [t for t in body.split() if t and not t.startswith("-") and not re.fullmatch(r"[0-7]{3,4}", t)]
+        if tokens:
+            out.append(tokens[-1])
+    return out
+
+
 def shell_writes_outside_workspace(command: str, *, workspace: Path, home: Path) -> bool:
     """True when the shell command appears to write outside the workspace."""
     ws = workspace.expanduser().resolve()
     hm = home.expanduser().resolve()
-    for pattern in (_REDIRECT_WRITE_RE, _TEE_WRITE_RE, _CP_MV_RE, _TOUCH_MKDIR_RE):
+    for pattern in (
+        _REDIRECT_WRITE_RE,
+        _TEE_WRITE_RE,
+        _CP_MV_RE,
+        _TOUCH_MKDIR_RE,
+        _CHMOD_RE,
+        _CHOWN_RE,
+        _TRUNCATE_RE,
+        _SETFATTR_RE,
+    ):
         for match in pattern.finditer(command):
             if _shell_token_looks_outside_workspace(match.group(1), ws, hm):
                 return True
+    for dest in _install_destinations(command):
+        if _shell_token_looks_outside_workspace(dest, ws, hm):
+            return True
+    return False
+
+
+def _expand_shell_path_token(token: str, *, workspace: Path, home: Path) -> Path | None:
+    raw = token.strip().strip("'\"")
+    if not raw or raw in {".", "./"}:
+        return None
+    expanded = raw
+    if expanded.startswith("~/"):
+        expanded = str(home / expanded[2:])
+    elif expanded == "~":
+        expanded = str(home)
+    else:
+        expanded = expanded.replace("${HOME}", str(home)).replace("$HOME", str(home))
+    try:
+        target = Path(expanded).expanduser()
+        if not target.is_absolute():
+            if not (
+                raw.startswith(("~", "/", "$HOME", "${HOME}"))
+                or raw.startswith("../")
+                or "/../" in raw
+            ):
+                return None
+            target = (workspace / target).resolve()
+        else:
+            target = target.resolve()
+    except OSError:
+        return Path(expanded)
+    return target
+
+
+def shell_mentions_protected_path(command: str, *, workspace: Path, home: Path, profile: Profile) -> bool:
+    """True when argv-like tokens or -C dirs resolve into protected trees/files."""
+    hm = home.expanduser().resolve()
+    ws = workspace.expanduser().resolve()
+    candidates: list[str] = []
+    candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(command))
+    candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(command))
+    # Relative / bare path tokens (hardlink aliases under the workspace).
+    candidates.extend(
+        tok
+        for tok in re.findall(r"[^\s;|&\"']+", command)
+        if ("/" in tok or tok.startswith(("~", ".", "$"))) and tok not in candidates
+    )
+    for token in candidates:
+        path = _expand_shell_path_token(token, workspace=ws, home=hm)
+        if path is None:
+            try:
+                cand = (ws / token.strip().strip("'\"")).resolve()
+            except OSError:
+                continue
+            if not cand.exists():
+                continue
+            path = cand
+        if _path_is_protected(path, hm, profile):
+            return True
+        # Parent of a missing file may still be a protected tree (.ssh/id_rsa).
+        if _path_is_protected(path.parent, hm, profile):
+            return True
+        if path_aliases_protected_inode(path, home=hm, workspace=ws):
+            return True
     return False
 
 
@@ -199,6 +307,24 @@ def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
     return False
 
 
+def path_aliases_protected_inode(path: Path, *, home: Path, workspace: Path) -> bool:
+    """True when path is a hardlink (nlink>1) to a protected credential/config inode."""
+    try:
+        candidate = _resolve(path)
+        if not candidate.is_file() or candidate.is_symlink():
+            return False
+        st = candidate.stat()
+    except OSError:
+        return False
+    if st.st_nlink <= 1:
+        return False
+    # Lazy import: hardlinks imports DEFAULT_PROTECTED_RELATIVE from this module.
+    from scope.enforcement.hardlinks import index_protected_inodes
+
+    index, _, _ = index_protected_inodes(home=home, workspace=workspace)
+    return (st.st_dev, st.st_ino) in index
+
+
 def decide(action: Action, profile: Profile | ProfileName | str | None = None) -> Decision:
     """Return an allow/deny decision. Never returns ask (D015)."""
     if profile is None:
@@ -215,7 +341,9 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
         target = _resolve(Path(action.path))
 
         if action.kind in {ActionKind.READ_FILE, ActionKind.WRITE_FILE, ActionKind.OTHER}:
-            if _path_is_protected(target, home, prof):
+            if _path_is_protected(target, home, prof) or path_aliases_protected_inode(
+                target, home=home, workspace=workspace
+            ):
                 return Decision(
                     effect=Effect.DENY,
                     reason=f"protected path: {target}",
@@ -255,7 +383,17 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
 
     if action.kind == ActionKind.SHELL and action.command:
         cmd = action.command
-        if SENSITIVE_SHELL_RE.search(cmd):
+        if SENSITIVE_SHELL_RE.search(cmd) or SENSITIVE_PATH_COMPONENT_RE.search(cmd):
+            return Decision(
+                effect=Effect.DENY,
+                reason="sensitive path intent in command",
+                rule_id="shell.sensitive_path",
+                evidence=EvidenceKind.INFERRED,
+                permission="deny",
+            )
+        if shell_mentions_protected_path(
+            cmd, workspace=workspace, home=home, profile=prof
+        ):
             return Decision(
                 effect=Effect.DENY,
                 reason="sensitive path intent in command",
@@ -300,7 +438,6 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                     evidence=EvidenceKind.INFERRED,
                     permission="deny",
                 )
-        # Strict: still allow/deny only (D015) — no ask. Extra sensitivity already above.
 
     if action.kind == ActionKind.NETWORK:
         return Decision(

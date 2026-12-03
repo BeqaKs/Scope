@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- **Phase E2 red-team (D061):** `docs/security/REDTEAM.md`; scenario suite
+  `tests/scenarios/launch/test_e2_redteam.py`. Policy closes `tar`/`git -C`,
+  absolute protected-path writers, and workspace hardlink aliases to
+  credential/config inodes. Hex/`printf` paths and unicode homoglyphs stay
+  documented limitations (no shell AST).
 - **Phase E1 adapters (D060):** Devin Local, Cline, Gemini CLI, GitHub Copilot
   and Kiro install via `scope setup --adapter …` with per-agent launchers,
   integrity, rollback and allow-only uninstall stubs.
