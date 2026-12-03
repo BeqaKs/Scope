@@ -40,7 +40,7 @@ def _guard_command(
     wrap_shell: bool,
     rebuild_runtime: bool,
 ) -> str:
-    from scope.adapters.cursor.runtime import write_module_launcher
+    from scope.adapters.cursor.runtime import safe_hook_command, write_module_launcher
 
     _install_guard_copy(paths)
     launcher = write_module_launcher(
@@ -53,7 +53,7 @@ def _guard_command(
         comment="Scope Codex hook",
         link_name="scope-codex-guard",
     )
-    return str(launcher)
+    return safe_hook_command(launcher)
 
 
 def _save_hashes(paths: ScopePaths, config: Path, hooks: Path | None) -> None:
@@ -180,6 +180,11 @@ def apply_codex_profile(
         has_cli=layout.has_cli,
         has_app=layout.has_app,
     )
+    from scope.hardening.alerts import clear_python_missing_alert
+    from scope.hardening.integrity import record_integrity
+
+    clear_python_missing_alert(paths)
+    record_integrity(paths)
     return ApplyResult(
         adapter=AdapterId.CODEX,
         profile=profile.name,

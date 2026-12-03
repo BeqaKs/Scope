@@ -95,8 +95,11 @@ def test_init_replaces_stub_with_real_guard(fake_home: Path) -> None:
     result = runner.invoke(app, ["init", "-y", "--no-bar"])
     assert result.exit_code == 0, result.stdout + (result.stderr or "")
     text = launcher.read_text(encoding="utf-8")
-    assert "scope.adapters.cursor.guard" in text
-    assert "permissionDecision" not in text
+    # Real launcher routes through hook_runner (D053); stub was allow-only.
+    assert "scope.adapters.hook_runner" in text
+    assert "scope.adapters.cursor.guard" in text  # documented target module
+    assert "Scope uninstall stub" not in text
+    assert "SCOPE_PY=" in text
     assert launcher.stat().st_mode & stat.S_IXUSR
 
 
@@ -110,8 +113,10 @@ def test_setup_replaces_stub_with_real_guard(fake_home: Path) -> None:
     (fake_home / ".cursor").mkdir()
     assert runner.invoke(app, ["setup"]).exit_code == 0
     text = launcher.read_text(encoding="utf-8")
+    assert "scope.adapters.hook_runner" in text
     assert "scope.adapters.cursor.guard" in text
-    assert "permissionDecision" not in text
+    assert "Scope uninstall stub" not in text
+    assert "SCOPE_PY=" in text
     assert launcher.stat().st_mode & stat.S_IXUSR
 
 

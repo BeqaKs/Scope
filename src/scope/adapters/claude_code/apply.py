@@ -45,6 +45,7 @@ def _guard_command(
     from scope.adapters.cursor.runtime import (
         RuntimeInstallError,
         remove_runtime,
+        safe_hook_command,
         write_module_launcher,
     )
 
@@ -72,7 +73,7 @@ def _guard_command(
             raise RuntimeInstallError(f"claude hook live check failed: {detail}")
     except RuntimeInstallError:
         raise
-    return str(launcher)
+    return safe_hook_command(launcher)
 
 
 def _probe_claude_live(
@@ -269,6 +270,11 @@ def apply_claude_profile(
         wrote=wrote,
         guard=guard_cmd,
     )
+    from scope.hardening.alerts import clear_python_missing_alert
+    from scope.hardening.integrity import record_integrity
+
+    clear_python_missing_alert(paths)
+    record_integrity(paths)
     return ApplyResult(
         adapter=AdapterId.CLAUDE_CODE,
         profile=profile.name,

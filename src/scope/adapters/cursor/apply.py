@@ -66,6 +66,8 @@ def _guard_command(
 
     _install_guard_script(paths)
     try:
+        from scope.adapters.cursor.runtime import safe_hook_command
+
         launcher = write_guard_launcher(
             paths,
             profile_name=profile.name.value,
@@ -82,7 +84,7 @@ def _guard_command(
     except RuntimeInstallError:
         remove_runtime(paths)
         raise
-    return str(launcher)
+    return safe_hook_command(launcher)
 
 
 def _sources_for_backup(layout: CursorLayout) -> list[Path]:
@@ -283,6 +285,11 @@ def apply_profile(
         wrote=wrote,
         guard=str(guard_path),
     )
+    from scope.hardening.alerts import clear_python_missing_alert
+    from scope.hardening.integrity import record_integrity
+
+    clear_python_missing_alert(paths)
+    record_integrity(paths)
     return ApplyResult(
         adapter=AdapterId.CURSOR,
         profile=profile.name,
