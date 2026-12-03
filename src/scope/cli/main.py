@@ -15,9 +15,8 @@ from scope.adapters.base import (
     parse_adapter_id,
     parse_adapter_ids,
 )
-from scope.adapters.cursor.apply import apply_profile, rollback_to_original, uninstall_cursor
+from scope.adapters.cursor.apply import rollback_to_original, uninstall_cursor
 from scope.adapters.cursor.detect import detect_cursor
-from scope.adapters.cursor.status import cursor_status_rows
 from scope.config.paths import ScopePaths, scope_paths
 from scope.config.profiles import DEFAULT_PROFILE, ProfileName, get_profile, list_profiles
 from scope.config.state import load_state
@@ -50,39 +49,30 @@ def _apply_one_adapter(
     rebuild_runtime: bool,
 ) -> ApplyResult:
     """Apply exactly one adapter — never fans out to others."""
+    from scope.adapters.registry import get_adapter
+
+    adapter = get_adapter(aid)
     if aid == AdapterId.CURSOR:
         layout = detect_cursor(paths, project_dir=project)
         if not layout.present and not create_cursor_dir:
             raise FileNotFoundError(
                 f"Cursor not detected at {paths.cursor_user_dir}. Open Cursor once, then retry."
             )
-        return apply_profile(
-            paths,
-            profile,
-            project_dir=project,
-            create_cursor_dir=create_cursor_dir,
-            wrap_shell=wrap_shell,
-            rebuild_runtime=rebuild_runtime,
-        )
-    if aid == AdapterId.CLAUDE_CODE:
-        from scope.adapters.claude_code.apply import apply_claude_profile
-
-        return apply_claude_profile(
+        return adapter.apply(
             paths,
             profile,
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,
-            create_config_dir=create_config_dir,
-            workspace=project or Path.cwd(),
+            create_config_dir=create_cursor_dir,
+            project=project,
         )
-    from scope.adapters.codex.apply import apply_codex_profile
-
-    return apply_codex_profile(
+    return adapter.apply(
         paths,
         profile,
         wrap_shell=wrap_shell,
         rebuild_runtime=rebuild_runtime,
         create_config_dir=create_config_dir,
+        project=project,
     )
 
 
@@ -293,8 +283,7 @@ def status_cmd(
     ),
 ) -> None:
     """Show Scope protection status (ScopeBar-aligned)."""
-    from scope.adapters.claude_code.status import claude_status_rows
-    from scope.adapters.codex.status import codex_status_rows
+    from scope.adapters.registry import list_adapters
     from scope.ui.render_status import render_status
     from scope.verification.status_json import status_payload
 
@@ -303,11 +292,7 @@ def status_cmd(
         typer.echo(json.dumps(status_payload(paths), indent=2))
         return
 
-    rows = [
-        *cursor_status_rows(paths),
-        *claude_status_rows(paths),
-        *codex_status_rows(paths),
-    ]
+    rows = [row for adapter in list_adapters() for row in adapter.status_rows(paths)]
     render_status(paths, rows_matrix=rows, verbose=verbose)
 
 
@@ -525,15 +510,27 @@ def uninstall_cmd(
 
 @app.command("run")
 def run_cmd(
-    command: list[str] = typer.Argument(..., help="Command and args to run under OS sandbox."),
+    command: list[str] = typer.Argument(
+        None, help="Command and args to run under OS sandbox."
+    ),
     workspace: Path = typer.Option(
         Path.cwd(),
         "--workspace",
         "-w",
         help="Workspace root allowed for writes.",
     ),
+    agent: Optional[str] = typer.Option(
+        None,
+        "--agent",
+        "-a",
+        help="Attribute activity to adapter (cursor|claude-code|codex). "
+        "With SCOPE_AGENT_LAUNCH=1 and no command, launch that agent's CLI.",
+    ),
 ) -> None:
     """Run a command under Seatbelt (macOS) or Landlock (Linux). Fail closed if unavailable."""
+    import os
+    import shutil
+
     from scope.activity.recorder import ActivityRecorder
     from scope.config.profiles import DEFAULT_PROFILE
     from scope.core.models import EvidenceKind
@@ -541,7 +538,39 @@ def run_cmd(
     from scope.enforcement.wrap import effective_run_cwd, run_sandboxed
 
     paths = _paths()
-    if not command:
+    cmd = list(command or [])
+    if agent:
+        aid = parse_adapter_id(agent)
+        os.environ["SCOPE_ADAPTER"] = aid.value
+        if not cmd and os.environ.get("SCOPE_AGENT_LAUNCH", "").strip() in {
+            "1",
+            "true",
+            "yes",
+        }:
+            # Experimental: resolve a known CLI when command omitted (D058).
+            binary = {
+                AdapterId.CURSOR: "cursor-agent",
+                AdapterId.CLAUDE_CODE: "claude",
+                AdapterId.CODEX: "codex",
+            }[aid]
+            resolved = shutil.which(binary)
+            if not resolved:
+                typer.secho(
+                    f"SCOPE_AGENT_LAUNCH set but {binary!r} not on PATH.",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+            cmd = [resolved]
+        elif not cmd:
+            typer.secho(
+                "No command provided. Pass a command after --, or set "
+                "SCOPE_AGENT_LAUNCH=1 to launch the agent CLI.",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            raise typer.Exit(code=1)
+    if not cmd:
         typer.secho("No command provided.", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
 
@@ -587,9 +616,7 @@ def run_cmd(
 
     run_cwd = effective_run_cwd(workspace)
     try:
-        proc = run_sandboxed(
-            list(command), workspace=workspace, home=paths.home, cwd=run_cwd
-        )
+        proc = run_sandboxed(cmd, workspace=workspace, home=paths.home, cwd=run_cwd)
     except Exception as exc:  # noqa: BLE001
         typer.secho(f"OS sandbox unavailable (fail closed): {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
@@ -597,13 +624,13 @@ def run_cmd(
     from scope.activity.denials import classify_os_run_denial
 
     denial = classify_os_run_denial(
-        argv=list(command),
+        argv=cmd,
         returncode=proc.returncode,
         stderr=proc.stderr or "",
         stdout=proc.stdout or "",
     )
     emit_kwargs: dict = {
-        "argv": list(command),
+        "argv": cmd,
         "returncode": proc.returncode,
         "workspace": str(workspace),
         "cwd": str(run_cwd),

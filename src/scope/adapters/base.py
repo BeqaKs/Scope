@@ -112,6 +112,7 @@ class AgentAdapter(Protocol):
         wrap_shell: bool | None = None,
         rebuild_runtime: bool = False,
         create_config_dir: bool = True,
+        project: Path | None = None,
     ) -> ApplyResult: ...
 
     def status_rows(self, paths: ScopePaths) -> list[StatusRow]: ...
