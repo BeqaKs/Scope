@@ -30,6 +30,7 @@ _CHECK_META: dict[str, tuple[str, str]] = {
     "hardlink_preflight": ("Protection", "Hardlink preflight"),
     "side_manifest": ("Protection", "Managed side manifest"),
     "tamper_integrity": ("Protection", "Hook tamper hashes"),
+    "hook_python_missing": ("Protection", "Hook Python available"),
     "scope_install": ("Runtime", "Scope install"),
     "profile_consistency": ("Runtime", "Profile loads"),
     "runtime_source": ("Runtime", "CLI and hook runtime match"),
@@ -63,7 +64,11 @@ def _fix_for(name: str, state: str, detail: str) -> str:
     if state in {"ok", "skip"}:
         return ""
     d = detail.lower()
-    if name in {"tamper_integrity", "scope_permissions"} or "repair" in d:
+    if (
+        name in {"tamper_integrity", "scope_permissions", "hook_python_missing"}
+        or "repair" in d
+        or "python missing" in d
+    ):
         return "Run scope repair"
     if name == "last_verify" or "verify" in d:
         return "Run scope verify"

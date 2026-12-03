@@ -257,10 +257,12 @@ def run_init(
             fg=typer.colors.YELLOW,
         )
 
+    from scope.hardening.alerts import clear_python_missing_alert
     from scope.hardening.integrity import record_integrity
     from scope.hardening.permissions import harden_scope_tree
 
     harden_scope_tree(paths)
+    clear_python_missing_alert(paths)
     record_integrity(paths)
 
     next_step = _one_next_step(results, verify_ok=verify_ok, on_macos=is_macos())

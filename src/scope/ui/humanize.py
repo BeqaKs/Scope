@@ -21,6 +21,7 @@ RULE_PHRASES: dict[str, str] = {
     "workspace.unsafe": ": no safe workspace",
     "hook.fail_closed": ": hook error, failed closed",
     "hook.timeout": ": guard timed out",
+    "hook.python_missing": ": hook Python missing (allowed this turn)",
     "hook.unknown_event": "unknown hook event",
     "hook.apply_patch_unparseable": "unreadable patch",
     "hook.apply_patch_empty": "empty patch",

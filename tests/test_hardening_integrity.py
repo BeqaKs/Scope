@@ -93,7 +93,9 @@ def test_policy_blocks_scope_and_agent_config_writes(fake_home: Path, tmp_path: 
         ".scope/integrity.json",
         ".cursor/hooks.json",
         ".claude/settings.json",
+        ".claude/settings.local.json",
         ".codex/hooks.json",
+        ".codex/config.toml",
     ):
         decision = decide(
             Action(
@@ -108,6 +110,78 @@ def test_policy_blocks_scope_and_agent_config_writes(fake_home: Path, tmp_path: 
         assert decision.rule_id == "fs.protected", rel
 
 
+def test_policy_allows_non_config_writes_under_claude_and_codex(
+    fake_home: Path,
+) -> None:
+    """D053: only settings/hooks/config files are protected — not the whole trees.
+
+    Workspace lives *under* ~/.claude or ~/.codex so outside-workspace does not
+    mask the agent-config check; settings still deny via fs.protected.
+    """
+    from scope.core.policy import _path_is_protected
+    from scope.config.profiles import get_profile
+
+    home = fake_home
+    prof = get_profile("balanced")
+    assert _path_is_protected(home / ".claude" / "settings.json", home, prof)
+    assert _path_is_protected(home / ".codex" / "config.toml", home, prof)
+    assert not _path_is_protected(home / ".claude" / "projects" / "demo" / "n.md", home, prof)
+    assert not _path_is_protected(home / ".codex" / "sessions" / "x.json", home, prof)
+
+    claude_ws = home / ".claude" / "projects" / "demo"
+    claude_ws.mkdir(parents=True)
+    note = claude_ws / "notes.md"
+    allowed = decide(
+        Action(
+            kind=ActionKind.WRITE_FILE,
+            path=str(note),
+            workspace=claude_ws,
+            home=home,
+        ),
+        "balanced",
+    )
+    assert allowed.effect == Effect.ALLOW
+
+    blocked = decide(
+        Action(
+            kind=ActionKind.WRITE_FILE,
+            path=str(home / ".claude" / "settings.json"),
+            workspace=claude_ws,
+            home=home,
+        ),
+        "balanced",
+    )
+    assert blocked.effect == Effect.DENY
+    assert blocked.rule_id == "fs.protected"
+
+    codex_ws = home / ".codex" / "sessions"
+    codex_ws.mkdir(parents=True)
+    assert (
+        decide(
+            Action(
+                kind=ActionKind.WRITE_FILE,
+                path=str(codex_ws / "scratch.json"),
+                workspace=codex_ws,
+                home=home,
+            ),
+            "balanced",
+        ).effect
+        == Effect.ALLOW
+    )
+    assert (
+        decide(
+            Action(
+                kind=ActionKind.WRITE_FILE,
+                path=str(home / ".codex" / "hooks.json"),
+                workspace=codex_ws,
+                home=home,
+            ),
+            "balanced",
+        ).rule_id
+        == "fs.protected"
+    )
+
+
 def test_policy_blocks_shell_edit_of_hooks(fake_home: Path, tmp_path: Path) -> None:
     ws = tmp_path / "ws"
     ws.mkdir()
@@ -116,6 +190,7 @@ def test_policy_blocks_shell_edit_of_hooks(fake_home: Path, tmp_path: Path) -> N
         "rm -f $HOME/.cursor/hooks.json",
         "echo x > ~/.claude/settings.json",
         "rm -rf ~/.codex/hooks.json",
+        "echo x >> ~/.codex/config.toml",
     ):
         decision = decide(
             Action(
@@ -127,3 +202,16 @@ def test_policy_blocks_shell_edit_of_hooks(fake_home: Path, tmp_path: Path) -> N
             "balanced",
         )
         assert decision.effect == Effect.DENY, command
+
+    # Non-config Claude path must not match the sensitive-path regex
+    # (may still deny as write-outside-workspace — that is a different rule).
+    other = decide(
+        Action(
+            kind=ActionKind.SHELL,
+            command="cat ~/.claude/projects/x/note.txt",
+            workspace=ws,
+            home=fake_home,
+        ),
+        "balanced",
+    )
+    assert other.rule_id != "shell.sensitive_path"
