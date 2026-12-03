@@ -2,6 +2,7 @@
 
 Launch-readiness Phase 0 (2026-12-03). Complements the earlier product threat
 notes in [`docs/THREAT_MODEL.md`](../THREAT_MODEL.md). Decision: **D053**.
+Adversarial probe results: [`REDTEAM.md`](REDTEAM.md) (**D061**).
 
 ## 1. What Scope protects against
 
