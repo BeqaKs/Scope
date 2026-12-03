@@ -609,6 +609,128 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             DoctorCheck("shell_wrap", CoverageLabel.UNSUPPORTED, "Cursor adapter not installed")
         )
 
+    # D053 hardening checks
+    from scope.hardening.alerts import python_missing_alert_active
+    from scope.hardening.integrity import check_integrity
+    from scope.hardening.permissions import permission_problems
+
+    if python_missing_alert_active(paths):
+        checks.append(
+            DoctorCheck(
+                "hook_python_missing",
+                CoverageLabel.FAILED,
+                "Hook Python was missing — Scope allowed turns so the agent "
+                "was not bricked. Fix: scope repair   (or: scope init)",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                "hook_python_missing",
+                (
+                    CoverageLabel.CONFIGURED_UNVERIFIED
+                    if state and (state.adapters or state.backup_id)
+                    else CoverageLabel.UNSUPPORTED
+                ),
+                (
+                    "ok: no python-missing alert"
+                    if state and (state.adapters or state.backup_id)
+                    else "not installed"
+                ),
+            )
+        )
+
+    report = check_integrity(paths)
+    if report.missing_record and not (state and (state.adapters or state.backup_id)):
+        checks.append(
+            DoctorCheck(
+                "tamper_integrity",
+                CoverageLabel.UNSUPPORTED,
+                "no integrity record (not installed)",
+            )
+        )
+    elif report.ok:
+        checks.append(
+            DoctorCheck(
+                "tamper_integrity",
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                f"ok: {report.detail}",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                "tamper_integrity",
+                CoverageLabel.FAILED,
+                f"{report.detail}. Fix: scope repair",
+            )
+        )
+
+    perm_issues = permission_problems(paths)
+    if not paths.scope_home.is_dir():
+        checks.append(
+            DoctorCheck(
+                "scope_permissions",
+                CoverageLabel.UNSUPPORTED,
+                "~/.scope missing",
+            )
+        )
+    elif perm_issues:
+        checks.append(
+            DoctorCheck(
+                "scope_permissions",
+                CoverageLabel.FAILED,
+                f"{'; '.join(perm_issues[:3])}. Fix: scope repair",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                "scope_permissions",
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                "ok: ~/.scope dirs 0700 / sensitive files not group-readable",
+            )
+        )
+
+    from scope.bar.client import discover_app, is_macos
+
+    if is_macos():
+        app = discover_app(paths)
+        if app is not None:
+            checks.append(
+                DoctorCheck(
+                    "scopebar",
+                    CoverageLabel.CONFIGURED_UNVERIFIED,
+                    f"ok: ScopeBar found at {app}",
+                )
+            )
+        else:
+            checks.append(
+                DoctorCheck(
+                    "scopebar",
+                    CoverageLabel.ADVISORY,
+                    "ScopeBar.app not found (optional). Fix: brew install --cask beqaks/tap/scope-bar",
+                )
+            )
+    else:
+        checks.append(
+            DoctorCheck(
+                "scopebar",
+                CoverageLabel.UNSUPPORTED,
+                "ScopeBar is macOS-only; use scope watch",
+            )
+        )
+
+    checks.append(
+        DoctorCheck(
+            "running_agent_caveat",
+            CoverageLabel.ADVISORY,
+            "If Cursor/Claude/Codex is already open, restart it after scope init, "
+            "scope repair, or scope uninstall so hooks reload. Uninstall leaves "
+            "allow-only stubs so sessions are not bricked (D051).",
+        )
+    )
+
     return checks
 
 
