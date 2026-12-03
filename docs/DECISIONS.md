@@ -305,3 +305,21 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** Document policy in `docs/security/THREAT_MODEL.md`. Infrastructure misses (Python gone, `~/.scope` gone, uninstall stubs) **allow** + warn so agents keep working; guard crash / timeout / bad or unknown payload **block**. Record launcher + Scope hook-command hashes in `~/.scope/integrity.json` at init; `scope repair` restores. Hook runner shim never hangs; exits only 0 or 2 with a clear message. Dirs `0700` / files `0600`. No new heavy deps.
 - **Owner defaults (2026-12-03):** (1) Missing Python → **ALLOW** with loud warning: flag `~/.scope/alerts/hook_python_missing` + `activity.jsonl` event `rule_id=hook.python_missing` with stored `severity=high` (ScopeBar / `scope watch` already read this shape; doctor **FAILED** while the flag exists; cleared on successful init/setup/repair). Default `SCOPE_HOOK_TIMEOUT` stays **8s**. (2) Protect only Claude/Codex **hook/settings/permission files** (`.claude/settings.json`, `.claude/settings.local.json`, `.codex/hooks.json`, `.codex/config.toml`) — not the whole trees; keep full-tree protect for `.cursor` / `.scope` / creds.
 - **Date:** 2026-12-03
+
+## D054 — Relative `../../.scope` / `.cursor` shell intent is denied
+
+- **Context:** Bypass tests showed `cat ../../.scope/state.json` could miss `SENSITIVE_SHELL_RE`, which only matched `~/…` / `$HOME/…` / absolute roots. Agents often `cd` into a workspace and traverse upward.
+- **Decision:** Extend `SENSITIVE_SHELL_RE` with `(?:\.\./)+\.scope` and `(?:\.\./)+\.cursor` tokens (boundary-aware). Keep Claude/Codex file-only protect (D053). Case variants like `~/.SCOPE` already match via `(?i)`.
+- **Date:** 2026-12-03
+
+## D055 — Phase 2 scenario matrix + fake-HOME CI
+
+- **Context:** Launch readiness needs an adversarial matrix (agents × install × lifecycle × threat failures) without touching real `~/.cursor` / `~/.claude` / `~/.codex` / `~/.scope`.
+- **Decision:** Document the matrix in `docs/testing/SCENARIOS.md`. Automate under fake HOME in `tests/scenarios/launch/` (lifecycle, bypass, malformed payloads, e2e launcher shim, install-method stamps). Add lean GitHub Actions `Test` workflow on `ubuntu-latest` + `macos-latest` (pytest only; no Swift). No Hypothesis — lightweight property loops. Rely on CI for the full suite; agents run targeted launch tests locally.
+- **Date:** 2026-12-03
+
+## D056 — Align CLI tests with human dashboard + machine flags
+
+- **Context:** First full-suite CI (D055) failed on six tests still expecting the old plain `status`/`doctor`/`activity` text and direct `cursor.guard` launcher exec. Product intentionally ships ScopeBar-aligned dashboards and D053 `hook_runner`.
+- **Decision:** Keep human CLI as-is. Update tests to assert friendly copy (`Cursor hooks present`, `[HIGH]`) and use `status -v` / `doctor --json` / `activity --json` for coverage labels and raw ids. Expect launchers to invoke `hook_runner` with durable `SCOPE_PY`.
+- **Date:** 2026-12-03

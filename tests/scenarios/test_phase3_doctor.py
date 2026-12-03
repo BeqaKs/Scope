@@ -23,7 +23,10 @@ def test_doctor_after_setup(fake_home: Path, scenario_report) -> None:
     name = "p3.doctor_after_setup"
     assert runner.invoke(app, ["setup"]).exit_code == 0
     result = runner.invoke(app, ["doctor"])
-    ok = result.exit_code == 0 and "cursor_hooks_integrity" in result.stdout
+    # Human doctor uses friendly labels; raw ids live under --json / --verbose.
+    ok = result.exit_code == 0 and "Cursor hooks present" in result.stdout
+    payload = runner.invoke(app, ["doctor", "--json"])
+    ok = ok and payload.exit_code == 0 and "cursor_hooks_integrity" in payload.stdout
     checks = run_doctor(scope_paths())
     enforced = [c for c in checks if c.label == CoverageLabel.ENFORCED_VERIFIED]
     ok = ok and not enforced

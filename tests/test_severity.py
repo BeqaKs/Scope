@@ -284,8 +284,14 @@ def test_cli_activity_min_severity(fake_home: Path) -> None:
     )
     out = runner.invoke(app, ["activity", "--min-severity", "high"])
     assert out.exit_code == 0
-    assert "severity=high" in out.stdout
+    # Pretty activity uses severity badges; machine shape stays under --json.
+    assert "[HIGH]" in out.stdout
     assert "default.allow" not in out.stdout
+    raw = runner.invoke(app, ["activity", "--min-severity", "high", "--json"])
+    assert raw.exit_code == 0
+    assert '"severity": "high"' in raw.stdout or '"severity":"high"' in raw.stdout.replace(
+        " ", ""
+    )
 
 
 def test_cli_rejects_bad_min_severity(fake_home: Path) -> None:
