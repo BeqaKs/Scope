@@ -323,3 +323,15 @@ Format: short ADR-style entries. Append-only.
 - **Context:** First full-suite CI (D055) failed on six tests still expecting the old plain `status`/`doctor`/`activity` text and direct `cursor.guard` launcher exec. Product intentionally ships ScopeBar-aligned dashboards and D053 `hook_runner`.
 - **Decision:** Keep human CLI as-is. Update tests to assert friendly copy (`Cursor hooks present`, `[HIGH]`) and use `status -v` / `doctor --json` / `activity --json` for coverage labels and raw ids. Expect launchers to invoke `hook_runner` with durable `SCOPE_PY`.
 - **Date:** 2026-12-03
+
+## D057 — Adapter registry + candidate support matrix
+
+- **Context:** Phase 2.5 needs a single seam for per-agent integration and an honest list of which agents Scope can wire next.
+- **Decision:** Implement `AgentAdapter` wrappers for Cursor / Claude Code / Codex and route setup/status through `adapters.registry` (no behavior change). Document research in `docs/AGENTS_SUPPORT.md`. Add file-hook candidates (Devin Local, Cline, Gemini CLI, Copilot, Kiro) as **detect-only** specs in `candidates.py` until a merge module is proven. Plugin-only (OpenClaw, OpenCode, Amp) stay design-only. Roo Code unsupported (no official hooks). Cite vendor doc URLs in the table and in each shipped adapter module.
+- **Date:** 2026-12-03
+
+## D058 — MCP proxy + `scope run --agent` design (flagged prototypes)
+
+- **Context:** Hooks miss MCP stdio helpers and skipped-hook paths; `scope run` today only wraps arbitrary commands.
+- **Decision:** Design in `docs/design/MCP_AND_AGENT_RUN.md`. Ship a **prototype** stdio MCP proxy (`python -m scope.mcp_proxy`, requires `SCOPE_MCP_PROXY=1`) that denies `tools/call` via the same policy engine. Extend `scope run --agent <id>` to set `SCOPE_ADAPTER`; optional `SCOPE_AGENT_LAUNCH=1` resolves a known CLI when no command is given. Full install/doctor integration is a later phase.
+- **Date:** 2026-12-03
