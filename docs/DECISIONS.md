@@ -317,3 +317,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Launch readiness needs an adversarial matrix (agents × install × lifecycle × threat failures) without touching real `~/.cursor` / `~/.claude` / `~/.codex` / `~/.scope`.
 - **Decision:** Document the matrix in `docs/testing/SCENARIOS.md`. Automate under fake HOME in `tests/scenarios/launch/` (lifecycle, bypass, malformed payloads, e2e launcher shim, install-method stamps). Add lean GitHub Actions `Test` workflow on `ubuntu-latest` + `macos-latest` (pytest only; no Swift). No Hypothesis — lightweight property loops. Rely on CI for the full suite; agents run targeted launch tests locally.
 - **Date:** 2026-12-03
+
+## D056 — Align CLI tests with human dashboard + machine flags
+
+- **Context:** First full-suite CI (D055) failed on six tests still expecting the old plain `status`/`doctor`/`activity` text and direct `cursor.guard` launcher exec. Product intentionally ships ScopeBar-aligned dashboards and D053 `hook_runner`.
+- **Decision:** Keep human CLI as-is. Update tests to assert friendly copy (`Cursor hooks present`, `[HIGH]`) and use `status -v` / `doctor --json` / `activity --json` for coverage labels and raw ids. Expect launchers to invoke `hook_runner` with durable `SCOPE_PY`.
+- **Date:** 2026-12-03
