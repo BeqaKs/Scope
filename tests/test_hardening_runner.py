@@ -25,7 +25,14 @@ def _setup(fake_home: Path) -> Path:
 
 
 def test_launcher_allows_when_python_missing(fake_home: Path, tmp_path: Path) -> None:
+    from scope.hardening.alerts import (
+        PYTHON_MISSING_RULE,
+        python_missing_alert_active,
+        python_missing_flag_path,
+    )
+
     launcher = _setup(fake_home)
+    paths = scope_paths()
     text = launcher.read_text(encoding="utf-8")
     missing = tmp_path / "no-such-python"
     lines = []
@@ -64,6 +71,17 @@ def test_launcher_allows_when_python_missing(fake_home: Path, tmp_path: Path) ->
     ).lower()
     payload = json.loads(proc.stdout.strip())
     assert payload.get("permission") == "allow"
+
+    # Loud alert: flag + high-severity activity event for ScopeBar / watch.
+    assert python_missing_alert_active(paths)
+    assert python_missing_flag_path(paths).is_file()
+    log = paths.logs_dir / "activity.jsonl"
+    assert log.is_file()
+    lines_out = [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    hits = [e for e in lines_out if e.get("rule_id") == PYTHON_MISSING_RULE]
+    assert hits
+    assert hits[-1].get("severity") == "high"
+    assert hits[-1].get("permission") == "allow"
 
 
 def test_hook_runner_allows_when_scope_home_missing(

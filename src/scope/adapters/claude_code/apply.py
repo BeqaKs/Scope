@@ -270,8 +270,10 @@ def apply_claude_profile(
         wrote=wrote,
         guard=guard_cmd,
     )
+    from scope.hardening.alerts import clear_python_missing_alert
     from scope.hardening.integrity import record_integrity
 
+    clear_python_missing_alert(paths)
     record_integrity(paths)
     return ApplyResult(
         adapter=AdapterId.CLAUDE_CODE,

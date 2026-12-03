@@ -304,9 +304,12 @@ def repair_integrity(paths: ScopePaths, *, rebuild_runtime: bool = False) -> lis
             )
             notes.append(f"restored Codex hooks ({len(result.wrote)} files)")
 
+    from scope.hardening.alerts import clear_python_missing_alert
     from scope.hardening.permissions import harden_scope_tree
 
     harden_scope_tree(paths)
+    clear_python_missing_alert(paths)
     record_integrity(paths)
     notes.append("re-recorded integrity.json")
+    notes.append("cleared hook_python_missing alert (if any)")
     return notes

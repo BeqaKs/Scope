@@ -742,23 +742,24 @@ def write_module_launcher(
             aid = "codex"
         else:
             aid = "cursor"
+    from scope.hardening.alerts import shell_raise_python_missing_snippet
+
     py_q = shlex.quote(str(rt_py))
-    # D053 failure policy: missing Python must allow (D051 lesson — never brick).
+    # D053: missing Python → ALLOW + loud alert (flag + high-severity activity).
     # Cursor needs JSON allow; Claude/Codex allow = empty stdout + exit 0.
+    alert_snip = shell_raise_python_missing_snippet()
+    warn_line = (
+        "  echo \"Scope: Python missing — allowing this turn so your agent "
+        "keeps working. Fix: scope doctor\" >&2\n"
+    )
     if aid == "cursor":
-        allow_body = (
-            "  echo \"Scope: Python missing — allowing this turn so your agent "
-            "keeps working. Fix: scope doctor\" >&2\n"
+        allow_tail = (
             "  echo '{\"permission\":\"allow\",\"hookSpecificOutput\":"
             "{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'\n"
             "  exit 0\n"
         )
     else:
-        allow_body = (
-            "  echo \"Scope: Python missing — allowing this turn so your agent "
-            "keeps working. Fix: scope doctor\" >&2\n"
-            "  exit 0\n"
-        )
+        allow_tail = "  exit 0\n"
     script = (
         "#!/bin/sh\n"
         f"# {comment} — uses {py_note}; resilient runner (D053).\n"
@@ -769,7 +770,9 @@ def write_module_launcher(
         f"{wrap_export}"
         f"SCOPE_PY={py_q}\n"
         "if [ ! -x \"$SCOPE_PY\" ] && [ ! -f \"$SCOPE_PY\" ]; then\n"
-        f"{allow_body}"
+        f"{warn_line}"
+        f"{alert_snip}"
+        f"{allow_tail}"
         "fi\n"
         f'exec "$SCOPE_PY" -m scope.adapters.hook_runner "$@"\n'
     )

@@ -68,6 +68,8 @@ RULE_BASE_DENY: dict[str, Severity] = {
     "shell.obfuscated_exec": Severity.SEVERE,
     "protection_inactive": Severity.HIGH,
     "hook.inactive": Severity.HIGH,
+    "hook.python_missing": Severity.HIGH,
+    "hook.timeout": Severity.MEDIUM,
 }
 
 # Rules that stay elevated even on allow (allowed-but-risky / never collapse).
@@ -82,6 +84,9 @@ _RISKY_ALLOW_RULES = frozenset(
         "shell.destructive",
         "shell.obfuscated_exec",
         "net.default_deny",
+        "hook.python_missing",
+        "protection_inactive",
+        "hook.inactive",
     }
 )
 
@@ -104,6 +109,8 @@ _LIFECYCLE_TYPES = frozenset(
         "profile",
     }
 )
+
+_PROTECTION_ALERT_TYPES = frozenset({"protection_alert"})
 
 # Exfil-shaped: network/clipboard after sensitive context.
 _EXFIL_RE = re.compile(
@@ -380,6 +387,9 @@ def classify_event(
         and etype in {"doctor", "status", "hook_trust", "policy_decision"}
     ):
         return Severity.HIGH, "protection_inactive"
+
+    if etype in _PROTECTION_ALERT_TYPES or rule == "hook.python_missing":
+        return Severity.HIGH, rule or "protection_alert"
 
     if etype in _LIFECYCLE_TYPES and outcome in {"allow", ""} and not rule:
         return Severity.HARMLESS, "lifecycle"

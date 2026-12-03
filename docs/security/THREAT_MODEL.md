@@ -10,8 +10,8 @@ notes in [`docs/THREAT_MODEL.md`](../THREAT_MODEL.md). Decision: **D053**.
 | Agent runs destructive or out-of-scope shell (`rm -rf /`, wipe, obfuscated pipe-to-shell) | Deterministic hook policy deny; OS wrap / Seatbelt / Landlock when configured |
 | Agent writes or deletes outside the workspace | Hook deny on write tools + shell write-outside patterns; OS sandbox when enabled |
 | Agent reads/exfiltrates secrets (`.ssh`, cloud creds, `.env` outside workspace, tokens in logs) | Protected-path deny; activity/log redaction |
-| Agent tampers with its own hooks, `~/.scope`, or agent hook configs to weaken/disable Scope | Protected paths (`.scope`, `.cursor`, `.claude`, `.codex`); integrity hashes recorded at `scope init`; `scope repair` / `scope init` restore; doctor reports drift |
-| Agent disables Scope by deleting launchers or editing hook command strings | Tamper detection + repair; policy blocks edits under managed dirs |
+| Agent tampers with its own hooks, `~/.scope`, or agent hook configs to weaken/disable Scope | Full protect: `.scope`, `.cursor`, creds. Claude/Codex: **config files only** (`.claude/settings.json`, `.claude/settings.local.json`, `.codex/hooks.json`, `.codex/config.toml`). Integrity hashes at `scope init`; `scope repair` restores; doctor reports drift |
+| Agent disables Scope by deleting launchers or editing hook command strings | Tamper detection + repair; policy blocks those edits |
 
 ## 2. What Scope does **not** protect against
 
@@ -44,8 +44,8 @@ allow or continue with a loud user-facing message (stderr + doctor).
 
 | Failure | Cursor | Claude Code | Codex | User-facing message (plain) |
 | --- | --- | --- | --- | --- |
-| Python missing / not executable | **allow** + warn | **allow** + warn | **allow** + warn | `Scope: Python missing — allowing this turn so your agent keeps working. Fix: scope doctor` |
-| Interpreter moved / upgraded away (broken path) | **allow** + warn | **allow** + warn | **allow** + warn | `Scope: hook Python not found — allowing this turn. Fix: scope init` |
+| Python missing / not executable | **allow** + **loud warn** | same | same | stderr + flag `~/.scope/alerts/hook_python_missing` + `activity.jsonl` event `hook.python_missing` with **stored `severity=high`** (ScopeBar / `scope watch` surface it); **doctor FAILED** until `scope repair` / `scope init`. Message: `Scope: Python missing — allowing this turn so your agent keeps working. Fix: scope doctor` |
+| Interpreter moved / upgraded away (broken path) | **allow** + loud warn (same alert path) | same | same | same as missing Python |
 | Guard crash / uncaught exception | **block** | **block** | **block** | `Scope: guard crashed — blocked for safety. Fix: scope doctor` |
 | Guard timeout (bounded) | **block** | **block** | **block** | `Scope: guard timed out — blocked. Fix: scope doctor` |
 | Malformed / non-object / oversized payload | **block** | **block** | **block** | `Scope: bad hook payload — blocked` |
@@ -56,8 +56,14 @@ allow or continue with a loud user-facing message (stderr + doctor).
 | Tampered launcher or hook config entry | **block** tool edits; doctor **fail** | same | same | Doctor: `Hooks were changed. Fix: scope repair` |
 
 Timeouts never hang: the runner enforces a hard bound (`SCOPE_HOOK_TIMEOUT`,
-default 8s). Unexpected exit codes are normalized to **0** (allow path) or **2**
-(deny path) with JSON (or Claude/Codex deny wire) on stdout.
+default **8s** — owner-confirmed). Unexpected exit codes are normalized to **0**
+(allow path) or **2** (deny path) with JSON (or Claude/Codex deny wire) on stdout.
+
+**Missing-Python alert shape** (no Swift change required for basic surfacing):
+ScopeBar already tails `activity.jsonl` and treats stored `severity=high` as a
+high alert / notification. Optional later: add `hook.python_missing` to
+ScopeBar’s Swift `SeverityClassifier.ruleBaseDeny` so old lines *without* a
+stored severity still classify high.
 
 ## 5. Adapter-friendly seams (future — not built in Phase 1)
 
@@ -78,8 +84,9 @@ These are deliberate extension points; Phase 1 only notes them:
 | Control | Mechanism |
 | --- | --- |
 | Tamper detection | `~/.scope/integrity.json` hashes of launchers + Scope hook commands; `scope repair` / `scope init` restore |
-| Fallbacks | Hook runner shim (missing Python → allow; crash/timeout/bad payload → block; never hang) |
+| Fallbacks | Hook runner shim (missing Python → allow + high alert; crash/timeout/bad payload → block; never hang) |
+| Agent config scope | Full tree: `.scope`, `.cursor`, creds. Files only: Claude/Codex settings/hooks/config listed above |
 | Permissions | `~/.scope` dirs `0700`, files `0600` (launchers `0700`) |
 | Secret redaction | Tokens / keys / passwords / `.env` values stripped from activity events |
 | No shell injection | Hook commands are absolute launcher paths; env/python quoted with `shlex.quote`; inputs never interpolated into shell strings |
-| Doctor | Interpreter (Homebrew **opt**, not Cellar), hooks per agent, config, permissions, tamper, ScopeBar, running-agent caveats; `--json`; non-zero on problems |
+| Doctor | Interpreter (Homebrew **opt**, not Cellar), hooks, config, permissions, tamper, python-missing alert, ScopeBar, running-agent caveats; `--json`; non-zero on problems |

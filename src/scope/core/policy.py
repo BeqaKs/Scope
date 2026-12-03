@@ -9,6 +9,8 @@ from scope.config.profiles import Profile, ProfileName, get_profile
 from scope.core.models import Action, ActionKind, Decision, Effect, EvidenceKind
 
 # Paths under $HOME that must not be read/written by agent tools (relative).
+# Full trees for credentials + Scope/Cursor. Claude/Codex: config files only
+# (D053) — see AGENT_CONFIG_PROTECTED_RELATIVE.
 DEFAULT_PROTECTED_RELATIVE = (
     ".ssh",
     ".aws",
@@ -19,11 +21,17 @@ DEFAULT_PROTECTED_RELATIVE = (
     ".netrc",
     ".npmrc",
     ".cursor",
-    ".claude",
-    ".codex",
     ".scope",
     "Library/Keychains",
     "Library/Keychain",
+)
+
+# Hook / settings / permission files only — not the whole ~/.claude or ~/.codex tree.
+AGENT_CONFIG_PROTECTED_RELATIVE = (
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    ".codex/hooks.json",
+    ".codex/config.toml",
 )
 
 LOGIN_RC_NAMES = (
@@ -53,8 +61,8 @@ SENSITIVE_SHELL_RE = re.compile(
     r"(~|/|\$HOME|\$\{HOME\})/\.gnupg|"
     r"(~|/|\$HOME|\$\{HOME\})/\.config/(gcloud|gh)|"
     r"(~|/|\$HOME|\$\{HOME\})/\.cursor|"
-    r"(~|/|\$HOME|\$\{HOME\})/\.claude|"
-    r"(~|/|\$HOME|\$\{HOME\})/\.codex|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.claude/settings(\.local)?\.json|"
+    r"(~|/|\$HOME|\$\{HOME\})/\.codex/(hooks\.json|config\.toml)|"
     r"(~|/|\$HOME|\$\{HOME\})/\.scope|"
     r"id_rsa|id_ed25519|Library/Keychains"
 )
@@ -116,6 +124,7 @@ def shell_writes_outside_workspace(command: str, *, workspace: Path, home: Path)
 def protected_paths(home: Path, extra_markers: list[str] | None = None) -> list[Path]:
     home = home.expanduser().resolve()
     paths = [home / rel for rel in DEFAULT_PROTECTED_RELATIVE]
+    paths.extend(home / rel for rel in AGENT_CONFIG_PROTECTED_RELATIVE)
     for marker in extra_markers or []:
         if marker.startswith(".") or "/" in marker:
             cleaned = marker.strip("/")
@@ -142,7 +151,24 @@ def _resolve(path: Path) -> Path:
 
 def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
     resolved = _resolve(path)
+    home_r = home.expanduser().resolve()
+    # Agent config files: exact file match only (not the whole ~/.claude|~/.codex tree).
+    for rel in AGENT_CONFIG_PROTECTED_RELATIVE:
+        target = home_r / rel
+        try:
+            pref = target.resolve()
+        except OSError:
+            pref = target
+        if resolved == pref:
+            return True
     for protected in protected_paths(home, profile.sensitive_markers):
+        # Skip agent-config entries here — already handled as exact matches.
+        try:
+            rel = protected.resolve().relative_to(home_r)
+            if str(rel).replace("\\", "/") in AGENT_CONFIG_PROTECTED_RELATIVE:
+                continue
+        except ValueError:
+            pass
         try:
             pref = protected.resolve()
         except OSError:

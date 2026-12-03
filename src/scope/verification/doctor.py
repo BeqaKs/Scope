@@ -610,8 +610,35 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
         )
 
     # D053 hardening checks
+    from scope.hardening.alerts import python_missing_alert_active
     from scope.hardening.integrity import check_integrity
     from scope.hardening.permissions import permission_problems
+
+    if python_missing_alert_active(paths):
+        checks.append(
+            DoctorCheck(
+                "hook_python_missing",
+                CoverageLabel.FAILED,
+                "Hook Python was missing — Scope allowed turns so the agent "
+                "was not bricked. Fix: scope repair   (or: scope init)",
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                "hook_python_missing",
+                (
+                    CoverageLabel.CONFIGURED_UNVERIFIED
+                    if state and (state.adapters or state.backup_id)
+                    else CoverageLabel.UNSUPPORTED
+                ),
+                (
+                    "ok: no python-missing alert"
+                    if state and (state.adapters or state.backup_id)
+                    else "not installed"
+                ),
+            )
+        )
 
     report = check_integrity(paths)
     if report.missing_record and not (state and (state.adapters or state.backup_id)):
