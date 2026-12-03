@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from scope.activity.probe import is_probe_event
-from scope.activity.severity import Severity, parse_severity, severity_rank
 from scope.activity.query import _is_blocked
+from scope.activity.severity import Severity, parse_severity, severity_rank
 
 
 @dataclass

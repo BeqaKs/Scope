@@ -13,7 +13,6 @@ from scope.ui.theme import (
     FG2,
     FG3,
     HAIR,
-    SEV,
     agent_status_color,
     sev_style,
 )

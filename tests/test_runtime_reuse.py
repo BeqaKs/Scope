@@ -115,8 +115,8 @@ def test_changing_package_source_triggers_rebuild(
         compute_source_hash,
         ensure_runtime,
     )
-    from scope.verification.doctor import run_doctor
     from scope.core.labels import CoverageLabel
+    from scope.verification.doctor import run_doctor
 
     home = tmp_path / "home"
     home.mkdir()

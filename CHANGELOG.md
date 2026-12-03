@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **Phase E3 CI lint (D062):** `ruff check src tests` job in GitHub Actions;
+  safe autofixes; stylistic SIM*/B008/UP042 deferred in config.
 - **Phase E2 red-team (D061):** `docs/security/REDTEAM.md`; scenario suite
   `tests/scenarios/launch/test_e2_redteam.py`. Policy closes `tar`/`git -C`,
   absolute protected-path writers, and workspace hardlink aliases to

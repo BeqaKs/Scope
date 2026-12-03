@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from scope.config.paths import ScopePaths
@@ -23,7 +23,7 @@ class AdapterRecord:
     managed_files: list[str] = field(default_factory=list)
 
     def touch_installed(self) -> None:
-        self.installed_at = datetime.now(timezone.utc).isoformat()
+        self.installed_at = datetime.now(UTC).isoformat()
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> AdapterRecord:
@@ -68,7 +68,7 @@ class ScopeState:
     adapters: dict[str, AdapterRecord] = field(default_factory=dict)
 
     def touch_installed(self) -> None:
-        self.installed_at = datetime.now(timezone.utc).isoformat()
+        self.installed_at = datetime.now(UTC).isoformat()
 
     def record_for(self, adapter_id: str) -> AdapterRecord | None:
         return self.adapters.get(adapter_id)

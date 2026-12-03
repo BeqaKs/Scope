@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from rich.console import Console
@@ -21,7 +21,7 @@ from scope.ui.humanize import (
     parse_ts,
     relative_time,
 )
-from scope.ui.theme import FG, FG2, FG3, HAIR, SEV
+from scope.ui.theme import FG, FG2, FG3, SEV
 from scope.ui.widgets import BADGE_GAP, BADGE_WIDTH, print_section, severity_badge
 
 
@@ -55,7 +55,7 @@ def render_activity(
     con = console or get_console(width=width, force_color=colored)
     w = width or console_width(con)
     home = str(paths.home)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # query_activity returns chronological; show newest first
     events = list(reversed(result.events))

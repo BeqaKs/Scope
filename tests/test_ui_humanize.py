@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from scope.ui.humanize import (
+    agent_name,
     collapse_events,
     event_title,
     relative_time,
-    agent_name,
 )
 
 
@@ -61,7 +61,7 @@ def test_collapse_adjacent() -> None:
 
 
 def test_relative_time_and_agent() -> None:
-    now = datetime(2026, 12, 2, 15, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 2, 15, 0, tzinfo=UTC)
     ts = (now - timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
     assert relative_time(ts, now=now) == "2m ago"
     assert agent_name("claude_code") == "Claude Code"

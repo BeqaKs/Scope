@@ -7,7 +7,7 @@ import os
 import shutil
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -83,7 +83,7 @@ def detect_install_method(*, cli_path: Path | None = None) -> InstallMethod:
         resolved = lower
     if "cellar" in resolved and ("homebrew" in resolved or "linuxbrew" in resolved):
         return "brew"
-    if "/opt/homebrew/bin/" in lower or "/usr/local/bin/scope" == lower:
+    if "/opt/homebrew/bin/" in lower or lower == "/usr/local/bin/scope":
         # Ambiguous local bin — check if brew owns it
         brew = shutil.which("brew")
         if brew and raw:
@@ -125,7 +125,7 @@ def write_stamp(
         method=method or detect_install_method(cli_path=cli_path),
         cli=str(cli_path),
         app=str(app) if app else None,
-        updated_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        updated_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
     path = stamp_path(paths)
     path.write_text(json.dumps(stamp.to_dict(), indent=2) + "\n", encoding="utf-8")

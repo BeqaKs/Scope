@@ -8,7 +8,6 @@ import shlex
 import sys
 from pathlib import Path
 
-
 WRAP_MARKER = "SCOPE_WRAP=1"
 
 # D023 — hosts known not to honor beforeShellExecution updatedCommand.
@@ -98,6 +97,7 @@ def resolve_scope_entrypoint(*, home: Path | None = None) -> Path:
 def ensure_scope_shim(paths) -> Path:
     """Install ~/.scope/bin/scope → durable scope entrypoint for wrap hints."""
     import sys
+
     from scope.adapters.cursor.runtime import MODE_CLI_VENV, read_runtime_stamp
 
     runtime_scope = paths.scope_home / "runtime" / "bin" / "scope"

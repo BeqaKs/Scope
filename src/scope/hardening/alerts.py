@@ -10,7 +10,7 @@ Clear the flag after a successful init/setup/repair once hook Python works again
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -62,7 +62,7 @@ def raise_python_missing_alert(
         return None
 
     flag = python_missing_flag_path(paths)
-    ts = datetime.now(timezone.utc).isoformat()
+    ts = datetime.now(UTC).isoformat()
     try:
         ensure_private_file(
             flag,
