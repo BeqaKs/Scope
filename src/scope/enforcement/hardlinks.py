@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from scope.config.profiles import Profile, ProfileName, get_profile
-from scope.core.policy import DEFAULT_PROTECTED_RELATIVE
+from scope.core.policy import AGENT_CONFIG_PROTECTED_RELATIVE, DEFAULT_PROTECTED_RELATIVE
 
 # Cheap scan bounds — never hang on huge trees.
 MAX_WORKSPACE_FILES = 5_000
@@ -85,6 +85,7 @@ def index_protected_inodes(*, home: Path, workspace: Path) -> tuple[dict[tuple[i
     home = home.expanduser().resolve()
     workspace = workspace.expanduser().resolve()
     roots: list[Path] = [home / rel for rel in DEFAULT_PROTECTED_RELATIVE]
+    roots.extend(home / rel for rel in AGENT_CONFIG_PROTECTED_RELATIVE)
     # Standalone credential-ish files under $HOME
     roots.append(home / ".env")
     # .env immediately outside the workspace (common project-adjacent secret)
