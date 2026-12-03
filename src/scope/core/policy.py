@@ -118,6 +118,19 @@ _SETFATTR_RE = re.compile(
 )
 _ABS_PATH_TOKEN_RE = re.compile(r"(?:^|[\s;|&\"'=])(/[^\s;|&\"']+)")
 _C_FLAG_RE = re.compile(r"(?i)(?:^|[\s;|&])(?:tar|git|busybox\s+tar)\b[^\n;|&]*?\s-C\s+([^\s;|&]+)")
+# Only the wrap invoke `…/.scope/bin/scope run …` is non-sensitive; reading or
+# overwriting that path (or other `.scope` files) still matches.
+_SCOPE_LAUNCHER_RUN_RE = re.compile(
+    r"(?i)"
+    r"(?:~|/|\$HOME|\$\{HOME\})/[^\s;|&\"']*?/\.scope/bin/scope(?=\s+run\b)|"
+    r"/[^\s;|&\"']*?/\.scope/bin/scope(?=\s+run\b)|"
+    r"(?:^|[\s;|&\"'=])(?:\./)?\.scope/bin/scope(?=\s+run\b)"
+)
+
+
+def _mask_scope_launcher(command: str) -> str:
+    """Replace `…/.scope/bin/scope` only when it is the `scope run` wrap entrypoint."""
+    return _SCOPE_LAUNCHER_RUN_RE.sub(" SCOPE_LAUNCHER ", command)
 
 
 def _shell_token_looks_outside_workspace(token: str, workspace: Path, home: Path) -> bool:
@@ -217,13 +230,14 @@ def shell_mentions_protected_path(command: str, *, workspace: Path, home: Path, 
     """True when argv-like tokens or -C dirs resolve into protected trees/files."""
     hm = home.expanduser().resolve()
     ws = workspace.expanduser().resolve()
+    masked = _mask_scope_launcher(command)
     candidates: list[str] = []
-    candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(command))
-    candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(command))
+    candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(masked))
+    candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(masked))
     # Relative / bare path tokens (hardlink aliases under the workspace).
     candidates.extend(
         tok
-        for tok in re.findall(r"[^\s;|&\"']+", command)
+        for tok in re.findall(r"[^\s;|&\"']+", masked)
         if ("/" in tok or tok.startswith(("~", ".", "$"))) and tok not in candidates
     )
     for token in candidates:
@@ -383,7 +397,11 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
 
     if action.kind == ActionKind.SHELL and action.command:
         cmd = action.command
-        if SENSITIVE_SHELL_RE.search(cmd) or SENSITIVE_PATH_COMPONENT_RE.search(cmd):
+        # Mask ~/.scope/bin/scope wrap invokes; still deny other .scope paths.
+        scan_cmd = _mask_scope_launcher(cmd)
+        if SENSITIVE_SHELL_RE.search(scan_cmd) or SENSITIVE_PATH_COMPONENT_RE.search(
+            scan_cmd
+        ):
             return Decision(
                 effect=Effect.DENY,
                 reason="sensitive path intent in command",
@@ -402,7 +420,7 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                 permission="deny",
             )
         for marker in prof.sensitive_markers:
-            if marker and marker in cmd:
+            if marker and marker in scan_cmd:
                 return Decision(
                     effect=Effect.DENY,
                     reason=f"sensitive path intent in command ({marker})",
