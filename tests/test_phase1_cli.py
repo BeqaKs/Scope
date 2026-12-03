@@ -71,7 +71,8 @@ def test_setup_status_rollback_round_trip(tmp_path: Path, monkeypatch) -> None:
     paths = scope_paths()
     assert paths.state_file.is_file()
 
-    status = runner.invoke(app, ["status"])
+    # Coverage labels live in the verbose matrix / --json (dashboard is human-first).
+    status = runner.invoke(app, ["status", "-v"])
     assert status.exit_code == 0, status.stdout
     assert "configured-unverified" in status.stdout
     assert "advisory" in status.stdout

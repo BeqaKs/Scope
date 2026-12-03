@@ -306,7 +306,8 @@ def test_status_lists_all_adapters(fake_home: Path, scenario_report) -> None:
         app, ["setup", "--adapter", "claude-code", "--project", str(ws)]
     ).exit_code == 0
     assert runner.invoke(app, ["setup", "--adapter", "codex"]).exit_code == 0
-    st = runner.invoke(app, ["status"])
+    # Default status is the ScopeBar-aligned dashboard; capability ids need -v / --json.
+    st = runner.invoke(app, ["status", "-v"])
     out = st.stdout
     ok = (
         st.exit_code == 0

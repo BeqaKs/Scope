@@ -204,7 +204,7 @@ def test_doctor_and_status_fail_when_untrusted(fake_home: Path) -> None:
     assert checks["codex_hook_trust"].label == CoverageLabel.FAILED
     assert "INACTIVE" in checks["codex_hook_trust"].detail
 
-    st = runner.invoke(app, ["status"])
+    st = runner.invoke(app, ["status", "-v"])
     assert st.exit_code == 0
     assert "failed" in st.stdout
 
