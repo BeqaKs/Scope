@@ -8,14 +8,14 @@ packaging is decided.
 
 | Agent | Status | Mechanism | Allow / deny wire | Official docs |
 | --- | --- | --- | --- | --- |
-| Cursor | shipped | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | Cursor JSON | https://cursor.com/docs/hooks |
-| Claude Code | shipped | Settings `hooks.PreToolUse` + `permissionDecision` | `permissionDecision` | https://code.claude.com/docs/en/hooks |
-| Codex | shipped | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
-| Devin Local | shipped | `~/.config/devin/config.json` `hooks.PreToolUse`; `.devin/hooks.v1.json` with `--project` | allow = empty; deny = exit 2 + `{"decision":"block"}` | https://docs.devin.ai/cli/extensibility/hooks/overview |
-| Cline | shipped | CLI `~/.cline/hooks/PreToolUse.sh`; `.clinerules/hooks/PreToolUse` with `--project` | allow = `{"cancel": false}`; deny = `{"cancel": true, "errorMessage"}` | https://docs.cline.bot/customization/clineignore · SDK: https://docs.cline.bot/sdk/plugins |
-| Gemini CLI | shipped | `~/.gemini/settings.json` `hooks.BeforeTool` | allow = empty; deny = `{"decision":"deny","reason"}` on exit 0 | https://geminicli.com/docs/hooks/ |
-| GitHub Copilot (CLI / cloud agent) | shipped | `~/.copilot/hooks/scope-guard.json` `preToolUse` | allow = empty; deny = `permissionDecision` deny, exit 2 | https://docs.github.com/en/copilot/reference/hooks-reference |
-| Kiro | shipped | `~/.kiro/hooks/scope-guard.json` (three `PreToolUse` hooks: `shell`, `read`, `write`) | allow = empty; deny = exit 2 + stderr reason | https://kiro.dev/docs/hooks/ |
+| Cursor | shipped · **live-verified** (2026-12-04) | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | Cursor JSON | https://cursor.com/docs/hooks |
+| Claude Code | shipped · **live-verified** (2026-12-02, rechecked 2026-12-04) | Settings `hooks.PreToolUse` + `permissionDecision` | `permissionDecision` | https://code.claude.com/docs/en/hooks |
+| Codex | shipped · inactive until `/hooks` trust | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
+| Devin Local | shipped · not installed on verify host | `~/.config/devin/config.json` `hooks.PreToolUse`; `.devin/hooks.v1.json` with `--project` | allow = empty; deny = exit 2 + `{"decision":"block"}` | https://docs.devin.ai/cli/extensibility/hooks/overview |
+| Cline | shipped · not installed on verify host | CLI `~/.cline/hooks/PreToolUse.sh`; `.clinerules/hooks/PreToolUse` with `--project` | allow = `{"cancel": false}`; deny = `{"cancel": true, "errorMessage"}` | https://docs.cline.bot/customization/clineignore · SDK: https://docs.cline.bot/sdk/plugins |
+| Gemini CLI | shipped · setup+launcher only (CLI auth blocked) | `~/.gemini/settings.json` `hooks.BeforeTool` | allow = empty; deny = `{"decision":"deny","reason"}` on exit 0 | https://geminicli.com/docs/hooks/ |
+| GitHub Copilot (CLI / cloud agent) | shipped · **live-verified** (2026-12-04) | `~/.copilot/hooks/scope-guard.json` `preToolUse` | allow = empty; deny = `permissionDecision` deny, exit 2 | https://docs.github.com/en/copilot/reference/hooks-reference |
+| Kiro | shipped · not installed on verify host | `~/.kiro/hooks/scope-guard.json` (three `PreToolUse` hooks: `shell`, `read`, `write`) | allow = empty; deny = exit 2 + stderr reason | https://kiro.dev/docs/hooks/ |
 
 All five E1 adapters (**D060**) share one launcher shim (`~/.scope/hooks/run_<agent>_guard`
 through `hook_runner`), integrity hashing, backup/rollback and allow-only
@@ -36,9 +36,16 @@ no empty-allow form.
   matched.
 - **Copilot.** `COPILOT_HOME` is not honoured; only `~/.copilot` is wired.
 - **Gemini CLI.** Settings with comments or invalid JSON are refused rather than
-  rewritten.
-- Coverage labels for these agents stay `CONFIGURED_UNVERIFIED`: Scope has not
-  observed a live session of each agent.
+  rewritten. 2026-12-04: setup + launcher smoke passed; live Gemini CLI session
+  failed with `IneligibleTierError` (individual tier / Antigravity migration) —
+  status stays `CONFIGURED_UNVERIFIED` until a live session confirms.
+- **Copilot.** Live-verified on macOS 2026-12-04 (`copilot -p` allow + launcher
+  deny). PreToolUse status row is `ENFORCED_VERIFIED` when the Scope hook is
+  present (D066).
+- **Cursor / Claude Code.** Live-verified (Cursor Agent CLI + Claude Code CLI
+  allow/deny; Claude also exercised D065 OS 0444 against obfuscated writes).
+- Coverage for Devin Local / Cline / Kiro stays `CONFIGURED_UNVERIFIED` until a
+  live session is recorded on a host where those agents are installed.
 
 ## Design-only (plugin / in-process API)
 

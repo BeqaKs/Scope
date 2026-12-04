@@ -20,6 +20,7 @@ def file_hook_status_rows(
     location: str,
     cli_path: str | None,
     hook_detail: str,
+    policy_hook_verified: bool = False,
     extra: list[StatusRow] | None = None,
 ) -> list[StatusRow]:
     state = load_state(paths)
@@ -28,6 +29,12 @@ def file_hook_status_rows(
     hook_present = bool(scope_commands(paths, spec))
     wrap_on = bool(rec and rec.wrap_shell_via_scope_run)
     aid = spec.adapter
+    if hook_present and policy_hook_verified:
+        policy_hook_label = CoverageLabel.ENFORCED_VERIFIED
+    elif hook_present:
+        policy_hook_label = CoverageLabel.CONFIGURED_UNVERIFIED
+    else:
+        policy_hook_label = CoverageLabel.UNSUPPORTED
 
     rows = [
         StatusRow(
@@ -53,7 +60,7 @@ def file_hook_status_rows(
         StatusRow(
             capability="PreToolUse policy hook",
             agent=CoverageLabel.ADVISORY,
-            hook=CoverageLabel.CONFIGURED_UNVERIFIED if hook_present else CoverageLabel.UNSUPPORTED,
+            hook=policy_hook_label,
             os_enforced=CoverageLabel.UNSUPPORTED,
             detail=hook_detail if hook_present else "no Scope PreToolUse hook",
             adapter=aid,
