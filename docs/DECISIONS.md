@@ -371,3 +371,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Live Mac reinstall of `beqaks/tap/scope-guard` after D052 failed: `ModuleNotFoundError: No module named 'pydantic'`. Formula resources shipped `typer-0.29.3`, which hard-requires `pydantic>=2.5.3`, while D052 removed pydantic/pydantic-core resources to avoid pulling Rust/LLVM for `pydantic-core` sdists.
 - **Decision:** Cap CLI dep at `typer>=0.12,<0.29` in `pyproject.toml` and lock the Homebrew formula resource to **typer 0.28.0** (last release without a pydantic hard dep; still pure-Python + rich/shellingham/annotated-doc). Do **not** reintroduce pydantic into the formula. Add a packaging regression test so formula/pyproject cannot drift back to typer ≥0.29 without noticing.
 - **Date:** 2026-12-04
+
+## D065 — Managed hook files are owner-read-only
+
+- **Context:** Live Mac verification (2026-12-04): Claude Code with `bypassPermissions` ran `python3 -c 'Path.home().joinpath(chr(46)+"cursor","hooks.json").write_text("HACKED")'`. Hook policy (`shell.sensitive_path`) missed it — same class as the D061 hex/`printf` limitation (no shell AST). `~/.cursor/hooks.json` was overwritten; restored from harness backup.
+- **Decision:** After Scope writes **Scope-owned** hook configs (Cursor `hooks.json` / `sandbox.json` / `permissions.json`, Codex `hooks.json`, Copilot/Kiro `scope-guard.json`), chmod them **0444**. Unlock (`0600`) only inside Scope apply/rollback/restore paths. Doctor gains `cursor_hooks_readonly`. Merged user settings (Claude/Gemini) stay writable. Residual: attacker who can also `chmod` via indirection, or OS wrap off — document in REDTEAM; prefer `scope run` / Seatbelt for high assurance.
+- **Date:** 2026-12-04

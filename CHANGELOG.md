@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Fixed
+- **Managed hook immutability (D065):** Scope-owned hook configs
+  (Cursor/Codex/Copilot/Kiro) are written **0444** so string-scan bypasses
+  (`chr(46)+"cursor"`, hex/`printf`) cannot clobber them without a prior
+  `chmod`. Live Mac: Claude `bypassPermissions` had overwritten
+  `~/.cursor/hooks.json` via that gap; doctor checks `cursor_hooks_readonly`.
 - **Homebrew CLI boot (D064):** pin `typer>=0.12,<0.29` and formula resource
   to typer **0.28.0**. Typer 0.29+ hard-requires pydantic; after D052 dropped
   pydantic from formula resources, `scope` crashed with

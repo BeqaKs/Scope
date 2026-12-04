@@ -30,6 +30,12 @@ pytestmark = [pytest.mark.scenario]
 runner = CliRunner()
 
 
+def _unlock(path: Path) -> None:
+    """D065: Scope-owned hook configs are 0444; tests must chmod before edits."""
+    if path.is_file():
+        path.chmod(path.stat().st_mode | 0o600)
+
+
 def _env(home: Path, paths) -> dict[str, str]:
     return {
         "HOME": str(home),
@@ -357,6 +363,7 @@ def test_uninstall_keeps_user_edits_and_foreign_config(
     assert _setup(agent, ws).exit_code == 0
     doc = json.loads(cfg.read_text(encoding="utf-8"))
     doc["userAddedAfterSetup"] = True
+    _unlock(cfg)
     cfg.write_text(json.dumps(doc), encoding="utf-8")
 
     u = runner.invoke(app, ["uninstall", "--adapter", agent.cli, "-y"])
@@ -389,6 +396,7 @@ def test_rollback_conflict_then_force(fake_home: Path, ws: Path, agent: Agent) -
     agent.seed(fake_home)
     assert _setup(agent, ws).exit_code == 0
     cfg = agent.config(fake_home)
+    _unlock(cfg)
     cfg.write_text(cfg.read_text(encoding="utf-8") + "\n# user edit\n", encoding="utf-8")
     blocked = runner.invoke(app, ["rollback", "--adapter", agent.cli])
     assert blocked.exit_code == 2
@@ -427,6 +435,7 @@ def test_tamper_hook_config_detected(fake_home: Path, ws: Path, agent: Agent) ->
     paths = scope_paths()
     cfg = agent.config(fake_home)
     text = cfg.read_text(encoding="utf-8")
+    _unlock(cfg)
     cfg.write_text(text.replace(agent.launcher, "evil_hook"), encoding="utf-8")
     bad = check_integrity(paths)
     assert not bad.ok
@@ -642,7 +651,11 @@ def test_setup_all_installs_every_adapter(fake_home: Path, ws: Path) -> None:
     assert load_state(scope_paths()) is None
 
 
-def test_init_yes_installs_only_detected_file_hook_agents(fake_home: Path) -> None:
+def test_init_yes_installs_only_detected_file_hook_agents(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Detect uses PATH for CLI presence; isolate from host agent CLIs (Beqa Mac).
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
     (fake_home / ".gemini").mkdir()
     r = runner.invoke(app, ["init", "-y", "--no-bar"])
     assert r.exit_code == 0, r.stdout + (r.stderr or "")
@@ -652,7 +665,10 @@ def test_init_yes_installs_only_detected_file_hook_agents(fake_home: Path) -> No
     assert not (fake_home / ".kiro").exists()
 
 
-def test_empty_machine_init_does_not_create_file_hook_dirs(fake_home: Path) -> None:
+def test_empty_machine_init_does_not_create_file_hook_dirs(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
     r = runner.invoke(app, ["init", "-y", "--no-bar"])
     assert r.exit_code == 0, r.stdout + (r.stderr or "")
     for name in (".kiro", ".gemini", ".copilot", ".cline"):
