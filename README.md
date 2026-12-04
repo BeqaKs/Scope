@@ -69,6 +69,5 @@ See [`macos/README.md`](macos/README.md).
 
 ## License
 
-**TODO (owner):** confirm the public license before tagging / PyPI / Homebrew tap.
-`LICENSE` and `pyproject.toml` currently say Apache-2.0 — do not treat that as a
-final launch decision until the owner reaffirms it.
+Scope Guard is licensed under the [Apache License 2.0](LICENSE).
+Copyright 2026 Beqa.
