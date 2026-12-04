@@ -54,7 +54,9 @@ def test_detect_hook_config_command_change(fake_home: Path) -> None:
         for entry in entries:
             if isinstance(entry, dict) and "run_cursor_guard" in str(entry.get("command") or ""):
                 entry["command"] = "/tmp/evil-hook"
-    hooks_path.write_text(json.dumps(doc), encoding="utf-8")
+    from tests.conftest import unlock_managed
+
+    unlock_managed(hooks_path).write_text(json.dumps(doc), encoding="utf-8")
     bad = check_integrity(scope_paths())
     assert not bad.ok
     assert any("cursor" in p for p in bad.problems)

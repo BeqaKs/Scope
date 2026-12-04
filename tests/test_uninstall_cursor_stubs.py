@@ -58,7 +58,10 @@ def test_uninstall_cursor_leaves_stub_after_runtime_gone(fake_home: Path) -> Non
             ]
         },
     }
-    (fake_home / ".cursor" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
+    hooks_path = fake_home / ".cursor" / "hooks.json"
+    if hooks_path.is_file():
+        hooks_path.chmod(hooks_path.stat().st_mode | 0o600)
+    hooks_path.write_text(json.dumps(hooks), encoding="utf-8")
 
     restored = uninstall_cursor(paths, restore=True)
     assert isinstance(restored, list)

@@ -313,6 +313,25 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
                     f"ok: {detail}" if ok else detail,
                 )
             )
+            from scope.hardening.managed_files import managed_writable_problem
+
+            hooks_path = detect_cursor(paths).user_dir / "hooks.json"
+            writable = managed_writable_problem(hooks_path)
+            checks.append(
+                DoctorCheck(
+                    "cursor_hooks_readonly",
+                    (
+                        CoverageLabel.FAILED
+                        if writable
+                        else CoverageLabel.CONFIGURED_UNVERIFIED
+                    ),
+                    (
+                        writable
+                        if writable
+                        else "ok: hooks.json owner-read-only (D065)"
+                    ),
+                )
+            )
         else:
             checks.append(
                 DoctorCheck(
