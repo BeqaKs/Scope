@@ -22,7 +22,7 @@ uv pip install -e ".[dev]"
 # Targeted (preferred while iterating)
 python -m pytest tests/scenarios/launch/ tests/test_phase25_adapters.py -q
 
-# Full suite (also runs in CI on ubuntu + macos)
+# Full suite (ubuntu always in CI; macos when path-gated / on main)
 python -m pytest -q
 
 # Lint (ruff — D059)
@@ -30,7 +30,7 @@ ruff check src tests
 ruff format --check src tests
 ```
 
-CI: [`.github/workflows/test.yml`](.github/workflows/test.yml) — pytest only (no Swift).
+CI: [`.github/workflows/test.yml`](.github/workflows/test.yml) — ubuntu ruff + pytest on every code PR; macOS pytest + packaging when relevant paths change (or on `main` / `workflow_dispatch`). Docs-only changes skip CI. No Swift in Actions. Policy: [`docs/RELEASING.md`](docs/RELEASING.md) § CI policy (D073).
 
 ## Scenarios
 
