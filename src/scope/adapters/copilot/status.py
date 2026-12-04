@@ -22,6 +22,8 @@ def copilot_status_rows(paths: ScopePaths) -> list[StatusRow]:
         cli_path=str(layout.cli_path) if layout.cli_path else None,
         hook_detail=(
             "preToolUse in ~/.copilot/hooks/scope-guard.json (deny, exit 2); "
-            "configured-unverified until a live Copilot session confirms"
+            "live-verified on macOS 2026-12-04 (CLI allow + launcher deny; "
+            "see docs/VERIFICATION_LOG.md)"
         ),
+        policy_hook_verified=True,
     )
