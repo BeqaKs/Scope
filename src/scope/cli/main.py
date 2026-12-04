@@ -17,6 +17,7 @@ from scope.adapters.base import (
 )
 from scope.adapters.cursor.apply import rollback_to_original, uninstall_cursor
 from scope.adapters.cursor.detect import detect_cursor
+from scope.cli.rules_cmd import register as register_rules_cmd
 from scope.config.paths import ScopePaths, scope_paths
 from scope.config.profiles import DEFAULT_PROFILE, ProfileName, get_profile, list_profiles
 from scope.config.state import load_state
@@ -30,6 +31,7 @@ app = typer.Typer(
 )
 
 install_error_formatter()
+register_rules_cmd(app)
 
 
 def _paths():

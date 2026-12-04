@@ -66,6 +66,8 @@ def _log_decision(
             or result.get("rule_id") == "shell.require_scope_run",
             "cursor_workspace_fields": _redacted_workspace_fields(payload),
         }
+        if result.get("rule_name"):
+            kwargs["rule_name"] = result.get("rule_name")
         if workspace_source:
             kwargs["workspace_source"] = workspace_source
         ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(

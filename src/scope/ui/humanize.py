@@ -9,6 +9,8 @@ RULE_PHRASES: dict[str, str] = {
     "fs.write_outside_workspace": "write outside workspace",
     "shell.write_outside_workspace": "shell write outside workspace",
     "fs.protected": "read of protected file",
+    "fs.custom_protected": "access to custom protected path",
+    "fs.custom_warn": "access to custom warn path",
     "fs.env_outside_workspace": "read of .env outside workspace",
     "fs.login_rc_readonly": "edit of shell startup file",
     "shell.sensitive_path": "shell read of credentials",
@@ -115,6 +117,10 @@ def event_title(event: dict[str, Any]) -> str:
     if rule in {"protection_inactive", "hook.inactive"}:
         return "Protection inactive"
     verb = {"deny": "Blocked", "ask": "Flagged"}.get(_outcome(event), "Allowed")
+    rule_name = str(event.get("rule_name") or "").strip()
+    if rule in {"fs.custom_protected", "fs.custom_warn"} and rule_name:
+        label = "warn path" if rule == "fs.custom_warn" else "protected path"
+        return f"{verb} {label} ({rule_name})"
     if rule == "fs.protected":
         is_write = _kind(event) == "write"
         if _is_ssh_key(str(event.get("path") or "") or None):

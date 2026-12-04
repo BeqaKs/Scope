@@ -43,6 +43,8 @@ Base level when the event carries this `rule_id`. Outcomes narrow or bump as not
 | `workspace.unsafe` | `medium` | `harmless` | `medium` | D027 HOME/`/` refuse |
 | `fs.env_outside_workspace` | `high` | `high`† | `high` | Secrets-shaped |
 | `fs.protected` | `high` | `high`† | `high` | `~/.ssh`, keychains, cloud creds, … |
+| `fs.custom_protected` | `high` | `high`† | `high` | User/repo `[[protect]]` with `action = "block"` |
+| `fs.custom_warn` | `medium` | `medium`† | `medium` | User/repo protect with `action = "warn"` (allow + notify) |
 | `shell.sensitive_path` | `high` | `high`† | `high` | |
 | `shell.sensitive_marker` | `high` | `high`† | `high` | |
 | `os.sandbox_deny` | `high` | — | — | OS wrap blocked |

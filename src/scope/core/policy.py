@@ -39,6 +39,8 @@ AGENT_CONFIG_PROTECTED_RELATIVE = (
     ".gemini/settings.json",
     ".copilot/hooks/scope-guard.json",
     ".kiro/hooks/scope-guard.json",
+    # Custom protect rules — agents must not loosen them (D069).
+    ".scope/rules.toml",
 )
 
 LOGIN_RC_NAMES = (
@@ -81,6 +83,7 @@ SENSITIVE_SHELL_RE = re.compile(
     r"\.clinerules/hooks|"
     r"\.devin/hooks\.v1\.json|"
     r"(~|/|\$HOME|\$\{HOME\})/\.scope|"
+    r"(?:^|[\s;|&\"'=])\.scope\.toml(?:/|[\s\"';|&]|$)|"
     r"id_rsa|id_ed25519|Library/Keychains"
 )
 
@@ -339,6 +342,40 @@ def path_aliases_protected_inode(path: Path, *, home: Path, workspace: Path) -> 
     return (st.st_dev, st.st_ino) in index
 
 
+def _op_for_action(kind: ActionKind) -> str:
+    if kind == ActionKind.READ_FILE:
+        return "read"
+    if kind == ActionKind.WRITE_FILE:
+        return "write"
+    if kind == ActionKind.SHELL:
+        return "shell"
+    return "read"
+
+
+def _decision_from_custom_match(hit: object) -> Decision:
+    from scope.config.rules import RULE_ID_BLOCK, RULE_ID_WARN, RuleMatch
+
+    assert isinstance(hit, RuleMatch)
+    rule = hit.rule
+    if rule.action == "block":
+        return Decision(
+            effect=Effect.DENY,
+            reason=f"custom protected path ({rule.name}): {hit.path}",
+            rule_id=RULE_ID_BLOCK,
+            evidence=EvidenceKind.INFERRED,
+            permission="deny",
+            rule_name=rule.name,
+        )
+    return Decision(
+        effect=Effect.ALLOW,
+        reason=f"custom warn path ({rule.name}): {hit.path}",
+        rule_id=RULE_ID_WARN,
+        evidence=EvidenceKind.INFERRED,
+        permission="allow",
+        rule_name=rule.name,
+    )
+
+
 def decide(action: Action, profile: Profile | ProfileName | str | None = None) -> Decision:
     """Return an allow/deny decision. Never returns ask (D015)."""
     if profile is None:
@@ -351,10 +388,31 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
     workspace = action.workspace.expanduser().resolve()
     home = action.home.expanduser().resolve()
 
+    from scope.config.rules import (
+        is_rules_config_path,
+        load_effective_rules,
+        match_path,
+        shell_mentions_custom_rule,
+    )
+
+    custom = load_effective_rules(home=home, workspace=workspace)
+    warn_pending: Decision | None = None
+
     if action.path:
         target = _resolve(Path(action.path))
 
         if action.kind in {ActionKind.READ_FILE, ActionKind.WRITE_FILE, ActionKind.OTHER}:
+            # Agents must not rewrite Scope rules files (D069).
+            if action.kind == ActionKind.WRITE_FILE and is_rules_config_path(
+                target, home=home, workspace=workspace
+            ):
+                return Decision(
+                    effect=Effect.DENY,
+                    reason=f"protected path: {target}",
+                    rule_id="fs.protected",
+                    evidence=EvidenceKind.INFERRED,
+                    permission="deny",
+                )
             if _path_is_protected(target, home, prof) or path_aliases_protected_inode(
                 target, home=home, workspace=workspace
             ):
@@ -395,6 +453,14 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                         permission="deny",
                     )
 
+            op = _op_for_action(action.kind)  # type: ignore[arg-type]
+            hit = match_path(target, custom.rules, home=home, op=op)  # type: ignore[arg-type]
+            if hit is not None:
+                custom_decision = _decision_from_custom_match(hit)
+                if custom_decision.effect == Effect.DENY:
+                    return custom_decision
+                warn_pending = custom_decision
+
     if action.kind == ActionKind.SHELL and action.command:
         cmd = action.command
         # Mask ~/.scope/bin/scope wrap invokes; still deny other .scope paths.
@@ -419,6 +485,14 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                 evidence=EvidenceKind.INFERRED,
                 permission="deny",
             )
+        custom_shell = shell_mentions_custom_rule(
+            cmd, custom.rules, home=home, workspace=workspace
+        )
+        if custom_shell is not None:
+            custom_decision = _decision_from_custom_match(custom_shell)
+            if custom_decision.effect == Effect.DENY:
+                return custom_decision
+            warn_pending = custom_decision
         for marker in prof.sensitive_markers:
             if marker and marker in scan_cmd:
                 return Decision(
@@ -465,6 +539,9 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
             evidence=EvidenceKind.INFERRED,
             permission="deny",
         )
+
+    if warn_pending is not None:
+        return warn_pending
 
     return Decision(
         effect=Effect.ALLOW,

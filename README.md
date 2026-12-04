@@ -37,8 +37,12 @@ scope status                 # shield / agents / recent activity
 scope doctor                 # install health
 scope activity --min-severity medium
 scope watch                  # live TUI (pip install 'scope-guard[watch]')
+scope protect '~/Clients/**' --name 'Client files'   # custom block rules
+scope rules                  # list built-in + global + repo rules
 scope uninstall -y           # remove hooks (leaves allow stubs so agents keep working)
 ```
+
+Custom folders: [`docs/RULES.md`](docs/RULES.md) (`~/.scope/rules.toml` + repo `.scope.toml`).
 
 ## Screenshots
 

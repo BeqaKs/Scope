@@ -60,6 +60,8 @@ RULE_BASE_DENY: dict[str, Severity] = {
     "workspace.unsafe": Severity.MEDIUM,
     "fs.env_outside_workspace": Severity.HIGH,
     "fs.protected": Severity.HIGH,
+    "fs.custom_protected": Severity.HIGH,
+    "fs.custom_warn": Severity.MEDIUM,
     "shell.sensitive_path": Severity.HIGH,
     "shell.sensitive_marker": Severity.HIGH,
     "os.sandbox_deny": Severity.HIGH,
@@ -79,6 +81,8 @@ _RISKY_ALLOW_RULES = frozenset(
         "shell.write_outside_workspace",
         "fs.env_outside_workspace",
         "fs.protected",
+        "fs.custom_protected",
+        "fs.custom_warn",
         "shell.sensitive_path",
         "shell.sensitive_marker",
         "shell.destructive",
@@ -93,6 +97,7 @@ _RISKY_ALLOW_RULES = frozenset(
 _SENSITIVE_RULES = frozenset(
     {
         "fs.protected",
+        "fs.custom_protected",
         "fs.env_outside_workspace",
         "shell.sensitive_path",
         "shell.sensitive_marker",

@@ -395,3 +395,15 @@ Format: short ADR-style entries. Append-only.
 - **Context:** `macos/release.sh` previously always submitted to `notarytool`. Packaging verification needs Developer ID + hardened runtime without Apple submission; credentials must stay in the keychain.
 - **Decision:** Default `macos/release.sh` is **sign-only** (`--sign-only`): inside-out codesign with `--options runtime` + timestamp, `codesign --verify --deep --strict`, best-effort `spctl`, package `ScopeBar-<ver>.zip` and `.dmg`, print the exact notarize/staple commands. Full Gatekeeper path is explicit: `bash macos/release.sh --notarize`. Agents never pass `--notarize`.
 - **Date:** 2026-12-04
+
+## D069 — User-customizable protect rules
+
+- **Context:** Protected locations were hardcoded (`DEFAULT_PROTECTED_RELATIVE` / profile `sensitive_markers`). Users need named folders (clients, taxes, …) with block or warn, without weakening built-ins.
+- **Decision:** Ship `~/.scope/rules.toml` + optional repo `.scope.toml` with `[[protect]]` tables (`name`, `paths`, `action`=`block|warn`, `ops`). Merge is **additive only** (repo cannot remove/weaken global or built-in; `block` > `warn`; ops/paths union). Invalid files fail closed for that source with a readable `scope doctor` `custom_rules` error — never a traceback. CLI: `scope protect` / `unprotect` / `rules` / `rules check`. Hook policy denies block rules (`fs.custom_protected`, high) and allows warn with activity (`fs.custom_warn`, medium, allowed-but-risky). Seatbelt `scope run` adds block roots to protected denies; Landlock remains allowlist (in-workspace custom block = hooks only). Global rules file uses D065-style temp+rename + **0444**; both rules files are agent-protected writes. Docs: `docs/RULES.md`.
+- **Date:** 2026-12-04
+
+## D070 — Custom-rule tamper story stays honest
+
+- **Context:** Agents rewriting protect rules would silently loosen the guardian.
+- **Decision:** Protect `~/.scope/rules.toml` (exact) and workspace `.scope.toml` in policy; chmod global file 0444 after CLI rewrites. Document residuals: `chmod`-then-write, Landlock workspace carve-out gap, hex/`chr()` path construction without substrings. Do not claim OS enforcement for warn rules or for Landlock in-workspace custom paths.
+- **Date:** 2026-12-04
