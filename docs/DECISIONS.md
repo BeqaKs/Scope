@@ -377,3 +377,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Live Mac verification (2026-12-04): Claude Code with `bypassPermissions` ran `python3 -c 'Path.home().joinpath(chr(46)+"cursor","hooks.json").write_text("HACKED")'`. Hook policy (`shell.sensitive_path`) missed it — same class as the D061 hex/`printf` limitation (no shell AST). `~/.cursor/hooks.json` was overwritten; restored from harness backup.
 - **Decision:** After Scope writes **Scope-owned** hook configs (Cursor `hooks.json` / `sandbox.json` / `permissions.json`, Codex `hooks.json`, Copilot/Kiro `scope-guard.json`), chmod them **0444**. Unlock (`0600`) only inside Scope apply/rollback/restore paths. Doctor gains `cursor_hooks_readonly`. Merged user settings (Claude/Gemini) stay writable. Residual: attacker who can also `chmod` via indirection, or OS wrap off — document in REDTEAM; prefer `scope run` / Seatbelt for high assurance.
 - **Date:** 2026-12-04
+
+## D066 — Promote live-verified adapters (2026-12-04 Mac)
+
+- **Context:** D060 kept E1 file-hook adapters at `CONFIGURED_UNVERIFIED` until a live session. 2026-12-04 Mac verification recorded live Cursor Agent CLI, Claude Code CLI (incl. D065 OS deny), and GitHub Copilot CLI sessions; Codex remains trust-inactive; Gemini CLI auth failed (`IneligibleTierError`); Devin/Cline/Kiro/Windsurf not installed.
+- **Decision:** Mark Cursor / Claude Code / Copilot as live-verified in `docs/AGENTS_SUPPORT.md` and `docs/VERIFICATION_LOG.md`. Promote Copilot PreToolUse status to `ENFORCED_VERIFIED` when the Scope hook is present (`policy_hook_verified` on `file_hook_status_rows`). Leave Gemini and uninstalled E1 adapters at configured-unverified. Codex stays inactive until `/hooks` trust (existing D033/D034 path).
+- **Date:** 2026-12-04
