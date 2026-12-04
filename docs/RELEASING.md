@@ -1,0 +1,106 @@
+# Releasing Scope Guard
+
+**Single version source of truth:** `pyproject.toml` → `project.version` (currently `1.0.0rc1`).  
+CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`, Homebrew cask `version`, and git tag `v*` must all match.
+
+**Agents never publish.** No git tags, GitHub Releases, tap pushes, PyPI uploads, or Apple notary submits unless Beqa runs them explicitly.
+
+## One command (local prepare)
+
+```bash
+# Default: dry-run — build sdist/wheel, sign ScopeBar, print sha256s + checklist
+bash scripts/release.sh --dry-run
+
+# Or via Make:
+make release-dry-run
+
+# Write computed ScopeBar zip sha256 into packaging/homebrew/Casks/scope-bar.rb
+bash scripts/release.sh --prepare
+```
+
+`--publish` is refused unless `SCOPE_ALLOW_PUBLISH=1`. Even then the script **does not** tag, upload, or push — it only finishes local builds and prints the human checklist.
+
+## What the release script does
+
+| Step | dry-run | prepare | publish (+ env) |
+| --- | --- | --- | --- |
+| `python -m build` + `twine check` | yes | yes | yes |
+| Fresh venv wheel smoke (`scope --help`, `scope doctor` with fake `HOME`) | yes | yes | yes |
+| `macos/release.sh --sign-only` (Developer ID, hardened runtime, zip+dmg) | yes (macOS) | yes | yes |
+| Update in-repo cask `sha256` / formula tag URL | no | yes | yes |
+| `brew style` + `brew audit --strict --new` on a throwaway tap | yes | yes | yes |
+| Git tag / GH Release / tap push / PyPI / notary | **never** | **never** | **never** (checklist only) |
+
+## Publish checklist (Beqa)
+
+1. CI green on `main` (ruff, pytest ubuntu+macos, packaging job).
+2. Cut tag `v1.0.0rc1` (or next version) on `BeqaKs/Scope`.
+3. Attach `macos/dist/ScopeBar-<version>.zip` to the GitHub Release.
+4. Formula tarball sha256 (exists only after the tag):
+   ```bash
+   bash scripts/homebrew_update_formula.sh v1.0.0rc1 packaging/homebrew/Formula/scope-guard.rb
+   ```
+5. Notarize when Gatekeeper-clean downloads are required:
+   ```bash
+   bash macos/release.sh --notarize
+   ```
+   Then re-attach the stapled zip and refresh the cask `sha256`.
+6. Copy `packaging/homebrew/Formula/` + `Casks/` into `BeqaKs/homebrew-tap` and push **that** repo (keep private until launch).
+7. Tag push runs `.github/workflows/release.yml` → TestPyPI for `rc` tags, PyPI for final tags (Trusted Publishing).
+8. Smoke: `brew install --cask beqaks/tap/scope-bar && scope init && scope doctor`.
+
+## ScopeBar signing
+
+| Mode | Command | Notary |
+| --- | --- | --- |
+| Default / packaging | `bash macos/release.sh` or `--sign-only` | **Does not submit** |
+| Full Gatekeeper | `bash macos/release.sh --notarize` | Submits via keychain profile `scope-notary` |
+
+Identity default: `Developer ID Application: Beqa Ksovreli (G7ZW265P54)`.  
+Verify:
+
+```bash
+codesign --verify --deep --strict --verbose=2 macos/dist/ScopeBar.app
+spctl -a -vvv -t exec macos/dist/ScopeBar.app
+```
+
+`spctl` acceptance with `source=Notarized Developer ID` requires staple after notarization. Sign-only builds may show `Unnotarized Developer ID` — expected.
+
+Exact notarize commands (also printed by `--sign-only`):
+
+```bash
+ditto -c -k --keepParent macos/dist/ScopeBar.app macos/dist/ScopeBar-submit.zip
+xcrun notarytool submit macos/dist/ScopeBar-submit.zip \
+  --keychain-profile scope-notary \
+  --wait
+xcrun stapler staple macos/dist/ScopeBar.app
+xcrun stapler validate macos/dist/ScopeBar.app
+ditto -c -k --keepParent macos/dist/ScopeBar.app macos/dist/ScopeBar-1.0.0rc1.zip
+```
+
+Credentials stay in Beqa’s login keychain — never print or commit them.
+
+## Homebrew local smoke (no public tap)
+
+```bash
+# Throwaway tap + isolated appdir; restores beqaks/tap afterward
+bash packaging/homebrew/test-local.sh
+```
+
+`brew style` must be clean. `brew audit --strict --new` against placeholder GitHub URLs will report **expected** failures while the repo is private / the tag+Release do not exist yet:
+
+- homepage / source / binary URL HTTP 404
+- “GitHub repository not notable enough”
+- (local `file://` smoke only) “Use `sha256 :no_check` when URL is unversioned”
+
+Those clear after the repo is public and `v*` + Release assets exist. Do not “fix” them by weakening the formula/cask.
+
+Canonical formula/cask sources: `packaging/homebrew/`. See `docs/design/DISTRIBUTION.md` and `docs/INSTALL.md`.
+
+## Version bump
+
+1. Edit `pyproject.toml` `version`.
+2. Add a `CHANGELOG.md` section.
+3. Re-run `bash scripts/release.sh --prepare`.
+4. Open PR; merge when CI is green.
+5. Beqa cuts the tag when ready to publish.

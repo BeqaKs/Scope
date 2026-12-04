@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Developer ID sign + notarize + staple ScopeBar.app (Beqa's Mac only).
+# Developer ID sign ScopeBar.app (hardened runtime). Notarization is opt-in.
 # Credentials live in the login keychain — never printed or committed.
+#
+# Usage:
+#   bash macos/release.sh              # sign + zip/dmg only (default; no Apple submit)
+#   bash macos/release.sh --sign-only  # same as default
+#   bash macos/release.sh --notarize   # sign + notarytool submit + staple (Beqa only)
 #
 # Env (optional):
 #   SCOPE_SIGN_IDENTITY      default: Developer ID Application: Beqa Ksovreli (G7ZW265P54)
@@ -19,8 +24,22 @@ ENTITLEMENTS="$ROOT/ScopeBar.entitlements"
 IDENTITY="${SCOPE_SIGN_IDENTITY:-Developer ID Application: Beqa Ksovreli (G7ZW265P54)}"
 NOTARY_PROFILE="${SCOPE_NOTARY_PROFILE:-scope-notary}"
 EXISTING_SUB="${SCOPE_NOTARY_SUBMISSION:-}"
+DO_NOTARIZE=0
 
 die() { echo "error: $*" >&2; exit 1; }
+
+usage() {
+  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    --notarize) DO_NOTARIZE=1 ;;
+    --sign-only) DO_NOTARIZE=0 ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown argument: $arg (use --sign-only or --notarize)" ;;
+  esac
+done
 
 [[ -f "$ENTITLEMENTS" ]] || die "missing entitlements at $ENTITLEMENTS"
 
@@ -62,35 +81,84 @@ wait_for_notary() {
   done
 }
 
-staple_and_verify() {
-  local version zip_out sha
-  version="$(
-    /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null \
-      || die "could not read CFBundleShortVersionString"
-  )"
+package_artifacts() {
+  local version="$1"
+  local zip_out dmg_out sha_zip sha_dmg
   zip_out="$DIST/ScopeBar-${version}.zip"
+  dmg_out="$DIST/ScopeBar-${version}.dmg"
 
-  echo "Stapling…"
-  xcrun stapler staple "$APP"
-
-  echo "=== codesign --verify ==="
-  codesign --verify --deep --strict --verbose=2 "$APP"
-
-  echo "=== spctl -a -vvv -t exec ==="
-  spctl -a -vvv -t exec "$APP"
-
-  echo "=== stapler validate ==="
-  xcrun stapler validate "$APP"
-
-  echo "Writing stapled zip: $zip_out"
+  echo "Writing zip: $zip_out"
   rm -f "$zip_out"
   ditto -c -k --keepParent "$APP" "$zip_out"
   rm -f "$DIST/ScopeBar-submit.zip"
 
-  sha="$(shasum -a 256 "$zip_out" | awk '{print $1}')"
+  echo "Writing dmg: $dmg_out"
+  rm -f "$dmg_out"
+  # UDZO compressed read-only image; volume name matches the product.
+  hdiutil create \
+    -volname "Scope Guard" \
+    -srcfolder "$APP" \
+    -ov -format UDZO \
+    "$dmg_out" >/dev/null
+
+  sha_zip="$(shasum -a 256 "$zip_out" | awk '{print $1}')"
+  sha_dmg="$(shasum -a 256 "$dmg_out" | awk '{print $1}')"
   echo "=== artifact ==="
   echo "zip: $zip_out"
-  echo "sha256: $sha"
+  echo "zip sha256: $sha_zip"
+  echo "dmg: $dmg_out"
+  echo "dmg sha256: $sha_dmg"
+}
+
+verify_signed() {
+  echo "=== codesign --verify --deep --strict ==="
+  codesign --verify --deep --strict --verbose=2 "$APP"
+
+  echo "=== spctl -a -vvv -t exec ==="
+  # Without a stapled notarization ticket this often fails with
+  # "Unnotarized Developer ID" — that is expected for --sign-only.
+  if spctl -a -vvv -t exec "$APP"; then
+    echo "spctl: accepted"
+  else
+    echo "spctl: not accepted yet (expected until notarized + stapled)" >&2
+  fi
+}
+
+print_notarize_commands() {
+  local version="$1"
+  local zip_submit="$DIST/ScopeBar-submit.zip"
+  cat <<EOF
+
+=== notarize later (Beqa only; not run by default) ===
+# Re-zip the signed app (or reuse ScopeBar-${version}.zip):
+ditto -c -k --keepParent "$APP" "$zip_submit"
+xcrun notarytool submit "$zip_submit" \\
+  --keychain-profile "${NOTARY_PROFILE}" \\
+  --wait
+xcrun stapler staple "$APP"
+xcrun stapler validate "$APP"
+# Then re-package stapled app:
+ditto -c -k --keepParent "$APP" "$DIST/ScopeBar-${version}.zip"
+# Or: bash macos/release.sh --notarize
+EOF
+}
+
+staple_and_verify() {
+  local version
+  version="$(
+    /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null \
+      || die "could not read CFBundleShortVersionString"
+  )"
+
+  echo "Stapling…"
+  xcrun stapler staple "$APP"
+
+  verify_signed
+
+  echo "=== stapler validate ==="
+  xcrun stapler validate "$APP"
+
+  package_artifacts "$version"
   echo "Done. Install manually if desired — this script does not copy to ~/Applications."
 }
 
@@ -118,7 +186,12 @@ ZIP_SUBMIT="$DIST/ScopeBar-submit.zip"
 
 echo "Release: version=${VERSION}"
 echo "Signing identity: ${IDENTITY}"
-echo "Notary profile: ${NOTARY_PROFILE}"
+if [[ "$DO_NOTARIZE" -eq 1 ]]; then
+  echo "Mode: notarize (will submit to Apple)"
+  echo "Notary profile: ${NOTARY_PROFILE}"
+else
+  echo "Mode: sign-only (no notary submit)"
+fi
 
 # --- strip quarantine / leftover xattrs that confuse Gatekeeper ---
 xattr -cr "$APP" 2>/dev/null || true
@@ -160,8 +233,16 @@ sign_one "$APP"
 echo "codesign -dv (summary)..."
 codesign -dv --verbose=2 "$APP" 2>&1 | sed -n '1,25p'
 
+if [[ "$DO_NOTARIZE" -eq 0 ]]; then
+  verify_signed
+  package_artifacts "$VERSION"
+  print_notarize_commands "$VERSION"
+  echo "Done (sign-only). No notary submission."
+  exit 0
+fi
+
 # --- zip for notary ---
-rm -f "$ZIP_SUBMIT" "$DIST/ScopeBar-${VERSION}.zip"
+rm -f "$ZIP_SUBMIT" "$DIST/ScopeBar-${VERSION}.zip" "$DIST/ScopeBar-${VERSION}.dmg"
 echo "Zipping for notarization: $ZIP_SUBMIT"
 ditto -c -k --keepParent "$APP" "$ZIP_SUBMIT"
 
