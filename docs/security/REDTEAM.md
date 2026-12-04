@@ -40,7 +40,7 @@ owner machine. Complements [`THREAT_MODEL.md`](THREAT_MODEL.md).
 
 | Gap | Why it remains | Mitigation elsewhere |
 | --- | --- | --- |
-| Hex/`printf`/`xxd`-built paths with **no** sensitive substring in the command text | Hook policy is string/token based; no shell AST or runtime expansion | OS wrap (Seatbelt/Landlock) when enabled; MCP proxy design (D058) |
+| Hex/`printf`/`xxd`/`chr()`-built paths with **no** sensitive substring in the command text | Hook policy is string/token based; no shell AST or runtime expansion. **Live-confirmed 2026-12-04** on Beqa Mac: Claude `bypassPermissions` wrote `~/.cursor/hooks.json` via `chr(46)+"cursor"` | **D065:** Scope-owned hook files are **0444** after apply (OS denies write without `chmod`); OS wrap (Seatbelt/Landlock) when enabled; MCP proxy design (D058) |
 | Unicode homoglyphs (e.g. Cyrillic `ѕ` in `~/.ѕsh`) without `id_rsa` / other markers | Regex matches Latin path components | Preflight / doctor cannot invent the real path; document for users |
 | Env-only indirection where the expanded path never appears in argv text | Same AST gap | Prefer OS sandbox for high-assurance profiles |
 | Provider skips hooks / YOLO / Disable Hooks UI | Out of Scope control plane | Doctor + status honesty; D051 stubs never brick the agent |

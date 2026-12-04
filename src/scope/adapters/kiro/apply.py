@@ -17,6 +17,7 @@ from scope.adapters.kiro.detect import detect_kiro
 from scope.adapters.kiro.merge import extract_commands, render_hooks_file, strip
 from scope.config.paths import ScopePaths
 from scope.config.profiles import ProfileName
+from scope.hardening.managed_files import MANAGED_READONLY_MODE
 
 DISPLAY_NAME = "Kiro"
 
@@ -66,7 +67,7 @@ def apply_kiro_profile(
         SPEC,
         profile_name,
         user_dir=layout.user_dir,
-        targets=[HookTarget(layout.hooks_path, render_hooks_file)],
+        targets=[HookTarget(layout.hooks_path, render_hooks_file, mode=MANAGED_READONLY_MODE)],
         wrap_shell=wrap_shell,
         rebuild_runtime=rebuild_runtime,
         create_config_dir=create_config_dir,

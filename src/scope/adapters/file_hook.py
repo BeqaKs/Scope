@@ -244,9 +244,12 @@ def apply_file_hook(
     if safe_hook_command(launcher) != command:
         raise RuntimeError("launcher path changed while installing hooks")
 
+    from scope.hardening.managed_files import unlock_for_write
+
     written: list[Path] = []
     for target, new_text, _existing in rendered:
         target.path.parent.mkdir(parents=True, exist_ok=True)
+        unlock_for_write(target.path)
         target.path.write_text(new_text, encoding="utf-8")
         if target.mode is not None:
             target.path.chmod(target.mode)
@@ -303,6 +306,8 @@ def apply_file_hook(
 
 
 def _strip_managed(spec: FileHookSpec, managed: list[str], *, skip: set[str]) -> list[str]:
+    from scope.hardening.managed_files import unlock_for_write
+
     changed: list[str] = []
     for raw in managed:
         if raw in skip:
@@ -316,10 +321,18 @@ def _strip_managed(spec: FileHookSpec, managed: list[str], *, skip: set[str]) ->
         except (OSError, ValueError):
             continue
         if stripped is None:
+            unlock_for_write(path)
             path.unlink()
             changed.append(f"{raw} (removed)")
         elif stripped != text:
+            unlock_for_write(path)
             path.write_text(stripped, encoding="utf-8")
+            # Preserve/restore exec bit for hook scripts (Cline shims / stubs).
+            if stripped.startswith("#!"):
+                try:
+                    path.chmod(0o755)
+                except OSError:
+                    pass
             changed.append(f"{raw} (Scope hooks removed)")
     return changed
 
