@@ -48,3 +48,8 @@ Shipped adapters live under `src/scope/adapters/{cursor,claude_code,codex}/`
 and register in `adapters/registry.py`. New agents: see
 [`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md) — only wire where an official
 pre-tool hook exists; cite the vendor doc URL.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the
+[Apache License 2.0](LICENSE) (copyright holder: Beqa).
