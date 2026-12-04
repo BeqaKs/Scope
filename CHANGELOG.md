@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+- **Custom protect rules (D069/D070):** `~/.scope/rules.toml` and repo
+  `.scope.toml` with `[[protect]]` (`block`/`warn`, path globs, ops). CLI
+  `scope protect` / `unprotect` / `rules` / `rules check`. Hook enforcement
+  (`fs.custom_protected` / `fs.custom_warn`), Seatbelt deny roots under
+  `scope run`, severity mapping, doctor `custom_rules`, global file 0444
+  tamper resistance. Guide: `docs/RULES.md`.
+
 ### Fixed
 - **Managed hook immutability (D065):** Scope-owned hook configs
   (Cursor/Codex/Copilot/Kiro) are written **0444** so string-scan bypasses

@@ -410,11 +410,13 @@ def format_event_detail(
         )
 
     rule = str(event.get("rule_id") or "").strip()
+    rule_name = str(event.get("rule_name") or "").strip()
     if rule:
+        rule_display = f"{rule} ({rule_name})" if rule_name else rule
         _append_labeled_value(
             out,
             "Rule",
-            rule,
+            rule_display,
             use_color=use_color,
             value_style=Style(color=FG3) if use_color else Style(),
             value_width=value_width,

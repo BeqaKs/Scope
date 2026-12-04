@@ -265,6 +265,7 @@ def render_profile(
     home: Path,
     allow_network: bool = False,
     scratch_dir: Path | None = None,
+    extra_deny_roots: list[Path] | None = None,
 ) -> str:
     workspace_r = realpath(workspace)
     home_r = realpath(home)
@@ -277,8 +278,22 @@ def render_profile(
         login_deny_writes.append(f'  (literal "{path}")')
 
     protected_denies: list[str] = []
+    seen: set[str] = set()
     for rel in DEFAULT_PROTECTED_RELATIVE:
         p = realpath(home_r / rel)
+        key = str(p)
+        if key in seen:
+            continue
+        seen.add(key)
+        protected_denies.append(
+            f'(deny file-read* file-write* file-link (subpath "{p}"))'
+        )
+    for extra in extra_deny_roots or []:
+        p = realpath(extra)
+        key = str(p)
+        if key in seen:
+            continue
+        seen.add(key)
         protected_denies.append(
             f'(deny file-read* file-write* file-link (subpath "{p}"))'
         )
