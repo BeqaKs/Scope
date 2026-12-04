@@ -17,7 +17,7 @@ Optional URL scheme (same semantics)::
 
 Activity payload (read by ScopeBar from ``~/.scope/logs/activity.jsonl``):
 policy events may include ``rule_id`` (``fs.custom_protected`` /
-``fs.custom_warn``) and ``rule_name`` for user protect rules (D069). Swift UI
+``fs.custom_warn``) and ``rule_name`` for user protect rules (D071). Swift UI
 for managing rules is a follow-up; the feed already receives the fields.
 """
 
@@ -155,6 +155,30 @@ def unregister_login_item(app: Path) -> BarActionResult:
     cmd = ["open", "-na", str(app), "--args", UNREGISTER_LOGIN_ARG, QUIT_ARG]
     result = _run_open(cmd)
     return BarActionResult(result.ok, result.detail, app=app)
+
+
+def quit_app(app: Path) -> BarActionResult:
+    """Ask a running ScopeBar instance to quit."""
+    cmd = ["open", "-na", str(app), "--args", QUIT_ARG]
+    result = _run_open(cmd)
+    return BarActionResult(result.ok, result.detail, app=app)
+
+
+def scopebar_process_running(*, run=subprocess.run) -> bool:  # noqa: ANN001
+    """True when a ScopeBar process is alive (best-effort, macOS)."""
+    if not is_macos():
+        return False
+    try:
+        proc = run(
+            ["pgrep", "-f", "ScopeBar.app"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and bool((proc.stdout or "").strip())
 
 
 def brew_uninstall_hints(*, method: str) -> list[str]:

@@ -1,4 +1,4 @@
-"""User-customizable protect rules (D069).
+"""User-customizable protect rules (D071).
 
 Global ``~/.scope/rules.toml`` and optional repo ``.scope.toml`` merge additively
 onto built-in protection. Repo rules may only strengthen (block > warn; more ops).
@@ -592,7 +592,7 @@ def _toml_str(value: str) -> str:
 
 
 def write_global_rules(home: Path, rules: Iterable[ProtectRule]) -> Path:
-    """Atomically rewrite ``~/.scope/rules.toml`` and restore owner-read-only (D065/D069)."""
+    """Atomically rewrite ``~/.scope/rules.toml`` and restore owner-read-only (D065/D071)."""
     path = global_rules_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = rules_toml_dumps(rules)

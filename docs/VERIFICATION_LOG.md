@@ -3,7 +3,7 @@
 Live (supervised) checks that are **not** automated pytest. Fake-HOME
 scenarios remain the CI/regression path; this log is the human gate record.
 
-## 2026-12-04 — Custom protect rules live gate (PR #17 / D069–D070)
+## 2026-12-04 — Custom protect rules live gate (PR #17 / D071–D072)
 
 **Scope:** `f6802cd` (`cursor/custom-rules`)  
 **Host:** Beqa’s Mac  
@@ -31,7 +31,7 @@ Custom events carried `rule_id` + `rule_name` (`Verify block` / `Verify warn`) f
 
 ### Bugs fixed this run
 
-None — behavior matched D069/D070 expectations; `tests/test_rules.py` green (15).
+None — behavior matched D071/D072 expectations; `tests/test_rules.py` green (15).
 
 ### Restore
 

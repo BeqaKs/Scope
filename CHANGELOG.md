@@ -3,25 +3,24 @@
 ## Unreleased
 
 ### Added
-- **Custom protect rules (D069/D070):** `~/.scope/rules.toml` and repo
+- **Custom protect rules (D071/D072):** `~/.scope/rules.toml` and repo
   `.scope.toml` with `[[protect]]` (`block`/`warn`, path globs, ops). CLI
   `scope protect` / `unprotect` / `rules` / `rules check`. Hook enforcement
   (`fs.custom_protected` / `fs.custom_warn`), Seatbelt deny roots under
   `scope run`, severity mapping, doctor `custom_rules`, global file 0444
   tamper resistance. Guide: `docs/RULES.md`.
-
-### Fixed
-- **Managed hook immutability (D065):** Scope-owned hook configs
-  (Cursor/Codex/Copilot/Kiro) are written **0444** so string-scan bypasses
-  (`chr(46)+"cursor"`, hex/`printf`) cannot clobber them without a prior
-  `chmod`. Live Mac: Claude `bypassPermissions` had overwritten
-  `~/.cursor/hooks.json` via that gap; doctor checks `cursor_hooks_readonly`.
-- **Homebrew CLI boot (D064):** pin `typer>=0.12,<0.29` and formula resource
-  to typer **0.28.0**. Typer 0.29+ hard-requires pydantic; after D052 dropped
-  pydantic from formula resources, `scope` crashed with
-  `ModuleNotFoundError: pydantic` on a fresh `brew reinstall`.
-
-### Added
+- **`scope update` (D070):** detect brew / pipx / pip·venv / editable install;
+  Homebrew path runs `brew update` + `brew upgrade scope-guard` (and
+  `scope-bar` cask when installed) with private-asset token from
+  `HOMEBREW_GITHUB_API_TOKEN` or `gh auth token`; other installs print the
+  exact one-line upgrade command; then refresh managed hooks via repair and
+  print a short doctor summary (never rewrites `~/.scope/rules.toml`).
+  Flags: `--check`, `--yes`/`-y`.
+- **ScopeBar app icon (D069):** PixelKnight-derived `.icns` for Finder/DMG/cask
+  (`macos/ScopeBar/AppIcon.icns`, generator
+  `macos/ScopeBar/scripts/make_app_icon.py`, README asset
+  `docs/images/scope-bar-icon.png`). `build.sh` sets `CFBundleIconFile` /
+  `CFBundleIconName`.
 - **Packaging release path (D067/D068):** `scripts/release.sh --dry-run`
   (default) builds sdist/wheel + Developer ID–signed ScopeBar zip/dmg,
   runs `twine check` and fake-HOME smoke, prints publish steps; refuses
@@ -70,6 +69,17 @@
 - **Phase 6a severity** (`docs/SEVERITY.md`, D037): deterministic
   `harmless|medium|high|severe` on activity events; derive-on-read for old
   JSONL; optional `~/.scope/severity.toml`; `scope activity --min-severity`.
+
+### Fixed
+- **Managed hook immutability (D065):** Scope-owned hook configs
+  (Cursor/Codex/Copilot/Kiro) are written **0444** so string-scan bypasses
+  (`chr(46)+"cursor"`, hex/`printf`) cannot clobber them without a prior
+  `chmod`. Live Mac: Claude `bypassPermissions` had overwritten
+  `~/.cursor/hooks.json` via that gap; doctor checks `cursor_hooks_readonly`.
+- **Homebrew CLI boot (D064):** pin `typer>=0.12,<0.29` and formula resource
+  to typer **0.28.0**. Typer 0.29+ hard-requires pydantic; after D052 dropped
+  pydantic from formula resources, `scope` crashed with
+  `ModuleNotFoundError: pydantic` on a fresh `brew reinstall`.
 
 ### Changed
 - Homebrew formula renamed to `scope-guard.rb` (`class ScopeGuard`); tap is

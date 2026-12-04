@@ -104,6 +104,6 @@ scope unprotect '~/Clients/**' --global
 
 ## Related
 
-- Decisions: D069 / D070 in [`DECISIONS.md`](DECISIONS.md)
+- Decisions: D071 / D072 in [`DECISIONS.md`](DECISIONS.md)
 - Severity: [`SEVERITY.md`](SEVERITY.md)
 - Threat model: [`THREAT_MODEL.md`](THREAT_MODEL.md)
