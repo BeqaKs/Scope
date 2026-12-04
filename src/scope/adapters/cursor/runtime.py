@@ -22,10 +22,19 @@ import time
 from pathlib import Path
 
 from scope.config.paths import ScopePaths
+from scope.hardening.chmod_guard import ChmodRefusedError, safe_chmod
 
 RUNTIME_STAMP_NAME = ".scope-runtime.json"
 MODE_SOURCE = "source_runtime"
 MODE_CLI_VENV = "cli_venv"
+
+_BASE_PYTHON_HINT = (
+    "No usable base Python for ~/.scope/runtime. Candidates were missing, not "
+    "executable, or Cellar/temp paths. Install a stable interpreter "
+    "(e.g. brew install python@3.13) or use /usr/bin/python3, then: "
+    "scope doctor && scope init -y "
+    "(do not chmod Homebrew Cellar binaries)."
+)
 
 
 class RuntimeInstallError(RuntimeError):
@@ -198,7 +207,11 @@ def is_cellar_or_ephemeral(path: Path | str) -> bool:
 
 
 def resolve_venv_base_python() -> Path:
-    """Stable *symlink* path for `python -m venv` — prefer brew/usr bin, never Cellar."""
+    """Stable *symlink* path for `python -m venv` — prefer brew/usr bin, never Cellar.
+
+    Skips candidates that are not executable (``os.access(..., X_OK)``) so a
+    broken Cellar/shim fallback cannot raise an uncaught PermissionError later.
+    """
     candidates: list[Path] = [
         Path("/opt/homebrew/bin/python3"),
         Path("/usr/local/bin/python3"),
@@ -213,6 +226,9 @@ def resolve_venv_base_python() -> Path:
     for cand in candidates:
         if not cand.is_file():
             continue
+        # Non-executable base → skip and try the next candidate.
+        if not os.access(cand, os.X_OK):
+            continue
         # Keep the path as given (do not resolve into Cellar).
         if is_cellar_or_ephemeral(cand):
             continue
@@ -225,9 +241,16 @@ def resolve_venv_base_python() -> Path:
             pass
         return cand
 
-    raise RuntimeInstallError(
-        "No stable base Python found for ~/.scope/runtime "
-        "(need /opt/homebrew/bin/python3, /usr/bin/python3, or similar — not Cellar/temp)"
+    raise RuntimeInstallError(_BASE_PYTHON_HINT)
+
+
+def _venv_create_failure(base: Path, detail: str) -> RuntimeInstallError:
+    return RuntimeInstallError(
+        f"Cannot create ~/.scope/runtime with base Python {base}: {detail}. "
+        "The interpreter may be missing exec permission or broken. "
+        "Fix: install/use a stable Python (brew install python@3.13 or "
+        "/usr/bin/python3), then scope doctor && scope init -y --rebuild-runtime "
+        "(do not chmod Homebrew Cellar binaries)."
     )
 
 
@@ -424,34 +447,49 @@ def _link_or_copy_runtime(src: Path, dest: Path) -> None:
 
 
 def _create_venv(base: Path, root: Path) -> None:
-    """Create a venv; prefer uv (cached, works without Debian ensurepip)."""
+    """Create a venv; prefer uv (cached, works without Debian ensurepip).
+
+    OSError/PermissionError from a non-executable base become RuntimeInstallError
+    with doctor-style guidance (never a raw traceback to the CLI user).
+    """
     root.parent.mkdir(parents=True, exist_ok=True)
     if root.is_symlink():
         root.unlink()
     elif root.exists():
         shutil.rmtree(root, ignore_errors=True)
     errors: list[str] = []
-    uv = shutil.which("uv")
-    if uv:
-        proc = subprocess.run(
-            [uv, "venv", "--python", str(base), str(root)],
-            capture_output=True,
-            text=True,
-        )
+    try:
+        uv = shutil.which("uv")
+        if uv:
+            try:
+                proc = subprocess.run(
+                    [uv, "venv", "--python", str(base), str(root)],
+                    capture_output=True,
+                    text=True,
+                )
+            except OSError as exc:
+                errors.append(f"uv venv: {exc}")
+            else:
+                if proc.returncode == 0 and (root / "bin" / "python").is_file():
+                    return
+                errors.append(f"uv venv: {(proc.stderr or proc.stdout or '')[:300]}")
+        try:
+            proc = subprocess.run(
+                [str(base), "-m", "venv", str(root)],
+                capture_output=True,
+                text=True,
+            )
+        except OSError as exc:
+            # PermissionError is an OSError subclass (non-executable base).
+            raise _venv_create_failure(base, str(exc)) from exc
         if proc.returncode == 0 and (root / "bin" / "python").is_file():
             return
-        errors.append(f"uv venv: {(proc.stderr or proc.stdout or '')[:300]}")
-    proc = subprocess.run(
-        [str(base), "-m", "venv", str(root)],
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode == 0 and (root / "bin" / "python").is_file():
-        return
-    errors.append(f"python -m venv: {(proc.stderr or proc.stdout or '')[:300]}")
-    raise RuntimeInstallError(
-        f"Failed to create runtime venv with {base}: " + " | ".join(errors)
-    )
+        errors.append(f"python -m venv: {(proc.stderr or proc.stdout or '')[:300]}")
+    except RuntimeInstallError:
+        raise
+    except OSError as exc:
+        raise _venv_create_failure(base, str(exc)) from exc
+    raise _venv_create_failure(base, " | ".join(errors) if errors else "unknown error")
 
 
 def _pip_install(py: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -784,7 +822,11 @@ def write_module_launcher(
         f'exec "$SCOPE_PY" -m scope.adapters.hook_runner "$@"\n'
     )
     launcher.write_text(script, encoding="utf-8")
-    launcher.chmod(0o700)
+    try:
+        # Match D051 stub mode (0755) so harden_scope_tree does not churn bits.
+        safe_chmod(launcher, 0o755, paths=paths)
+    except ChmodRefusedError as exc:
+        raise RuntimeInstallError(str(exc)) from exc
 
     text = launcher.read_text(encoding="utf-8")
     if "PYTHONPATH=" in text or "/Cellar/" in text:
@@ -930,13 +972,30 @@ def allow_only_stub_script(adapter_id: str) -> str:
 def write_allow_only_hook_stubs(
     launchers: list[Path], *, script: str = ALLOW_ONLY_HOOK_STUB
 ) -> list[Path]:
-    """Write executable allow-only stubs at the given launcher paths."""
+    """Write executable allow-only stubs at the given launcher paths.
+
+    Always mode ``0755``. Never leave a non-executable stub behind — Cursor
+    Settings may still point here after uninstall (D051); a 0644 stub fail-closes
+    the IDE (exit 126).
+    """
     written: list[Path] = []
     for path in launchers:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(script, encoding="utf-8")
-            path.chmod(0o755)
+            try:
+                safe_chmod(path, 0o755)
+            except ChmodRefusedError:
+                # Out-of-bounds path: remove the partial write rather than brick Cursor.
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                continue
+            # Re-check: never leave a stub without owner +x.
+            mode = path.stat().st_mode & 0o777
+            if mode & 0o100 == 0:
+                safe_chmod(path, 0o755)
             written.append(path)
         except OSError:
             continue
