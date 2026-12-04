@@ -54,7 +54,13 @@ def apply_policy(
     home: Path,
     readonly_extra: list[Path] | None = None,
 ) -> None:
-    """Restrict current process: RW workspace; RO system + login rc; no broad $HOME."""
+    """Restrict current process: RW workspace; RO system + login rc; no broad $HOME.
+
+    Custom protect **block** rules outside the workspace are already denied
+    (``$HOME`` is not allowlisted). Landlock cannot carve deny exceptions out of
+    an allowed workspace subtree — in-workspace custom paths rely on hook policy
+    (and Seatbelt on macOS). Warn rules are hook-only.
+    """
     workspace = workspace.resolve()
     home = home.resolve()
     libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)

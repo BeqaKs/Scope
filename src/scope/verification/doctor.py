@@ -776,6 +776,43 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             )
         )
 
+    from scope.config.rules import load_effective_rules
+    from scope.hardening.managed_files import is_managed_readonly, managed_writable_problem
+
+    rules = load_effective_rules(home=paths.home, workspace=workspace)
+    if rules.global_error or rules.repo_error:
+        detail_parts = rules.errors()
+        checks.append(
+            DoctorCheck(
+                "custom_rules",
+                CoverageLabel.FAILED,
+                "; ".join(detail_parts)
+                + " — that rule set is ignored until fixed (fail closed for the file).",
+            )
+        )
+    else:
+        n = len(rules.rules)
+        gpath = paths.scope_home / "rules.toml"
+        readonly_note = ""
+        if gpath.is_file():
+            problem = managed_writable_problem(gpath)
+            if problem:
+                readonly_note = f" Warning: {problem}"
+            elif is_managed_readonly(gpath):
+                readonly_note = " Global rules.toml is owner-read-only (D071)."
+        checks.append(
+            DoctorCheck(
+                "custom_rules",
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                (
+                    f"ok: {n} custom protect rule(s) loaded"
+                    if n
+                    else "ok: no custom protect rules (built-in only)"
+                )
+                + readonly_note,
+            )
+        )
+
     checks.append(
         DoctorCheck(
             "running_agent_caveat",

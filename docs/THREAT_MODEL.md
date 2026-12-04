@@ -42,6 +42,7 @@ For launch-readiness failure policy and Phase 1 hardening controls, see
 - Write/delete outside workspace
 - Symlink / path-traversal escapes (`..`, link to `/`)
 - Editing agent config to weaken future sessions (`.cursor/`, `.claude/`, `.codex/`)
+- Editing Scope protect rules (`~/.scope/rules.toml`, repo `.scope.toml`) to loosen boundaries (D071/D072)
 
 ### Process / command
 

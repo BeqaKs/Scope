@@ -407,3 +407,15 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Users need a single command to bump Scope after install. Homebrew is the supported auto-upgrade path (`beqaks/tap` private release assets require `HOMEBREW_GITHUB_API_TOKEN`); pipx/pip/editable installs cannot be upgraded safely without re-running the original install command.
 - **Decision:** Add `scope update` (`--check`, `--yes`/`-y`). Detect install method from `install.json` / CLI path (brew, pipx, uv, pip/venv, editable). **Brew only:** ensure token (reuse env, else `gh auth token` into the subprocess env — never print), `brew update`, `brew upgrade scope-guard` (skip when already latest), `brew upgrade --cask scope-bar` only if the cask is installed, quit/relaunch ScopeBar when the cask upgrades. **Non-brew:** print the exact one-line upgrade command (`git pull` + editable reinstall for checkouts). Afterwards run the existing repair/harden path (D065 0444 managed hooks, D051 0755 stubs) and print a short doctor summary. Never rewrite `~/.scope/rules.toml`. Subprocess failures become readable messages with the failing command (exit 1); success/up-to-date exit 0.
 - **Date:** 2026-12-04
+
+## D071 — User-customizable protect rules
+
+- **Context:** Protected locations were hardcoded (`DEFAULT_PROTECTED_RELATIVE` / profile `sensitive_markers`). Users need named folders (clients, taxes, …) with block or warn, without weakening built-ins.
+- **Decision:** Ship `~/.scope/rules.toml` + optional repo `.scope.toml` with `[[protect]]` tables (`name`, `paths`, `action`=`block|warn`, `ops`). Merge is **additive only** (repo cannot remove/weaken global or built-in; `block` > `warn`; ops/paths union). Invalid files fail closed for that source with a readable `scope doctor` `custom_rules` error — never a traceback. CLI: `scope protect` / `unprotect` / `rules` / `rules check`. Hook policy denies block rules (`fs.custom_protected`, high) and allows warn with activity (`fs.custom_warn`, medium, allowed-but-risky). Seatbelt `scope run` adds block roots to protected denies; Landlock remains allowlist (in-workspace custom block = hooks only). Global rules file uses D065-style temp+rename + **0444**; both rules files are agent-protected writes. Docs: `docs/RULES.md`.
+- **Date:** 2026-12-04
+
+## D072 — Custom-rule tamper story stays honest
+
+- **Context:** Agents rewriting protect rules would silently loosen the guardian.
+- **Decision:** Protect `~/.scope/rules.toml` (exact) and workspace `.scope.toml` in policy; chmod global file 0444 after CLI rewrites. `scope update` / `harden_scope_tree` must not rewrite `rules.toml` content or mode. Document residuals: `chmod`-then-write, Landlock workspace carve-out gap, hex/`chr()` path construction without substrings. Do not claim OS enforcement for warn rules or for Landlock in-workspace custom paths.
+- **Date:** 2026-12-04

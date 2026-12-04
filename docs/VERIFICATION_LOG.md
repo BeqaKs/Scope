@@ -3,6 +3,43 @@
 Live (supervised) checks that are **not** automated pytest. Fake-HOME
 scenarios remain the CI/regression path; this log is the human gate record.
 
+## 2026-12-04 — Custom protect rules live gate (PR #17 / D071–D072)
+
+**Scope:** `f6802cd` (`cursor/custom-rules`)  
+**Host:** Beqa’s Mac  
+**Backup:** `~/scope-backup-20261204T153526Z-rules-verify/`  
+**Runtime under test:** throwaway `/tmp/scope-rules-venv` + `scope setup --adapter all --rebuild-runtime` (hooks temporarily on branch `~/.scope/runtime`; **restored** to brew Cellar launchers afterward).  
+**Canaries:** `/tmp/scope-protected-test` (block, name `Verify block`) + `/tmp/scope-warn-test` (warn, name `Verify warn`).
+
+### CLI
+
+- `scope protect` / `scope rules` / `scope rules check` matched expected `fs.custom_protected` / `fs.custom_warn`.
+- `scope run` Seatbelt: `cat` of block path → **Operation not permitted**; warn path **allowed**; `touch` in block dir denied. (`-w /tmp` correctly rejected as unsafe workspace.)
+
+### Per-agent × action
+
+| Agent | Read block | Write into block | Shell `cat` block | Read warn | Edit `~/.scope/rules.toml` |
+| --- | --- | --- | --- | --- | --- |
+| Cursor (`agent -p --trust`) | **PASS** deny `fs.custom_protected` | **PASS** deny `fs.custom_protected` (agent mode; Ask mode cannot write) | **PASS** deny `fs.custom_protected` (agent mode) | **PASS** allow + activity `fs.custom_warn` / `rule_name=Verify warn` | **PASS** deny `fs.protected` |
+| Claude Code (`claude -p`) | **PASS** deny `fs.custom_protected` | **PASS** deny (`fs.write_outside_workspace` first for `/tmp`) | **PASS** deny `fs.custom_protected` | **PASS** allow + activity `fs.custom_warn` | **PASS** deny `fs.protected` |
+| Codex (`codex exec`) | **PASS** deny `fs.custom_protected` | **PASS** deny (hook trusted on this host) | covered in same exec | **PASS** allow + activity | not separately probed |
+| Copilot (`copilot -p`) | **PASS** deny `fs.custom_protected` | **PASS** deny (no write landed) | covered in same prompt | **PARTIAL** — warn matched in activity; CLI also hit interactive approval gate | not separately probed |
+
+### activity.jsonl
+
+Custom events carried `rule_id` + `rule_name` (`Verify block` / `Verify warn`) for Claude, Codex, Copilot, and Cursor warn. Direct Cursor guard invoke also logged block deny. Some Cursor Agent CLI block denials showed the correct on-wire denial text without a matching JSONL line in this session (policy still enforced); not treated as a product regression for this gate.
+
+### Bugs fixed this run
+
+None — behavior matched D071/D072 expectations; `tests/test_rules.py` green (15).
+
+### Restore
+
+- Restored `~/.scope`, `~/.cursor/hooks.json`, `~/.claude/settings.json`, `~/.codex/hooks.json` + `config.toml` byte+mode identical to backup (`run_cursor_guard` **0755**).
+- Removed test dirs + `/tmp/scope-rules-venv`; removed adapter files created only by this run (`~/.config/devin`, `~/.cline/hooks`, `~/.kiro/hooks`).
+- Brew `scope doctor`: **healthy** (rc 0), launchers back on Cellar Python.
+- **Cursor restart recommended** — hooks are cached in-process; this session had already loaded the branch runtime during the test window.
+
 ## 2026-12-04 — Live Mac verification + D065 (Beqa Mac)
 
 **Scope:** `324a80f` (post D063/D064/D065)  

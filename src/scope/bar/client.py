@@ -14,6 +14,11 @@ Optional URL scheme (same semantics)::
 
     open "scopebar://register-login-item"
     open "scopebar://unregister-login-item"
+
+Activity payload (read by ScopeBar from ``~/.scope/logs/activity.jsonl``):
+policy events may include ``rule_id`` (``fs.custom_protected`` /
+``fs.custom_warn``) and ``rule_name`` for user protect rules (D071). Swift UI
+for managing rules is a follow-up; the feed already receives the fields.
 """
 
 from __future__ import annotations
