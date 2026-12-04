@@ -14,6 +14,10 @@
   `ModuleNotFoundError: pydantic` on a fresh `brew reinstall`.
 
 ### Added
+- **Live-verified adapters (D066):** Cursor / Claude Code / GitHub Copilot
+  promoted after 2026-12-04 Mac verification; Copilot PreToolUse status is
+  `ENFORCED_VERIFIED` when the Scope hook is present. See
+  `docs/VERIFICATION_LOG.md` / `docs/AGENTS_SUPPORT.md`.
 - **License confirmed (D063):** Apache-2.0 — `LICENSE` copyright
   `2026 Beqa`; README / CONTRIBUTING / CHANGELOG affirm the choice;
   `pyproject.toml` and Homebrew formulae already declare `Apache-2.0`.
