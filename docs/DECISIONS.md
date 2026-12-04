@@ -365,3 +365,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** D059 left license confirmation as an owner TODO while `LICENSE` / `pyproject.toml` / Homebrew formulae already said Apache-2.0.
 - **Decision:** Affirm Apache License 2.0 as the public license. Copyright holder: Beqa, year 2026. Fill the LICENSE appendix copyright line; update README / CONTRIBUTING / CHANGELOG. Keep `license = "Apache-2.0"` in `pyproject.toml` and `license "Apache-2.0"` on formulae. Homebrew cask DSL has no `license` stanza — formula declaration covers the CLI; cask comment notes Apache-2.0.
 - **Date:** 2026-12-04
+
+## D064 — Pin typer below 0.29 (no pydantic for Homebrew)
+
+- **Context:** Live Mac reinstall of `beqaks/tap/scope-guard` after D052 failed: `ModuleNotFoundError: No module named 'pydantic'`. Formula resources shipped `typer-0.29.3`, which hard-requires `pydantic>=2.5.3`, while D052 removed pydantic/pydantic-core resources to avoid pulling Rust/LLVM for `pydantic-core` sdists.
+- **Decision:** Cap CLI dep at `typer>=0.12,<0.29` in `pyproject.toml` and lock the Homebrew formula resource to **typer 0.28.0** (last release without a pydantic hard dep; still pure-Python + rich/shellingham/annotated-doc). Do **not** reintroduce pydantic into the formula. Add a packaging regression test so formula/pyproject cannot drift back to typer ≥0.29 without noticing.
+- **Date:** 2026-12-04

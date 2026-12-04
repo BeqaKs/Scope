@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+- **Homebrew CLI boot (D064):** pin `typer>=0.12,<0.29` and formula resource
+  to typer **0.28.0**. Typer 0.29+ hard-requires pydantic; after D052 dropped
+  pydantic from formula resources, `scope` crashed with
+  `ModuleNotFoundError: pydantic` on a fresh `brew reinstall`.
+
 ### Added
 - **License confirmed (D063):** Apache-2.0 — `LICENSE` copyright
   `2026 Beqa`; README / CONTRIBUTING / CHANGELOG affirm the choice;
