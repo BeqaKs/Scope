@@ -14,6 +14,11 @@
   `ModuleNotFoundError: pydantic` on a fresh `brew reinstall`.
 
 ### Added
+- **ScopeBar app icon (D069):** PixelKnight-derived `.icns` for Finder/DMG/cask
+  (`macos/ScopeBar/AppIcon.icns`, generator
+  `macos/ScopeBar/scripts/make_app_icon.py`, README asset
+  `docs/images/scope-bar-icon.png`). `build.sh` sets `CFBundleIconFile` /
+  `CFBundleIconName`.
 - **Packaging release path (D067/D068):** `scripts/release.sh --dry-run`
   (default) builds sdist/wheel + Developer ID–signed ScopeBar zip/dmg,
   runs `twine check` and fake-HOME smoke, prints publish steps; refuses
