@@ -1,5 +1,8 @@
 # Cask: scope-bar — notarized ScopeBar.app
 #
+# License: Apache-2.0 (declared on formula scope-guard; Homebrew cask DSL has
+# no license stanza). Copyright 2026 Beqa Ksovreli.
+#
 # Single-command UX (recommended):
 #   brew install --cask beqaks/tap/scope-bar
 # pulls formula `scope-guard` via depends_on, then installs the app.

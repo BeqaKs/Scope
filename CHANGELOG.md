@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **License confirmed (D063):** Apache-2.0 — `LICENSE` copyright
+  `2026 Beqa Ksovreli`; README / CONTRIBUTING / CHANGELOG affirm the choice;
+  `pyproject.toml` and Homebrew formulae already declare `Apache-2.0`.
 - **Phase E3 CI lint (D062):** `ruff check src tests` job in GitHub Actions;
   safe autofixes; stylistic SIM*/B008/UP042 deferred in config.
 - **Phase E2 red-team (D061):** `docs/security/REDTEAM.md`; scenario suite
@@ -14,8 +17,8 @@
   and Kiro install via `scope setup --adapter …` with per-agent launchers,
   integrity, rollback and allow-only uninstall stubs.
 - **Phase 3 polish (D059):** README rewrite, CONTRIBUTING / SECURITY, issue + PR
-  templates, ruff lint config (`[tool.ruff]` + `dev` extra). License left for
-  owner confirmation (TODO in README).
+  templates, ruff lint config (`[tool.ruff]` + `dev` extra). License later
+  confirmed Apache-2.0 (D063).
 - **Phase 2.5 adapters (D057/D058):** `AgentAdapter` registry for Cursor /
   Claude Code / Codex; `docs/AGENTS_SUPPORT.md`; detect-only candidate specs;
   MCP stdio proxy prototype (`SCOPE_MCP_PROXY=1`); `scope run --agent`.

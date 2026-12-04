@@ -339,7 +339,7 @@ Format: short ADR-style entries. Append-only.
 ## D059 — Phase 3 repo polish (no license pick)
 
 - **Context:** Launch readiness needs clear README, contributor/security docs, templates, and a lint baseline without expanding CI to Swift or mass-reformatting history.
-- **Decision:** Rewrite README (one-command install, what it protects, design-render screenshot placeholders). Add CONTRIBUTING.md, SECURITY.md, issue/PR templates, CHANGELOG entries for Phases 0–2.5. Add **ruff** to `[project.optional-dependencies] dev` + `[tool.ruff]` (E/F/I/UP/B/SIM; ignore E501). Do **not** change the license choice — leave Apache-2.0 as-is with an explicit **TODO for the owner** in README before public tag/PyPI/tap. Keep CI pytest-only.
+- **Decision:** Rewrite README (one-command install, what it protects, design-render screenshot placeholders). Add CONTRIBUTING.md, SECURITY.md, issue/PR templates, CHANGELOG entries for Phases 0–2.5. Add **ruff** to `[project.optional-dependencies] dev` + `[tool.ruff]` (E/F/I/UP/B/SIM; ignore E501). Do **not** change the license choice — leave Apache-2.0 as-is with an explicit **TODO for the owner** in README before public tag/PyPI/tap. Keep CI pytest-only. Superseded for license by D063.
 - **Date:** 2026-12-03
 
 ## D060 — Phase E1: file-hook adapters (Devin Local, Cline, Gemini CLI, Copilot, Kiro)
@@ -359,3 +359,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** D059 added ruff config but kept CI pytest-only; launch needs a lint gate without mass-reformatting history.
 - **Decision:** Add a dedicated `ruff` job on ubuntu in `.github/workflows/test.yml` (`ruff check src tests`) alongside the existing ubuntu+macos pytest matrix (full suite). Apply safe autofixes (I/F/UP). Fix real unused locals / import order. Defer stylistic SIM* and Typer `B008` / `UP042` via `[tool.ruff.lint] ignore` until a dedicated cleanup; do not run `ruff format` or the full suite as a local gate for this step — CI is authoritative.
 - **Date:** 2026-12-03
+
+## D063 — Public license is Apache-2.0
+
+- **Context:** D059 left license confirmation as an owner TODO while `LICENSE` / `pyproject.toml` / Homebrew formulae already said Apache-2.0.
+- **Decision:** Affirm Apache License 2.0 as the public license. Copyright holder: Beqa Ksovreli, year 2026. Fill the LICENSE appendix copyright line; update README / CONTRIBUTING / CHANGELOG. Keep `license = "Apache-2.0"` in `pyproject.toml` and `license "Apache-2.0"` on formulae. Homebrew cask DSL has no `license` stanza — formula declaration covers the CLI; cask comment notes Apache-2.0.
+- **Date:** 2026-12-04
