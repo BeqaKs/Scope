@@ -395,3 +395,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** `macos/release.sh` previously always submitted to `notarytool`. Packaging verification needs Developer ID + hardened runtime without Apple submission; credentials must stay in the keychain.
 - **Decision:** Default `macos/release.sh` is **sign-only** (`--sign-only`): inside-out codesign with `--options runtime` + timestamp, `codesign --verify --deep --strict`, best-effort `spctl`, package `ScopeBar-<ver>.zip` and `.dmg`, print the exact notarize/staple commands. Full Gatekeeper path is explicit: `bash macos/release.sh --notarize`. Agents never pass `--notarize`.
 - **Date:** 2026-12-04
+
+## D069 — ScopeBar app icon from PixelKnight mascot
+
+- **Context:** ScopeBar.app had no `CFBundleIconFile` / `.icns`, so Finder, the DMG, and the Homebrew cask showed a generic icon.
+- **Decision:** Ship a committed generator (`macos/ScopeBar/scripts/make_app_icon.py`) that renders the approved design (rounded square `#111318`, sage dashed ring, PixelKnight **rest** pose from `PixelArt.swift` with sage accent, crisp nearest-neighbour pixels) into `AppIcon.icns` plus `docs/images/scope-bar-icon.png`. `macos/build.sh` copies the icns into `Contents/Resources` and sets `CFBundleIconFile` / `CFBundleIconName` to `AppIcon`. No gradients/glow. Regenerating uses system/Pillow or a throwaway `/tmp` venv — never mutates Homebrew Python. Packaging still flows through the existing zip/dmg/cask path (no publish).
+- **Date:** 2026-12-04
