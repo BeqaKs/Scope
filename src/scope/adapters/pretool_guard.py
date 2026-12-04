@@ -43,6 +43,8 @@ def log_decision(
             "wrap": result.get("rule_id") == "shell.require_scope_run",
             "wire": "deny" if result.get("permission") == "deny" else "passthrough",
         }
+        if result.get("rule_name"):
+            fields["rule_name"] = result.get("rule_name")
         if workspace_source:
             fields["workspace_source"] = workspace_source
         paths = scope_paths()

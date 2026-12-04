@@ -86,7 +86,15 @@ def _run_seatbelt(
     ok, detail = sandbox_exec_available()
     if not ok:
         raise RuntimeError(detail)
-    profile = render_profile(workspace=workspace, home=home, allow_network=allow_network)
+    from scope.config.rules import custom_block_roots
+
+    extra = custom_block_roots(home=home, workspace=workspace)
+    profile = render_profile(
+        workspace=workspace,
+        home=home,
+        allow_network=allow_network,
+        extra_deny_roots=extra,
+    )
     with tempfile.NamedTemporaryFile("w", suffix=".sb", delete=False, encoding="utf-8") as fh:
         fh.write(profile)
         profile_path = fh.name

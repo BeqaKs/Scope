@@ -98,6 +98,8 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
     result = decision.as_hook_response()
     result["rule_id"] = decision.rule_id
     result["reason"] = decision.reason
+    if decision.rule_name:
+        result["rule_name"] = decision.rule_name
     result["_profile_name"] = profile.name.value
     result["_workspace_source"] = _ws_source
 

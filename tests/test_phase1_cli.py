@@ -38,6 +38,9 @@ def test_help_lists_commands() -> None:
         "activity",
         "doctor",
         "update",
+        "protect",
+        "unprotect",
+        "rules",
         "report",
     ):
         assert name in result.stdout

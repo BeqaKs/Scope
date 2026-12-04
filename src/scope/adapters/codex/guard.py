@@ -66,20 +66,25 @@ def _log_decision(payload: dict[str, Any], result: dict[str, Any], *, profile_na
         from scope.core.models import EvidenceKind
 
         paths = scope_paths()
-        ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
-            "policy_decision",
-            evidence=EvidenceKind.INFERRED,
-            adapter="codex",
-            profile=profile_name,
-            permission=result.get("permission"),
-            rule_id=result.get("rule_id"),
-            reason=result.get("reason")
+        fields = {
+            "adapter": "codex",
+            "profile": profile_name,
+            "permission": result.get("permission"),
+            "rule_id": result.get("rule_id"),
+            "reason": result.get("reason")
             or result.get("user_message")
             or result.get("agent_message")
             or "",
-            command=str(payload.get("command") or payload.get("patch_command") or "")[:500],
-            path=str(payload.get("file_path") or "")[:500],
-            wire="deny" if result.get("permission") == "deny" else "passthrough",
+            "command": str(payload.get("command") or payload.get("patch_command") or "")[:500],
+            "path": str(payload.get("file_path") or "")[:500],
+            "wire": "deny" if result.get("permission") == "deny" else "passthrough",
+        }
+        if result.get("rule_name"):
+            fields["rule_name"] = result.get("rule_name")
+        ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
+            "policy_decision",
+            evidence=EvidenceKind.INFERRED,
+            **fields,
         )
     except Exception:  # noqa: BLE001
         pass

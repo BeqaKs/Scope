@@ -50,6 +50,8 @@ class Decision:
     evidence: EvidenceKind = EvidenceKind.INFERRED
     # Cursor hook permission field (allow|deny only until ask is verified)
     permission: str = "allow"
+    # Optional user-facing protect rule name (custom rules / activity payload).
+    rule_name: str | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.effect, str):

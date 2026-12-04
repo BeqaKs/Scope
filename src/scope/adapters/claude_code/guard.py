@@ -104,6 +104,8 @@ def _log_decision(
             "wrap": result.get("rule_id") == "shell.require_scope_run",
             "wire": "deny" if result.get("permission") == "deny" else "passthrough",
         }
+        if result.get("rule_name"):
+            kwargs["rule_name"] = result.get("rule_name")
         if workspace_source:
             kwargs["workspace_source"] = workspace_source
         ActivityRecorder(paths.logs_dir / "activity.jsonl").emit(
