@@ -1,4 +1,4 @@
-"""Lock down ~/.scope: directories 0700, files 0600 (launchers 0700)."""
+"""Lock down ~/.scope: dirs 0700, files 0600 (hook launchers/stubs 0755)."""
 
 from __future__ import annotations
 
@@ -6,10 +6,15 @@ import os
 from pathlib import Path
 
 from scope.config.paths import ScopePaths
+from scope.hardening.chmod_guard import ChmodRefusedError, safe_chmod
 
 DIR_MODE = 0o700
 FILE_MODE = 0o600
+# Runtime bin/python and ~/.scope/bin shims.
 EXEC_MODE = 0o700
+# D051: uninstall stubs (and live hook launchers) must stay executable for the
+# agent process — use 0755 so a leftover stub never fail-closes Cursor (exit 126).
+HOOK_EXEC_MODE = 0o755
 
 
 def _is_launcher(path: Path) -> bool:
@@ -37,30 +42,34 @@ def harden_scope_tree(paths: ScopePaths) -> list[str]:
         try:
             mode = dpath.stat().st_mode & 0o777
             if mode != DIR_MODE:
-                dpath.chmod(DIR_MODE)
+                safe_chmod(dpath, DIR_MODE, paths=paths)
                 notes.append(f"dir {dpath} → {DIR_MODE:04o}")
-        except OSError:
+        except (OSError, ChmodRefusedError):
             continue
         # Do not descend into runtime venv site-packages for chmod spam; still
         # lock the runtime root and bin, but skip deep package trees.
-        if dpath.name == "runtime" or (dpath.parent.name == "runtime" and dpath.name in {"lib", "lib64"}):
+        if dpath.name == "runtime" or (
+            dpath.parent.name == "runtime" and dpath.name in {"lib", "lib64"}
+        ):
             dirnames[:] = [n for n in dirnames if n in {"bin", "lib", "lib64"}]
             if dpath.name in {"lib", "lib64"}:
                 dirnames.clear()
         for name in filenames:
             fpath = dpath / name
             try:
-                want = EXEC_MODE if _is_launcher(fpath) or (
-                    dpath.name == "bin" and "runtime" in dpath.parts
-                ) else FILE_MODE
+                want = FILE_MODE
+                if _is_launcher(fpath):
+                    want = HOOK_EXEC_MODE
+                elif dpath.name == "bin" and "runtime" in dpath.parts:
+                    want = EXEC_MODE
                 # Keep venv python executables runnable.
                 if dpath.name == "bin" and name.startswith("python"):
                     want = EXEC_MODE
                 cur = fpath.stat().st_mode & 0o777
                 if cur != want:
-                    fpath.chmod(want)
+                    safe_chmod(fpath, want, paths=paths)
                     notes.append(f"file {fpath} → {want:04o}")
-            except OSError:
+            except (OSError, ChmodRefusedError):
                 continue
     return notes
 
@@ -110,15 +119,15 @@ def integrity_file(paths: ScopePaths) -> Path:
 
 
 def ensure_private_file(path: Path, data: str | bytes) -> None:
-    """Write a file and force mode 0600."""
+    """Write a file and force mode 0600 (only under Scope ownership)."""
     path.parent.mkdir(mode=DIR_MODE, parents=True, exist_ok=True)
     if isinstance(data, str):
         path.write_text(data, encoding="utf-8")
     else:
         path.write_bytes(data)
     try:
-        path.chmod(FILE_MODE)
-    except OSError:
+        safe_chmod(path, FILE_MODE)
+    except (OSError, ChmodRefusedError):
         pass
 
 

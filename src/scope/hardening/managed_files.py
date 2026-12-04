@@ -6,6 +6,9 @@ bypass overwrote ``~/.cursor/hooks.json``, managed hook configs are written
 owner-read-only (``0444``) so an undetected shell still fails at the OS
 unless it can ``chmod`` first (and literal ``chmod`` on protected paths is
 already denied).
+
+All chmod here goes through :mod:`scope.hardening.chmod_guard` so Scope never
+touches Homebrew Cellar / system Python / unrelated trees.
 """
 
 from __future__ import annotations
@@ -13,6 +16,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+
+from scope.hardening.chmod_guard import ChmodRefusedError, safe_chmod
 
 # Owner read-only; group/other none. Scope unlocks before rewriting.
 MANAGED_READONLY_MODE = 0o444
@@ -25,16 +30,16 @@ def unlock_for_write(path: Path) -> None:
     if not path.exists():
         return
     try:
-        path.chmod(MANAGED_REWRITE_MODE)
-    except OSError:
-        # macOS uchg / SIP / ownership — caller write will surface the error.
+        safe_chmod(path, MANAGED_REWRITE_MODE)
+    except (OSError, ChmodRefusedError):
+        # macOS uchg / SIP / ownership / out-of-bounds — caller write will surface.
         pass
 
 
 def lock_managed(path: Path, *, mode: int = MANAGED_READONLY_MODE) -> None:
     try:
-        path.chmod(mode)
-    except OSError:
+        safe_chmod(path, mode)
+    except (OSError, ChmodRefusedError):
         pass
 
 
