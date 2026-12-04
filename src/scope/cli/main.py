@@ -1,4 +1,4 @@
-"""Typer CLI — setup | status | profile | rollback | uninstall | run | verify | activity | doctor | report."""
+"""Typer CLI — setup | status | profile | rollback | uninstall | run | verify | activity | doctor | update | report."""
 
 from __future__ import annotations
 
@@ -959,6 +959,47 @@ def repair_cmd(
             fg=typer.colors.YELLOW,
             err=True,
         )
+        raise typer.Exit(code=1)
+
+
+@app.command("update")
+def update_cmd(
+    check: bool = typer.Option(
+        False,
+        "--check",
+        help="Show installed vs available version; change nothing.",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        "-y",
+        help="Non-interactive: skip the confirmation prompt.",
+    ),
+) -> None:
+    """Upgrade Scope (Homebrew auto; others print the exact command) and refresh hooks."""
+    from scope.ui.render_update import render_update
+    from scope.update.flow import run_update
+
+    paths = _paths()
+
+    def _confirm(prompt: str) -> bool:
+        return bool(typer.confirm(prompt, default=True))
+
+    try:
+        result = run_update(
+            paths,
+            check_only=check,
+            assume_yes=yes,
+            confirm=None if yes or check else _confirm,
+        )
+    except Exception as exc:  # noqa: BLE001 — surface as readable CLI error, never traceback
+        from scope.ui.render_error import print_cli_error
+
+        print_cli_error(str(exc), why="Scope could not finish the update.", fix="scope update --help")
+        raise typer.Exit(code=1) from None
+
+    render_update(result)
+    if not result.ok:
         raise typer.Exit(code=1)
 
 

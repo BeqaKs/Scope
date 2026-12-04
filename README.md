@@ -35,6 +35,8 @@ Support matrix: [`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md) · Threat mod
 ```bash
 scope status                 # shield / agents / recent activity
 scope doctor                 # install health
+scope update                 # brew upgrade + refresh hooks (or print the one-liner)
+scope update --check         # installed vs available; change nothing
 scope activity --min-severity medium
 scope watch                  # live TUI (pip install 'scope-guard[watch]')
 scope uninstall -y           # remove hooks (leaves allow stubs so agents keep working)

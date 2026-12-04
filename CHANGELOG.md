@@ -14,6 +14,12 @@
   `ModuleNotFoundError: pydantic` on a fresh `brew reinstall`.
 
 ### Added
+- **`scope update` (D070):** detect brew / pipx / pip·venv / editable install;
+  Homebrew path runs `brew update` + `brew upgrade scope-guard` (and
+  `scope-bar` cask when installed) with private-asset token from
+  `HOMEBREW_GITHUB_API_TOKEN` or `gh auth token`; other installs print the
+  exact one-line upgrade command; then refresh managed hooks via repair and
+  print a short doctor summary. Flags: `--check`, `--yes`/`-y`.
 - **ScopeBar app icon (D069):** PixelKnight-derived `.icns` for Finder/DMG/cask
   (`macos/ScopeBar/AppIcon.icns`, generator
   `macos/ScopeBar/scripts/make_app_icon.py`, README asset

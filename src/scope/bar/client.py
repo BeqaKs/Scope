@@ -152,6 +152,30 @@ def unregister_login_item(app: Path) -> BarActionResult:
     return BarActionResult(result.ok, result.detail, app=app)
 
 
+def quit_app(app: Path) -> BarActionResult:
+    """Ask a running ScopeBar instance to quit."""
+    cmd = ["open", "-na", str(app), "--args", QUIT_ARG]
+    result = _run_open(cmd)
+    return BarActionResult(result.ok, result.detail, app=app)
+
+
+def scopebar_process_running(*, run=subprocess.run) -> bool:  # noqa: ANN001
+    """True when a ScopeBar process is alive (best-effort, macOS)."""
+    if not is_macos():
+        return False
+    try:
+        proc = run(
+            ["pgrep", "-f", "ScopeBar.app"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and bool((proc.stdout or "").strip())
+
+
 def brew_uninstall_hints(*, method: str) -> list[str]:
     """Printed lines — never executed by Scope itself."""
     if method != "brew":
