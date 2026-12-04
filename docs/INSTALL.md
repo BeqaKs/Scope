@@ -61,6 +61,25 @@ scope init -y
 
 `scope uninstall --adapter all` restores those backups.
 
+## Updating
+
+```bash
+scope update                 # confirm, then upgrade + refresh managed hooks
+scope update -y              # non-interactive
+scope update --check         # show installed vs available; change nothing
+```
+
+| How you installed | What `scope update` does |
+| --- | --- |
+| **Homebrew** `beqaks/tap/scope-guard` | `brew update` + `brew upgrade scope-guard`; upgrades cask `scope-bar` only if installed; quits/relaunches ScopeBar when the cask moves; then repairs managed hooks and prints a short doctor summary |
+| **pipx** | Prints `pipx upgrade scope-guard` (or git reinstall); refreshes hooks |
+| **pip / venv** | Prints the one-line `pip install -U …` command; refreshes hooks |
+| **Editable checkout** | Prints `git pull` + `pip install -e ".[dev]"`; refreshes hooks |
+
+Homebrew formula/cask assets are private GitHub Release downloads, so brew needs `HOMEBREW_GITHUB_API_TOKEN` (repo scope). If unset, `scope update` fills it for the brew subprocess from `gh auth token` when `gh` is logged in — the token is never printed. Without either, the command explains how to set the token.
+
+`scope update` never rewrites user rules files (`~/.scope/rules.toml` when present).
+
 ## Homebrew tap
 
 | Path in Scope repo | Purpose |

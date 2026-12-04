@@ -51,6 +51,7 @@ def cmd_chip(sentence: str) -> Text:
         "scope status",
         "scope doctor",
         "scope verify",
+        "scope update",
         "scope init",
         "scope --help",
         "/hooks",
