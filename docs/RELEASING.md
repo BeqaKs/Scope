@@ -5,6 +5,19 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 
 **Agents never publish.** No git tags, GitHub Releases, tap pushes, PyPI uploads, or Apple notary submits unless Beqa runs them explicitly.
 
+## CI policy (Actions minutes)
+
+Private-repo Actions minutes are billed (macOS ×10). Keep coverage lean (D073):
+
+| Event | What runs |
+| --- | --- |
+| `pull_request` → `main` | Always: `ruff` + `pytest` on ubuntu. Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. macOS pytest + packaging only when `src/**`, `macos/**`, `packaging/**`, `pyproject.toml`, `scripts/**`, or `.github/workflows/**` change. |
+| `push` → `main` | Same docs `paths-ignore`. Non-docs pushes run the full Test workflow (ubuntu + macOS pytest + packaging). Feature branches do **not** get `push` CI — only the PR event. |
+| `workflow_dispatch` | Full Test workflow (manual). |
+| `push` tags `v*` | `release.yml` only: build + TestPyPI (`rc` in tag) or PyPI (final). No new publish paths. |
+
+Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref.
+
 ## One command (local prepare)
 
 ```bash
@@ -33,7 +46,7 @@ bash scripts/release.sh --prepare
 
 ## Publish checklist (Beqa)
 
-1. CI green on `main` (ruff, pytest ubuntu+macos, packaging job).
+1. CI green on `main` (ruff, ubuntu pytest, macOS pytest, packaging — full suite on non-docs main pushes).
 2. Cut tag `v1.0.0rc1` (or next version) on `BeqaKs/Scope`.
 3. Attach `macos/dist/ScopeBar-<version>.zip` to the GitHub Release.
 4. Formula tarball sha256 (exists only after the tag):
