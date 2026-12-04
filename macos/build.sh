@@ -106,4 +106,5 @@ PLIST
 codesign --force --sign - "$APP"
 echo "Built $APP ($VERSION) [ad-hoc]"
 echo "Run:  open \"$APP\"   or   bash \"$ROOT/run.sh\""
-echo "Release (Developer ID + notary): bash \"$ROOT/release.sh\""
+echo "Release sign-only: bash \"$ROOT/release.sh --sign-only\""
+echo "Notarize (Beqa):   bash \"$ROOT/release.sh --notarize\""

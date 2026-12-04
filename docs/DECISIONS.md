@@ -383,3 +383,15 @@ Format: short ADR-style entries. Append-only.
 - **Context:** D060 kept E1 file-hook adapters at `CONFIGURED_UNVERIFIED` until a live session. 2026-12-04 Mac verification recorded live Cursor Agent CLI, Claude Code CLI (incl. D065 OS deny), and GitHub Copilot CLI sessions; Codex remains trust-inactive; Gemini CLI auth failed (`IneligibleTierError`); Devin/Cline/Kiro/Windsurf not installed.
 - **Decision:** Mark Cursor / Claude Code / Copilot as live-verified in `docs/AGENTS_SUPPORT.md` and `docs/VERIFICATION_LOG.md`. Promote Copilot PreToolUse status to `ENFORCED_VERIFIED` when the Scope hook is present (`policy_hook_verified` on `file_hook_status_rows`). Leave Gemini and uninstalled E1 adapters at configured-unverified. Codex stays inactive until `/hooks` trust (existing D033/D034 path).
 - **Date:** 2026-12-04
+
+## D067 — Packaging release orchestrator (dry-run default)
+
+- **Context:** Launch needs one local command that builds Python + ScopeBar artifacts, refreshes Homebrew sha256s, and prints publish steps — without agents tagging, uploading, pushing the tap, or submitting to Apple notary / PyPI.
+- **Decision:** Ship `scripts/release.sh` (Make: `release-dry-run` / `release-prepare`) and `docs/RELEASING.md`. Default mode is `--dry-run`. `--prepare` updates in-repo cask sha256 + formula tag URL. `--publish` is refused unless `SCOPE_ALLOW_PUBLISH=1` and still does not perform remote publish. CI gains a `packaging` job (`python -m build` + `twine check` + wheel smoke) with **no** publish. Keep `pyproject.toml` `project.version` as the single semver source (`1.0.0rc1`).
+- **Date:** 2026-12-04
+
+## D068 — ScopeBar notarization is opt-in
+
+- **Context:** `macos/release.sh` previously always submitted to `notarytool`. Packaging verification needs Developer ID + hardened runtime without Apple submission; credentials must stay in the keychain.
+- **Decision:** Default `macos/release.sh` is **sign-only** (`--sign-only`): inside-out codesign with `--options runtime` + timestamp, `codesign --verify --deep --strict`, best-effort `spctl`, package `ScopeBar-<ver>.zip` and `.dmg`, print the exact notarize/staple commands. Full Gatekeeper path is explicit: `bash macos/release.sh --notarize`. Agents never pass `--notarize`.
+- **Date:** 2026-12-04

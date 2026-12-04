@@ -14,6 +14,12 @@
   `ModuleNotFoundError: pydantic` on a fresh `brew reinstall`.
 
 ### Added
+- **Packaging release path (D067/D068):** `scripts/release.sh --dry-run`
+  (default) builds sdist/wheel + Developer ID–signed ScopeBar zip/dmg,
+  runs `twine check` and fake-HOME smoke, prints publish steps; refuses
+  `--publish` without `SCOPE_ALLOW_PUBLISH=1`. `docs/RELEASING.md`, Makefile
+  targets, CI `packaging` job (build + twine, no upload). `macos/release.sh`
+  defaults to `--sign-only`; `--notarize` is opt-in.
 - **Live-verified adapters (D066):** Cursor / Claude Code / GitHub Copilot
   promoted after 2026-12-04 Mac verification; Copilot PreToolUse status is
   `ENFORCED_VERIFIED` when the Scope hook is present. See

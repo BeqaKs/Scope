@@ -12,16 +12,23 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PKG="$ROOT/packaging/homebrew"
 DIST="$PKG/dist"
-VERSION="1.0.0rc1"
 TAP_FULL="beqaks/tap"
-ZIP_SRC="$ROOT/macos/dist/ScopeBar-${VERSION}.zip"
-ZIP_EXPECTED_SHA="4502ade65bf220cfd6a4e5345ce5556197e3fd636b881da5ee7a8bb86304c4c6"
 
 die() { echo "error: $*" >&2; exit 1; }
 
+VERSION="$(
+  python3 - "$ROOT/pyproject.toml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text)
+print(m.group(1) if m else "0")
+PY
+)"
+ZIP_SRC="$ROOT/macos/dist/ScopeBar-${VERSION}.zip"
+
 command -v brew >/dev/null || die "brew not found"
 command -v git >/dev/null || die "git not found"
-[[ -f "$ZIP_SRC" ]] || die "missing notarized zip: $ZIP_SRC (run macos/release.sh first)"
+[[ -f "$ZIP_SRC" ]] || die "missing ScopeBar zip: $ZIP_SRC (run bash macos/release.sh --sign-only)"
 [[ -f "$PKG/Formula/scope-guard.rb" ]] || die "missing formula template"
 [[ -f "$PKG/Casks/scope-bar.rb" ]] || die "missing cask template"
 
@@ -44,7 +51,6 @@ SDIST_SHA="$(shasum -a 256 "$SDIST_ABS" | awk '{print $1}')"
 
 ZIP_ABS="$(cd "$(dirname "$ZIP_SRC")" && pwd)/$(basename "$ZIP_SRC")"
 ZIP_SHA="$(shasum -a 256 "$ZIP_ABS" | awk '{print $1}')"
-[[ "$ZIP_SHA" == "$ZIP_EXPECTED_SHA" ]] || die "zip sha256 mismatch: got $ZIP_SHA want $ZIP_EXPECTED_SHA"
 
 echo "sdist sha256=${SDIST_SHA}"
 echo "zip   sha256=${ZIP_SHA}"
@@ -82,11 +88,14 @@ formula = Path(tap) / "Formula" / "scope-guard.rb"
 cask = Path(tap) / "Casks" / "scope-bar.rb"
 
 ft = formula.read_text()
-ft = ft.replace(
-    'url "https://github.com/BeqaKs/Scope/archive/refs/tags/v1.0.0rc1.tar.gz"',
+ft, n = re.subn(
+    r'url "https://github.com/BeqaKs/Scope/archive/refs/tags/v[^"]+"',
     f'url "file://{sdist}"',
-    1,
+    ft,
+    count=1,
 )
+if n != 1:
+    raise SystemExit("could not patch formula url")
 ft2, n = re.subn(r'sha256 "[0-9a-f]{64}"', f'sha256 "{sdist_sha}"', ft, count=1)
 if n != 1:
     raise SystemExit("could not patch formula sha256")
