@@ -55,6 +55,9 @@ def harden_scope_tree(paths: ScopePaths) -> list[str]:
             if dpath.name in {"lib", "lib64"}:
                 dirnames.clear()
         for name in filenames:
+            # User-owned custom rules — never rewrite mode/content from harden.
+            if name == "rules.toml":
+                continue
             fpath = dpath / name
             try:
                 want = FILE_MODE
