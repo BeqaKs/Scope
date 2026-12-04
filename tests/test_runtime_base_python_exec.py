@@ -8,7 +8,11 @@ from pathlib import Path
 import pytest
 
 from scope.adapters.cursor import runtime as rt
-from scope.adapters.cursor.runtime import RuntimeInstallError, _create_venv, resolve_venv_base_python
+from scope.adapters.cursor.runtime import (
+    RuntimeInstallError,
+    _create_venv,
+    resolve_venv_base_python,
+)
 
 
 def test_resolve_venv_base_python_skips_non_executable(
