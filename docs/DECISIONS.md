@@ -419,3 +419,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Agents rewriting protect rules would silently loosen the guardian.
 - **Decision:** Protect `~/.scope/rules.toml` (exact) and workspace `.scope.toml` in policy; chmod global file 0444 after CLI rewrites. `scope update` / `harden_scope_tree` must not rewrite `rules.toml` content or mode. Document residuals: `chmod`-then-write, Landlock workspace carve-out gap, hex/`chr()` path construction without substrings. Do not claim OS enforcement for warn rules or for Landlock in-workspace custom paths.
 - **Date:** 2026-12-04
+
+## D073 — Cut private Actions minutes (no double PR runs)
+
+- **Context:** BeqaKs GitHub Actions was at ~90% of the 3,000 included minutes (reset 2027-01-01). Private repo bills every minute; macOS counts ×10. `test.yml` previously pushed on `cursor/**` as well as `pull_request`, so PR commits ran twice, and macOS pytest ran on every PR.
+- **Decision:** `push` only on `main` (plus `v*` tags for `release.yml`). PRs use `pull_request` only. Workflow `concurrency` cancels superseded runs. Docs-only `paths-ignore` on push/PR. Keep ubuntu ruff + pytest on every code PR; gate macOS pytest + packaging behind `dorny/paths-filter` (relevant paths), `push` to `main`, or `workflow_dispatch`. One Python (3.12) everywhere. `timeout-minutes` on every job; keep pip cache. Release/TestPyPI stay tag-gated `v*` only — nothing new publishes. Document in `docs/RELEASING.md` § CI policy.
+- **Date:** 2026-12-04
