@@ -11,8 +11,10 @@ SwiftUI `MenuBarExtra` app (macOS **13+**). **Build only on Beqa’s Mac** — t
 | `release.sh` | Developer ID sign (hardened runtime) → zip+dmg; `--notarize` opt-in for Apple submit |
 | `ScopeBar.entitlements` | Minimal entitlements for release signing |
 | `run.sh` | Build if needed, then `open` the `.app` |
+| `ScopeBar/AppIcon.icns` | App icon (Finder/DMG); regenerate via `ScopeBar/scripts/make_app_icon.py` |
 
-`Info.plist` sets `LSUIElement=true` (menu-bar agent, no Dock icon).
+`Info.plist` sets `LSUIElement=true` (menu-bar agent, no Dock icon) and
+`CFBundleIconFile`/`CFBundleIconName`=`AppIcon` for Finder/DMG/cask.
 
 ## Mac commands
 

@@ -799,7 +799,7 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
             if problem:
                 readonly_note = f" Warning: {problem}"
             elif is_managed_readonly(gpath):
-                readonly_note = " Global rules.toml is owner-read-only (D069)."
+                readonly_note = " Global rules.toml is owner-read-only (D071)."
         checks.append(
             DoctorCheck(
                 "custom_rules",

@@ -1,4 +1,4 @@
-"""Custom protect rules — parse/merge/policy/CLI/tamper (D069). Fake HOME only."""
+"""Custom protect rules — parse/merge/policy/CLI/tamper (D071). Fake HOME only."""
 
 from __future__ import annotations
 

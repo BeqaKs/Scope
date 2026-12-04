@@ -1,4 +1,4 @@
-"""CLI: scope protect / unprotect / rules / rules check (D069)."""
+"""CLI: scope protect / unprotect / rules / rules check (D071)."""
 
 from __future__ import annotations
 

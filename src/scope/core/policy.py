@@ -39,7 +39,7 @@ AGENT_CONFIG_PROTECTED_RELATIVE = (
     ".gemini/settings.json",
     ".copilot/hooks/scope-guard.json",
     ".kiro/hooks/scope-guard.json",
-    # Custom protect rules — agents must not loosen them (D069).
+    # Custom protect rules — agents must not loosen them (D071).
     ".scope/rules.toml",
 )
 
@@ -402,7 +402,7 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
         target = _resolve(Path(action.path))
 
         if action.kind in {ActionKind.READ_FILE, ActionKind.WRITE_FILE, ActionKind.OTHER}:
-            # Agents must not rewrite Scope rules files (D069).
+            # Agents must not rewrite Scope rules files (D071/D072).
             if action.kind == ActionKind.WRITE_FILE and is_rules_config_path(
                 target, home=home, workspace=workspace
             ):
