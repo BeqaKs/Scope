@@ -15,10 +15,10 @@
 
 cask "scope-bar" do
   version "1.0.0rc1"
-  sha256 "272d8beb28e547fcb3340caa7050304a062b71f05be00e58bb93b4ba85165d47"
+  sha256 "db069e8f88eb913d5173ba08fb01809566337db23e4a8defec5454e80a4064e8"
 
-  # Placeholder — Beqa attaches ScopeBar-<version>.zip to the GitHub Release for tag v<version>.
-  url "https://github.com/BeqaKs/Scope/releases/download/v#{version}/ScopeBar-#{version}.zip"
+  # Placeholder — Beqa attaches ScopeBar-<version>.zip to the GitHub Release for tag brew-v<version>.
+  url "https://github.com/BeqaKs/Scope/releases/download/brew-v#{version}/ScopeBar-#{version}.zip"
   name "Scope Guard"
   desc "Menu bar companion for Scope Guard (knight + activity)"
   homepage "https://github.com/BeqaKs/Scope"
