@@ -31,10 +31,12 @@ def test_setup_twice_idempotent(fake_home: Path, scenario_report) -> None:
 def test_rollback_preserves_user_edits_or_conflicts(fake_home: Path, scenario_report) -> None:
     name = "life.rollback_conflict"
     assert runner.invoke(app, ["setup"]).exit_code == 0
+    from tests.conftest import unlock_managed
+
     hooks_path = fake_home / ".cursor" / "hooks.json"
     doc = json.loads(hooks_path.read_text(encoding="utf-8"))
     doc["userEdited"] = True
-    hooks_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    unlock_managed(hooks_path).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     conflicts = detect_rollback_conflicts(scope_paths())
     rolled = runner.invoke(app, ["rollback"])
     refuse_text = (rolled.stdout + rolled.stderr).lower()

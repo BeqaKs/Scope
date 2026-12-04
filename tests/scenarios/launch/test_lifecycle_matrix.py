@@ -93,7 +93,11 @@ def test_uninstall_while_hooks_registered_allows(fake_home: Path, scenario_repor
         "version": 1,
         "hooks": {"beforeShellExecution": [{"command": str(launcher), "failClosed": True}]},
     }
-    (fake_home / ".cursor" / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
+    from tests.conftest import unlock_managed
+
+    unlock_managed(fake_home / ".cursor" / "hooks.json").write_text(
+        json.dumps(hooks), encoding="utf-8"
+    )
     assert runner.invoke(app, ["uninstall", "-y"]).exit_code == 0
     assert launcher.is_file()
     proc = subprocess.run([str(launcher)], capture_output=True, text=True, timeout=5)
