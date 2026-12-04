@@ -78,6 +78,9 @@ def restore_backup(backup_dir: Path) -> list[str]:
         if not stored.is_file():
             continue
         source.parent.mkdir(parents=True, exist_ok=True)
+        from scope.hardening.managed_files import unlock_for_write
+
+        unlock_for_write(source)
         shutil.copy2(stored, source)
         restored.append(str(source))
     return restored

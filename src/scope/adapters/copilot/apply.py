@@ -18,6 +18,7 @@ from scope.adapters.file_hook import (
 )
 from scope.config.paths import ScopePaths
 from scope.config.profiles import ProfileName
+from scope.hardening.managed_files import MANAGED_READONLY_MODE
 
 DISPLAY_NAME = "GitHub Copilot"
 
@@ -69,7 +70,7 @@ def apply_copilot_profile(
         SPEC,
         profile_name,
         user_dir=layout.user_dir,
-        targets=[HookTarget(layout.hooks_path, render_hooks_file)],
+        targets=[HookTarget(layout.hooks_path, render_hooks_file, mode=MANAGED_READONLY_MODE)],
         wrap_shell=wrap_shell,
         rebuild_runtime=rebuild_runtime,
         create_config_dir=create_config_dir,
