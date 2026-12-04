@@ -14,6 +14,8 @@
 
 Current tree version: **`1.0.0rc1`**. Agents must **not** create tags or GitHub Releases — Beqa cuts them when ready.
 
+Full release runbook: [`RELEASING.md`](./RELEASING.md) (`bash scripts/release.sh --dry-run`).
+
 ## Happy path (after Beqa publishes the tap)
 
 ```bash

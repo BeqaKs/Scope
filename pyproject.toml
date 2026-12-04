@@ -38,6 +38,8 @@ Homepage = "https://github.com/BeqaKs/Scope"
 Repository = "https://github.com/BeqaKs/Scope"
 Documentation = "https://github.com/BeqaKs/Scope/tree/main/docs"
 Issues = "https://github.com/BeqaKs/Scope/issues"
+Changelog = "https://github.com/BeqaKs/Scope/blob/main/CHANGELOG.md"
+"Release notes" = "https://github.com/BeqaKs/Scope/releases"
 
 [project.scripts]
 scope = "scope.cli.main:app"
@@ -59,11 +61,25 @@ include = [
   "/tests",
   "/scripts",
   "/Formula",
+  "/packaging",
   "/macos",
+  "/Makefile",
   "/README.md",
   "/LICENSE",
   "/CHANGELOG.md",
+  "/SECURITY.md",
+  "/CONTRIBUTING.md",
   "/pyproject.toml",
+]
+exclude = [
+  # Local Swift build products + signed artifacts (never ship in PyPI sdist).
+  "/macos/ScopeBar/.build",
+  "/macos/dist",
+  "/packaging/homebrew/dist",
+  "/packaging/release-manifest-*.txt",
+  "/**/__pycache__",
+  "/**/*.pyc",
+  "/docs/design/cli",
 ]
 
 [tool.pytest.ini_options]

@@ -13,7 +13,10 @@
 #   then re-resolve sdists on PyPI (see packaging/homebrew/README.md).
 #
 # Before publishing the tap, replace url/sha256 with the GitHub tag tarball
-# (or PyPI sdist). Agents do not push BeqaKs/homebrew-tap.
+# (or PyPI sdist). sha256 stays all-zeros until the tag exists:
+#   bash scripts/homebrew_update_formula.sh v1.0.0rc1 packaging/homebrew/Formula/scope-guard.rb
+# Or: bash scripts/release.sh --prepare (updates cask; formula sha after tag).
+# Agents do not push BeqaKs/homebrew-tap.
 
 class ScopeGuard < Formula
   include Language::Python::Virtualenv
