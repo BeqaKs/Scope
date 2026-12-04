@@ -15,10 +15,16 @@
 
 cask "scope-bar" do
   version "1.0.0rc1"
-  sha256 "272d8beb28e547fcb3340caa7050304a062b71f05be00e58bb93b4ba85165d47"
+  sha256 "db069e8f88eb913d5173ba08fb01809566337db23e4a8defec5454e80a4064e8"
 
-  # Placeholder — Beqa attaches ScopeBar-<version>.zip to the GitHub Release for tag v<version>.
-  url "https://github.com/BeqaKs/Scope/releases/download/v#{version}/ScopeBar-#{version}.zip"
+  # Private release zip via GitHub API asset URL (browser download URLs 404).
+  # Asset id is for ScopeBar-1.0.0rc1.zip on tag brew-v1.0.0rc1.
+  # Requires HOMEBREW_GITHUB_API_TOKEN with repo scope.
+  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/832310742",
+      header: [
+        "Accept: application/octet-stream",
+        "Authorization: Bearer #{ENV.fetch("HOMEBREW_GITHUB_API_TOKEN")}",
+      ]
   name "Scope Guard"
   desc "Menu bar companion for Scope Guard (knight + activity)"
   homepage "https://github.com/BeqaKs/Scope"
