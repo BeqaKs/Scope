@@ -30,6 +30,7 @@ class ScopeGuard < Formula
 
   # Runtime deps for scope-guard[watch] (locked 2026-12-02 via uv pip compile;
   # pydantic/pyyaml removed 2026-12-02 — D052 lean install).
+  # Typer pinned to 0.28.0 (D064): 0.29+ requires pydantic and breaks brew install.
   resource "annotated-doc" do
     url "https://files.pythonhosted.org/packages/0b/7d/bdbf3062e5dae31da8b3de1e3269110beb93d268df4a7f6d22b167c6cee0/annotated_doc-0.0.7.tar.gz"
     sha256 "0a30ef8f5322a4173720ae6712dc9a5e58f5a19868f3f167b4b5778db066c2b5"
@@ -81,8 +82,8 @@ class ScopeGuard < Formula
   end
 
   resource "typer" do
-    url "https://files.pythonhosted.org/packages/f4/8f/4583099c74623e04610d9df01ff58a9217935e88fdbd4b14167ebe99c134/typer-0.29.3.tar.gz"
-    sha256 "8189a53bb9684dc551e0b61e71904b323214884f2eb14bfe71aa859ae980d10a"
+    url "https://files.pythonhosted.org/packages/ad/8f/21021859316f44289101638dc74d82e13d722d8533e4b8708a3ab7c8461a/typer-0.28.0.tar.gz"
+    sha256 "69ab84ef79fd601cff071bbd2566d855ecadfd93adbc4b3360b9924359bdd857"
   end
 
   resource "typing-extensions" do
