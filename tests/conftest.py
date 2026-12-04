@@ -81,3 +81,11 @@ def _activate_shared_runtime_template(
     shared_runtime_template: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("SCOPE_TEST_RUNTIME_TEMPLATE", str(shared_runtime_template))
+
+
+def unlock_managed(path: Path) -> Path:
+    """D065: Scope-owned hook configs are 0444 after apply — unlock before test edits."""
+    from scope.hardening.managed_files import unlock_for_write
+
+    unlock_for_write(path)
+    return path

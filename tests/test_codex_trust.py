@@ -180,7 +180,9 @@ def test_doctor_fails_on_legacy_top_level_shape(fake_home: Path) -> None:
             }
         ]
     }
-    (fake_home / ".codex" / "hooks.json").write_text(
+    from tests.conftest import unlock_managed
+
+    unlock_managed(fake_home / ".codex" / "hooks.json").write_text(
         json.dumps(legacy, indent=2) + "\n", encoding="utf-8"
     )
     checks = {c.name: c for c in run_doctor(scope_paths())}

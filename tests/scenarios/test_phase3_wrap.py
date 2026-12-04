@@ -357,7 +357,9 @@ def test_doctor_flags_ephemeral_python_in_hooks(fake_home: Path, scenario_report
             if "run_cursor_guard" in str(e.get("command")):
                 # Still a Scope hook entry (path contains hooks/cursor_guard) but ephemeral python.
                 e["command"] = f"SCOPE_PROFILE=balanced {fake_py} {guard}"
-    hooks_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    from tests.conftest import unlock_managed
+
+    unlock_managed(hooks_path).write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     checks = {c.name: c for c in run_doctor(scope_paths())}
     ok = checks["hook_interpreter"].label == CoverageLabel.FAILED
     scenario_report(name, "PASS" if ok else "FAIL", checks["hook_interpreter"].detail)
