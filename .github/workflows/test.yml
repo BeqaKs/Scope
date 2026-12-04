@@ -60,3 +60,34 @@ jobs:
           # Never inherit a real user home in CI runners.
           SCOPE_PROBE: "0"
         run: python -m pytest -q --tb=short
+
+  packaging:
+    name: packaging (sdist/wheel + twine)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install build + twine
+        run: |
+          python -m pip install --upgrade pip build twine
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Twine check
+        run: python -m twine check dist/*
+
+      - name: Smoke-install wheel (fake HOME)
+        run: |
+          python -m venv /tmp/scope-packaging-venv
+          /tmp/scope-packaging-venv/bin/pip install --upgrade pip
+          /tmp/scope-packaging-venv/bin/pip install dist/*.whl
+          /tmp/scope-packaging-venv/bin/scope --help
+          /tmp/scope-packaging-venv/bin/scope --version
+          HOME=/tmp/scope-packaging-home /tmp/scope-packaging-venv/bin/scope doctor
+

@@ -1,4 +1,4 @@
-# Cask: scope-bar — notarized ScopeBar.app
+# Cask: scope-bar — Developer ID–signed ScopeBar.app (notarize before public download)
 #
 # License: Apache-2.0 (declared on formula scope-guard; Homebrew cask DSL has
 # no license stanza). Copyright 2026 Beqa Ksovreli.
@@ -7,13 +7,15 @@
 #   brew install --cask beqaks/tap/scope-bar
 # pulls formula `scope-guard` via depends_on, then installs the app.
 #
-# url/sha256 below use the GitHub Release placeholder. Local tests patch url to
-# file://…/ScopeBar-1.0.0rc1.zip (sha256 already matches the notarized artifact).
+# url is the GitHub Release placeholder (asset created when Beqa cuts the tag).
+# Refresh sha256 after building the zip:
+#   bash scripts/release.sh --prepare
+# Local tests patch url to file://…/ScopeBar-<version>.zip.
 # Agents do not create tags/releases or push the tap.
 
 cask "scope-bar" do
   version "1.0.0rc1"
-  sha256 "4502ade65bf220cfd6a4e5345ce5556197e3fd636b881da5ee7a8bb86304c4c6"
+  sha256 "272d8beb28e547fcb3340caa7050304a062b71f05be00e58bb93b4ba85165d47"
 
   # Placeholder — Beqa attaches ScopeBar-<version>.zip to the GitHub Release for tag v<version>.
   url "https://github.com/BeqaKs/Scope/releases/download/v#{version}/ScopeBar-#{version}.zip"
@@ -28,7 +30,5 @@ cask "scope-bar" do
   app "ScopeBar.app"
 
   # Do not zap ~/.scope — that is CLI/user state, not cask clutter.
-  zap trash: [
-    "~/Library/Preferences/com.beqaks.scope.guard.bar.plist",
-  ]
+  zap trash: "~/Library/Preferences/com.beqaks.scope.guard.bar.plist"
 end
