@@ -28,8 +28,8 @@ def test_allow_stub_is_executable_and_allows(fake_home: Path) -> None:
     written = write_allow_only_hook_stubs([launcher])
     assert written == [launcher]
     assert launcher.is_file()
-    mode = launcher.stat().st_mode
-    assert mode & stat.S_IXUSR
+    mode = launcher.stat().st_mode & 0o777
+    assert mode == 0o755, f"uninstall stub must be 0755, got {mode:04o}"
     proc = subprocess.run(
         [str(launcher)],
         check=False,
@@ -41,6 +41,21 @@ def test_allow_stub_is_executable_and_allows(fake_home: Path) -> None:
     assert payload.get("permission") == "allow"
     assert payload["hookSpecificOutput"]["permissionDecision"] == "allow"
     assert ALLOW_ONLY_HOOK_STUB.splitlines()[0] == "#!/bin/sh"
+
+
+def test_uninstall_stub_stays_0755_after_harden(fake_home: Path) -> None:
+    """harden_scope_tree must not strip stub exec bits (D051 brick class)."""
+    from scope.hardening.permissions import harden_scope_tree
+
+    paths = scope_paths()
+    paths.ensure()
+    launcher = paths.hooks_dir / "run_cursor_guard"
+    write_allow_only_hook_stubs([launcher])
+    assert (launcher.stat().st_mode & 0o777) == 0o755
+    harden_scope_tree(paths)
+    assert (launcher.stat().st_mode & 0o777) == 0o755
+    proc = subprocess.run([str(launcher)], check=False, capture_output=True, text=True)
+    assert proc.returncode == 0
 
 
 def test_uninstall_cursor_leaves_stub_after_runtime_gone(fake_home: Path) -> None:
@@ -67,7 +82,7 @@ def test_uninstall_cursor_leaves_stub_after_runtime_gone(fake_home: Path) -> Non
     assert isinstance(restored, list)
 
     assert launcher.is_file()
-    assert launcher.stat().st_mode & stat.S_IXUSR
+    assert (launcher.stat().st_mode & 0o777) == 0o755
     text = launcher.read_text(encoding="utf-8")
     assert "allow-only" in text or "permissionDecision" in text
     assert "-m scope.adapters.cursor.guard" not in text
