@@ -25,13 +25,13 @@ class ScopeGuard < Formula
   homepage "https://github.com/BeqaKs/Scope"
   # Private release sdist via GitHub API asset URL (browser download URLs 404 on
   # private repos). Requires HOMEBREW_GITHUB_API_TOKEN with repo scope.
-  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/832310749",
+  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/836594748",
       headers: [
         "Accept: application/octet-stream",
         "Authorization: Bearer #{ENV.fetch("HOMEBREW_GITHUB_API_TOKEN")}",
       ]
   version "1.0.0rc2"
-  sha256 "3d4ee60901716be708eeb79c22df72980b6aa95e99a4926de81f5e1faa4c7656"
+  sha256 "a6ce69b55c52f337f4e8c7e4fcae10c469264e10b492f5a0b4108ef337095efd"
   license "Apache-2.0"
   head "https://github.com/BeqaKs/Scope.git", branch: "main"
 
