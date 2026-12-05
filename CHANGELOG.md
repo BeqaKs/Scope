@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 1.0.0rc3 — 2026-12-05
+
+Private Homebrew beta (`brew-v1.0.0rc3` on `BeqaKs/Scope`, tap `beqaks/tap`).
+Notarized Developer ID ScopeBar (Gatekeeper-clean).
+
+### Changed
+- **Self-hosted CI (D074/D075):** Linux Test jobs on homelab `scope-ci`;
+  macOS ScopeBar + pytest on Beqa’s Mac runner `scope-ci-mac` when heavy
+  paths change. Fork PRs never run on personal-machine runners. Mac jobs
+  isolate `HOME` / `SCOPE_*` / `XDG_*` under `${{ runner.temp }}`.
+- **ScopeBar discovery isolation (D076):** tests never see host brew /
+  `/Applications` ScopeBar (`SCOPE_BAR_SEARCH_PATHS` + autouse fixture).
+- **Beta docs:** private beta guide + bug report template.
+
 ## 1.0.0rc2 — 2026-12-05
 
 Private Homebrew beta (`brew-v1.0.0rc2` on `BeqaKs/Scope`, tap `beqaks/tap`).

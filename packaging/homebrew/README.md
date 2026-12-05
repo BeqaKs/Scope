@@ -50,7 +50,7 @@ The script:
 | Artifact | When sha256 is known | Command |
 | --- | --- | --- |
 | ScopeBar zip (cask) | After `macos/release.sh --sign-only` (or `--notarize`) | `bash scripts/release.sh --prepare` |
-| Formula GitHub tag tarball | **After** Beqa cuts `v*` tag | `bash scripts/homebrew_update_formula.sh brew-v1.0.0rc2 packaging/homebrew/Formula/scope-guard.rb` |
+| Formula GitHub tag tarball | **After** Beqa cuts `v*` tag | `bash scripts/homebrew_update_formula.sh brew-v1.0.0rc3 packaging/homebrew/Formula/scope-guard.rb` |
 
 Formula keeps a zero placeholder sha256 until the tag exists. Cask points at the GitHub Release asset URL; refresh sha256 whenever the zip is rebuilt.
 
@@ -59,7 +59,7 @@ Formula keeps a zero placeholder sha256 until the tag exists. Cask points at the
 See [`docs/RELEASING.md`](../../docs/RELEASING.md). Short form:
 
 1. `bash scripts/release.sh --prepare` (local)
-2. Tag `brew-v1.0.0rc2` (private Homebrew) or `v1.0.0` (final) and GitHub Release
+2. Tag `brew-v1.0.0rc3` (private Homebrew) or `v1.0.0` (final) and GitHub Release
 3. Attach `ScopeBar-<version>.zip`; refresh formula tarball sha256 after the tag
 4. Optional: `bash macos/release.sh --notarize` then refresh cask sha256
 5. Copy `Formula/` + `Casks/` into **`BeqaKs/homebrew-tap`** and push that repo

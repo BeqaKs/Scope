@@ -26,7 +26,7 @@ See [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md).
 
 | Version | Support |
 | --- | --- |
-| `1.0.0rc2` (main) | Active — pre-release |
+| `1.0.0rc3` (main) | Active — pre-release |
 | Older local builds | Best-effort |
 
 ## Hardening notes for contributors

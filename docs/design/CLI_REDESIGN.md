@@ -31,7 +31,7 @@ Ran every user-facing surface under an isolated `$HOME` (`.venv/bin/scope`, 2026
 | Command | What it looks like now | What’s wrong next to ScopeBar |
 | --- | --- | --- |
 | `scope --help` / `scope <cmd> --help` | Default Typer / Rich help boxes | Fine as machinery; brand is absent (no SCOPE wordmark, no tone). Acceptable to leave mostly stock; optionally tint title line later. |
-| `scope --version` / `scope version` | Bare `1.0.0rc2` | OK — keep minimal. |
+| `scope --version` / `scope version` | Bare `1.0.0rc3` | OK — keep minimal. |
 | `scope status` | Path dump + giant ASCII capability matrix (`Agent` / `Hook` / `OS` × every row) with long `detail:` wraps | Reads as a debug dump, not a status product. No hero state, no agent pills, no severity. Coverage labels (`configured-unverified`, `advisory`…) dominate the viewport. |
 | `scope status` (empty install) | Same wall; “Installed adapters: (none)” buried under paths | Should lead with **SHIELD DOWN** / fix note, not a 40-line matrix. |
 | `scope doctor` | Fixed-width `Check / Label / Detail` text table, 100-char rule | Honest but drab; labels are engineer jargon; no agent summary; no single “healthy / exposed” headline. |
