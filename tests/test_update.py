@@ -35,7 +35,7 @@ def _env(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def _origin(
     method: str,
     *,
-    version: str = "1.0.0rc2",
+    version: str = "1.0.0rc3",
     hint: str | None = None,
 ) -> InstallOrigin:
     return InstallOrigin(
@@ -52,13 +52,13 @@ class _BrewScript:
 
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
-        self.formula_version = "1.0.0rc2"
+        self.formula_version = "1.0.0rc3"
         self.formula_outdated = False
-        self.formula_available = "1.0.0rc2"
+        self.formula_available = "1.0.0rc3"
         self.cask_installed = False
-        self.cask_version = "1.0.0rc2"
+        self.cask_version = "1.0.0rc3"
         self.cask_outdated = False
-        self.cask_available = "1.0.0rc2"
+        self.cask_available = "1.0.0rc3"
         self.upgrade_fail = False
         self.gh_token: str | None = SECRET_TOKEN
         self.gh_fail = False
@@ -166,7 +166,7 @@ def test_check_brew_outdated(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -
     _env(fake_home, monkeypatch)
     paths = scope_paths()
     paths.ensure()
-    write_stamp(paths, method="brew", cli="/opt/homebrew/bin/scope", version="1.0.0rc2")
+    write_stamp(paths, method="brew", cli="/opt/homebrew/bin/scope", version="1.0.0rc3")
     script = _BrewScript()
     script.formula_outdated = True
     script.formula_available = "1.0.1"
@@ -182,7 +182,7 @@ def test_check_brew_outdated(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -
     )
     assert result.ok
     assert result.check_only
-    assert "1.0.0rc2" in result.message
+    assert "1.0.0rc3" in result.message
     assert "1.0.1" in result.message
     assert SECRET_TOKEN not in result.message
     # --check must not upgrade
@@ -311,7 +311,7 @@ def test_editable_prints_git_pull(fake_home: Path, monkeypatch: pytest.MonkeyPat
             method="editable",
             stamp_method="venv",
             cli_path=str(checkout / ".venv/bin/scope"),
-            installed_version="1.0.0rc2",
+            installed_version="1.0.0rc3",
             checkout_root=checkout,
             hint='git pull && pip install -e ".[dev]"',
         ),
@@ -385,6 +385,6 @@ def test_resolve_origin_brew_from_stamp(fake_home: Path, monkeypatch: pytest.Mon
     paths.ensure()
     write_stamp(paths, method="brew", cli="/opt/homebrew/bin/scope")
     monkeypatch.setattr("scope.update.detect._editable_checkout_root", lambda: None)
-    origin = resolve_origin(paths, installed_version="1.0.0rc2")
+    origin = resolve_origin(paths, installed_version="1.0.0rc3")
     assert origin.method == "brew"
     assert origin.hint is None

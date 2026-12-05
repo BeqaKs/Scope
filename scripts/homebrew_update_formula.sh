@@ -4,7 +4,7 @@
 # Does NOT push to BeqaKs/homebrew-tap — Beqa copies/pushes the formula.
 #
 # Usage:
-#   bash scripts/homebrew_update_formula.sh brew-v1.0.0rc2
+#   bash scripts/homebrew_update_formula.sh brew-v1.0.0rc3
 #   bash scripts/homebrew_update_formula.sh v1.0.0 /path/to/homebrew-tap/Formula/scope-guard.rb
 set -euo pipefail
 

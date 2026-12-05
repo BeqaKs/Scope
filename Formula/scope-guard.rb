@@ -6,14 +6,14 @@
 #   brew install --cask beqaks/tap/scope-bar
 #
 # After Beqa cuts a GitHub tag, refresh url/sha256:
-#   bash scripts/homebrew_update_formula.sh brew-v1.0.0rc2 packaging/homebrew/Formula/scope-guard.rb
+#   bash scripts/homebrew_update_formula.sh brew-v1.0.0rc3 packaging/homebrew/Formula/scope-guard.rb
 
 class ScopeGuard < Formula
   include Language::Python::Virtualenv
 
   desc "Scope Guard — local security companion for AI coding agents"
   homepage "https://github.com/BeqaKs/Scope"
-  url "https://github.com/BeqaKs/Scope/archive/refs/tags/brew-v1.0.0rc2.tar.gz"
+  url "https://github.com/BeqaKs/Scope/archive/refs/tags/brew-v1.0.0rc3.tar.gz"
   sha256 "REPLACE_WITH_RELEASE_TARBALL_SHA256"
   license "Apache-2.0"
   head "https://github.com/BeqaKs/Scope.git", branch: "main"

@@ -270,7 +270,7 @@ def _formula_version(brew: str, *, env: Mapping[str, str], run: RunFn) -> str | 
     )
     if proc.returncode != 0:
         return None
-    # e.g. "scope-guard 1.0.0rc2"
+    # e.g. "scope-guard 1.0.0rc3"
     parts = (proc.stdout or "").strip().split()
     if len(parts) >= 2:
         return parts[1]
