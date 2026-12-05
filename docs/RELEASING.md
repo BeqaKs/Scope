@@ -1,6 +1,6 @@
 # Releasing Scope Guard
 
-**Single version source of truth:** `pyproject.toml` → `project.version` (currently `1.0.0rc1`).  
+**Single version source of truth:** `pyproject.toml` → `project.version` (currently `1.0.0rc2`).  
 CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`, Homebrew cask `version`, and git tag `v*` must all match.
 
 **Agents never publish.** No git tags, GitHub Releases, tap pushes, PyPI uploads, or Apple notary submits unless Beqa runs them explicitly.
@@ -47,11 +47,11 @@ bash scripts/release.sh --prepare
 ## Publish checklist (Beqa)
 
 1. CI green on `main` (ruff, ubuntu pytest, macOS pytest, packaging — full suite on non-docs main pushes).
-2. Cut tag `v1.0.0rc1` (or next version) on `BeqaKs/Scope`.
+2. Cut tag `brew-v1.0.0rc2` (or next version) on `BeqaKs/Scope` for private Homebrew; use `v*` only when intending TestPyPI/PyPI.
 3. Attach `macos/dist/ScopeBar-<version>.zip` to the GitHub Release.
 4. Formula tarball sha256 (exists only after the tag):
    ```bash
-   bash scripts/homebrew_update_formula.sh v1.0.0rc1 packaging/homebrew/Formula/scope-guard.rb
+   bash scripts/homebrew_update_formula.sh brew-v1.0.0rc2 packaging/homebrew/Formula/scope-guard.rb
    ```
 5. Notarize when Gatekeeper-clean downloads are required:
    ```bash
@@ -88,7 +88,7 @@ xcrun notarytool submit macos/dist/ScopeBar-submit.zip \
   --wait
 xcrun stapler staple macos/dist/ScopeBar.app
 xcrun stapler validate macos/dist/ScopeBar.app
-ditto -c -k --keepParent macos/dist/ScopeBar.app macos/dist/ScopeBar-1.0.0rc1.zip
+ditto -c -k --keepParent macos/dist/ScopeBar.app macos/dist/ScopeBar-1.0.0rc2.zip
 ```
 
 Credentials stay in Beqa’s login keychain — never print or commit them.

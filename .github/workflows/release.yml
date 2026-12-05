@@ -1,7 +1,7 @@
 # Build sdist+wheel on version tags; publish via PyPI Trusted Publishing (OIDC).
 # No API tokens in the repo.
 #
-# - Tags containing "rc" (e.g. v1.0.0rc1) → TestPyPI
+# - Tags containing "rc" (e.g. v1.0.0rc2) → TestPyPI
 # - Final tags (e.g. v1.0.0) → PyPI
 #
 # One-time setup (Beqa): see docs/INSTALL.md § PyPI Trusted Publishing.
