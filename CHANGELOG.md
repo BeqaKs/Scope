@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.0.0rc2 — 2026-12-05
+
+Private Homebrew beta (`brew-v1.0.0rc2` on `BeqaKs/Scope`, tap `beqaks/tap`).
+
 ### Added
 - **Custom protect rules (D071/D072):** `~/.scope/rules.toml` and repo
   `.scope.toml` with `[[protect]]` (`block`/`warn`, path globs, ops). CLI
@@ -21,6 +25,12 @@
   `macos/ScopeBar/scripts/make_app_icon.py`, README asset
   `docs/images/scope-bar-icon.png`). `build.sh` sets `CFBundleIconFile` /
   `CFBundleIconName`.
+
+### Changed
+- **CI minutes (D073):** lean private Actions — docs-only PRs skip; feature
+  branches do not get push CI; macOS pytest/packaging path-gated on PRs.
+
+### Added (earlier unreleased)
 - **Packaging release path (D067/D068):** `scripts/release.sh --dry-run`
   (default) builds sdist/wheel + Developer ID–signed ScopeBar zip/dmg,
   runs `twine check` and fake-HOME smoke, prints publish steps; refuses

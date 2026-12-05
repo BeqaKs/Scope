@@ -172,7 +172,7 @@ Today: app probes `SCOPE_CLI`, `~/.local/bin/scope`, `~/.scope/runtime/bin/scope
 
 | Option | Notes |
 | --- | --- |
-| **Single version** | `pyproject.toml` `project.version` is canonical (today `1.0.0rc1`); CLI via package metadata |
+| **Single version** | `pyproject.toml` `project.version` is canonical (today `1.0.0rc2`); CLI via package metadata |
 | **Independent app semver** | Diverges fast; “update available” becomes noise |
 
 **Recommendation: one shared version.** Release tag `vX.Y.Z` = PyPI = formula = cask app version. Generate `CFBundleShortVersionString` / `CFBundleVersion` in `macos/build.sh` from `pyproject.toml` (stop hand-editing Info.plist `1.0.0`). Swift source has no second constant.
@@ -257,7 +257,7 @@ The Python CLI never links against AppKit. It drives the app with macOS `open`:
 
 ```json
 {
-  "version": "1.0.0rc1",
+  "version": "1.0.0rc2",
   "method": "brew",
   "cli": "/opt/homebrew/bin/scope",
   "app": "/Applications/ScopeBar.app",
