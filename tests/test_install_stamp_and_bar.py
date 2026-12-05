@@ -39,14 +39,14 @@ def test_write_and_load_install_stamp(fake_home: Path) -> None:
         app=fake_home / "Applications" / "ScopeBar.app",
         method="brew",
         cli="/opt/homebrew/bin/scope",
-        version="1.0.0rc2",
+        version="1.0.0rc3",
     )
     assert stamp.method == "brew"
     assert stamp.cli.endswith("scope")
     assert stamp.app.endswith("ScopeBar.app")
     loaded = load_stamp(paths)
     assert loaded is not None
-    assert loaded.version == "1.0.0rc2"
+    assert loaded.version == "1.0.0rc3"
     assert loaded.method == "brew"
     raw = json.loads((paths.scope_home / "install.json").read_text(encoding="utf-8"))
     assert set(raw) >= {"version", "method", "cli", "app", "updated_at"}
