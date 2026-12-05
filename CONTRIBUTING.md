@@ -22,7 +22,7 @@ uv pip install -e ".[dev]"
 # Targeted (preferred while iterating)
 python -m pytest tests/scenarios/launch/ tests/test_phase25_adapters.py -q
 
-# Full suite (linux always in CI on the lab runner; macos manual only)
+# Full suite (linux on lab runner; macos + ScopeBar on Mac runner when heavy)
 python -m pytest -q
 
 # Lint (ruff — D059)
@@ -30,7 +30,7 @@ ruff check src tests
 ruff format --check src tests
 ```
 
-CI: [`.github/workflows/test.yml`](.github/workflows/test.yml) — self-hosted Linux (`scope-ci`) ruff + pytest on every code PR; packaging when relevant paths change (or on `main` / `workflow_dispatch`). macOS pytest is `workflow_dispatch` + `run_macos` only. Docs-only changes skip CI. No Swift in Actions. Policy: [`docs/RELEASING.md`](docs/RELEASING.md) § CI policy (D073 / D074).
+CI: [`.github/workflows/test.yml`](.github/workflows/test.yml) — self-hosted Linux (`scope-ci`) ruff + pytest on every same-repo code PR; packaging when relevant paths change (or on `main` / `workflow_dispatch`). macOS ScopeBar build/test + pytest on `scope-ci-mac` when heavy paths change (D075). Docs-only changes skip CI. Fork PRs never run on self-hosted runners. Policy: [`docs/RELEASING.md`](docs/RELEASING.md) § CI policy (D073 / D074 / D075).
 
 ## Scenarios
 

@@ -1,5 +1,5 @@
-# Lean Python CI on the homelab self-hosted runner (D074).
-# Policy: docs/RELEASING.md § CI policy (D073 + D074).
+# Lean CI on self-hosted runners (D074 Linux lab + D075 Mac).
+# Policy: docs/RELEASING.md § CI policy (D073 + D074 + D075).
 name: Test
 
 on:
@@ -21,10 +21,11 @@ on:
     inputs:
       run_macos:
         description: >-
-          Run macOS pytest on a self-hosted Mac runner
-          (labels: self-hosted, macOS). Off by default; never blocks PRs.
+          Force macOS jobs on the self-hosted Mac runner
+          (labels: self-hosted, macOS, scope-ci-mac). Also runs
+          automatically on push/main, workflow_dispatch, or heavy PRs.
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -37,6 +38,7 @@ concurrency:
 jobs:
   changes:
     name: path filter
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, scope-ci]
     timeout-minutes: 5
     outputs:
@@ -59,6 +61,7 @@ jobs:
   ruff:
     name: ruff
     needs: changes
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, scope-ci]
     timeout-minutes: 10
     steps:
@@ -87,6 +90,7 @@ jobs:
   pytest-linux:
     name: pytest (linux)
     needs: ruff
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, scope-ci]
     timeout-minutes: 15
     steps:
@@ -119,9 +123,11 @@ jobs:
     name: packaging (sdist/wheel + twine)
     needs: [changes, pytest-linux]
     if: >-
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' ||
-      needs.changes.outputs.heavy == 'true'
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name == 'push' ||
+       github.event_name == 'workflow_dispatch' ||
+       needs.changes.outputs.heavy == 'true')
     runs-on: [self-hosted, linux, scope-ci]
     timeout-minutes: 15
     steps:
@@ -159,14 +165,82 @@ jobs:
         if: always()
         run: rm -rf .ci-venv .ci-packaging-venv .ci-packaging-home
 
-  pytest-macos:
-    name: pytest (macos)
-    # Manual only — hosted macOS minutes are exhausted; no Mac runner on PRs (D074).
-    if: github.event_name == 'workflow_dispatch' && inputs.run_macos
-    runs-on: [self-hosted, macOS]
+  scopebar-macos:
+    name: ScopeBar (swift)
+    needs: changes
+    if: >-
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name == 'push' ||
+       github.event_name == 'workflow_dispatch' ||
+       needs.changes.outputs.heavy == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.run_macos))
+    runs-on: [self-hosted, macOS, scope-ci-mac]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+
+      - name: Isolate HOME from host user
+        run: |
+          set -euo pipefail
+          HOME_DIR="${{ runner.temp }}/home"
+          XDG_ROOT="${{ runner.temp }}/xdg"
+          SCOPE_DIR="${{ runner.temp }}/scope-home"
+          mkdir -p "${HOME_DIR}" \
+            "${XDG_ROOT}/config" "${XDG_ROOT}/data" "${XDG_ROOT}/cache" "${XDG_ROOT}/state" \
+            "${SCOPE_DIR}"
+          {
+            echo "HOME=${HOME_DIR}"
+            echo "SCOPE_HOME=${SCOPE_DIR}"
+            echo "XDG_CONFIG_HOME=${XDG_ROOT}/config"
+            echo "XDG_DATA_HOME=${XDG_ROOT}/data"
+            echo "XDG_CACHE_HOME=${XDG_ROOT}/cache"
+            echo "XDG_STATE_HOME=${XDG_ROOT}/state"
+            echo "SCOPE_PROBE=0"
+          } >> "${GITHUB_ENV}"
+
+      - name: Build ScopeBar.app
+        run: bash macos/build.sh
+
+      - name: Swift tests
+        run: |
+          set -euo pipefail
+          cd macos/ScopeBar
+          swift test
+
+  pytest-macos:
+    name: pytest (macos)
+    needs: changes
+    if: >-
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name == 'push' ||
+       github.event_name == 'workflow_dispatch' ||
+       needs.changes.outputs.heavy == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.run_macos))
+    runs-on: [self-hosted, macOS, scope-ci-mac]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Isolate HOME from host user
+        run: |
+          set -euo pipefail
+          HOME_DIR="${{ runner.temp }}/home"
+          XDG_ROOT="${{ runner.temp }}/xdg"
+          SCOPE_DIR="${{ runner.temp }}/scope-home"
+          mkdir -p "${HOME_DIR}" \
+            "${XDG_ROOT}/config" "${XDG_ROOT}/data" "${XDG_ROOT}/cache" "${XDG_ROOT}/state" \
+            "${SCOPE_DIR}"
+          {
+            echo "HOME=${HOME_DIR}"
+            echo "SCOPE_HOME=${SCOPE_DIR}"
+            echo "XDG_CONFIG_HOME=${XDG_ROOT}/config"
+            echo "XDG_DATA_HOME=${XDG_ROOT}/data"
+            echo "XDG_CACHE_HOME=${XDG_ROOT}/cache"
+            echo "XDG_STATE_HOME=${XDG_ROOT}/state"
+            echo "SCOPE_PROBE=0"
+          } >> "${GITHUB_ENV}"
 
       - name: Fresh Python venv
         run: |
@@ -182,9 +256,6 @@ jobs:
           python -m pip install -e ".[dev]"
 
       - name: Run pytest
-        env:
-          # Never inherit a real user home in CI runners.
-          SCOPE_PROBE: "0"
         run: python -m pytest -q --tb=short
 
       - name: Drop venv
