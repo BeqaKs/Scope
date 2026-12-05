@@ -123,6 +123,9 @@ def test_one_next_step_priority() -> None:
 
 
 def test_init_yes_no_bar_writes_stamp(fake_home: Path, monkeypatch) -> None:
+    # Isolate from host agent CLIs / brew ScopeBar (Beqa Mac self-hosted CI).
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.delenv("SCOPE_BAR_APP", raising=False)
     monkeypatch.setattr("scope.bar.client.is_macos", lambda: False)
     (fake_home / ".cursor").mkdir()
     r = runner.invoke(app, ["init", "-y", "--no-bar"])
@@ -137,9 +140,12 @@ def test_init_yes_no_bar_writes_stamp(fake_home: Path, monkeypatch) -> None:
 
 
 def test_init_macos_launches_bar_with_yes(fake_home: Path, monkeypatch) -> None:
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
     monkeypatch.setattr("scope.bar.client.is_macos", lambda: True)
     app_dir = fake_home / "Applications" / "ScopeBar.app"
     (app_dir / "Contents" / "MacOS").mkdir(parents=True)
+    # Prefer the fake-home bundle over a real brew /Applications install.
+    monkeypatch.setenv("SCOPE_BAR_APP", str(app_dir))
     seen: list[list[str]] = []
 
     def fake_open(args, *, timeout=15.0):  # noqa: ANN001
@@ -158,6 +164,8 @@ def test_init_macos_launches_bar_with_yes(fake_home: Path, monkeypatch) -> None:
 
 
 def test_init_linux_mentions_watch_without_no_bar(fake_home: Path, monkeypatch) -> None:
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.delenv("SCOPE_BAR_APP", raising=False)
     monkeypatch.setattr("scope.bar.client.is_macos", lambda: False)
     (fake_home / ".cursor").mkdir()
     r = runner.invoke(app, ["init", "-y"])
@@ -166,6 +174,7 @@ def test_init_linux_mentions_watch_without_no_bar(fake_home: Path, monkeypatch) 
 
 
 def test_uninstall_yes_unregisters_and_prints_brew(fake_home: Path, monkeypatch) -> None:
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
     monkeypatch.setattr("scope.bar.client.is_macos", lambda: True)
     (fake_home / ".cursor").mkdir()
     assert runner.invoke(app, ["init", "-y", "--no-bar"]).exit_code == 0
