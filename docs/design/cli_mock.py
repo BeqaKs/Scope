@@ -347,7 +347,7 @@ def render_status_protected(console: Console, *, width: int = 100) -> None:
     console.print(section("Watch · last 3", width))
     console.print(event_block(LAST_EVENTS))
     console.print()
-    console.print(Text("1.0.0rc1 · profile balanced · ~/.scope", style=Style(color=FG3)))
+    console.print(Text("1.0.0rc2 · profile balanced · ~/.scope", style=Style(color=FG3)))
 
 
 def render_status_shield_down(console: Console, *, width: int = 100) -> None:
@@ -377,7 +377,7 @@ def render_status_shield_down(console: Console, *, width: int = 100) -> None:
     console.print()
     console.print(
         Text.assemble(
-            Text("1.0.0rc1 · not installed · ", style=Style(color=FG3)),
+            Text("1.0.0rc2 · not installed · ", style=Style(color=FG3)),
             Text("scope init", style=Style(bold=True, color=FG)),
         )
     )
@@ -431,7 +431,7 @@ def render_doctor(console: Console, *, width: int = 100) -> None:
     run.add_column("fix", ratio=2)
     run.add_row(
         Text(" ok ", style=Style(bold=True, color=OK, bgcolor=CARD)),
-        Text("CLI and hook runtime match (1.0.0rc1)", style=Style(color=FG)),
+        Text("CLI and hook runtime match (1.0.0rc2)", style=Style(color=FG)),
         Text(""),
     )
     run.add_row(

@@ -14,11 +14,11 @@
 # Agents do not create tags/releases or push the tap.
 
 cask "scope-bar" do
-  version "1.0.0rc1"
+  version "1.0.0rc2"
   sha256 "db069e8f88eb913d5173ba08fb01809566337db23e4a8defec5454e80a4064e8"
 
   # Private release zip via GitHub API asset URL (browser download URLs 404).
-  # Asset id is for ScopeBar-1.0.0rc1.zip on tag brew-v1.0.0rc1.
+  # Asset id will be refreshed for ScopeBar-1.0.0rc2.zip on tag brew-v1.0.0rc2 after release.
   # Requires HOMEBREW_GITHUB_API_TOKEN with repo scope.
   url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/832310742",
       header: [
