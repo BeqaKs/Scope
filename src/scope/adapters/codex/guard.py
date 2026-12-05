@@ -140,7 +140,12 @@ def evaluate(raw: dict[str, Any]) -> dict[str, Any]:
     payload = _normalize_payload(raw)
     tool_name = str(payload.get("tool_name") or "")
     if is_apply_patch_tool(tool_name):
-        result = _evaluate_apply_patch(payload)
+        patch = str(payload.get("patch_command") or "")
+        # Write/Edit may carry file_path without a patch body (matcher aliases).
+        if payload.get("file_path") and not patch.strip():
+            result = evaluate_policy_payload(payload)
+        else:
+            result = _evaluate_apply_patch(payload)
     else:
         result = evaluate_policy_payload(payload)
     profile_name = str(result.pop("_profile_name", None) or "unknown")

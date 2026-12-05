@@ -15,7 +15,7 @@ from typing import Any
 
 SCOPE_HOOK_MARKER = "scope-codex-guard"
 # Bash|shell|Shell → exec_command; apply_patch|Edit|Write → file edits (0.173).
-SCOPE_MATCHER = "Bash|shell|Shell|apply_patch|Edit|Write"
+SCOPE_MATCHER = "Bash|shell|Shell|apply_patch|Edit|Write|Read"
 SCOPE_STATUS_MESSAGE = "Scope guard"
 
 # HooksFile top-level keys only (deny_unknown_fields in Codex 0.173).

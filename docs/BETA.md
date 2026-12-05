@@ -92,8 +92,10 @@ Useful signal while this is a private beta:
 
 **Never paste real secrets, tokens, or private keys.** Redact paths if needed.
 
-Security-sensitive bypasses: see [`SECURITY.md`](../SECURITY.md) (private email
-for critical issues).
+Security-sensitive bypasses: see [`SECURITY.md`](../SECURITY.md) (threat model,
+what's covered / out of scope, private email for critical issues). Phase A
+bypass coverage: [`redteam-scorecard.md`](redteam-scorecard.md) ·
+[`security/REDTEAM.md`](security/REDTEAM.md).
 
 ## Uninstall
 

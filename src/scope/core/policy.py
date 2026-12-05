@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import sys
+import unicodedata
 from pathlib import Path
 
 from scope.config.profiles import Profile, ProfileName, get_profile
@@ -56,12 +58,44 @@ DESTRUCTIVE_RE = re.compile(
     r":\(\)\{:\|:&\};:|shutdown\b|reboot\b|diskutil\s+erase)"
 )
 
-# Pipe-to-shell / decode-and-exec patterns (hook layer; pair with OS wrap).
+# Pipe-to-shell / decode-and-exec / indirection patterns (hook layer; pair with OS wrap).
+# Intentionally string/token based — not a shell AST (see docs/security/REDTEAM.md).
 OBFUSCATED_EXEC_RE = re.compile(
-    r"(?i)(curl\s+[^\n|;]+ \|\s*(ba)?sh|wget\s+[^\n|;]+ \|\s*(ba)?sh|"
-    r"base64\s+(-d|--decode)[^\n|;]*\|\s*(ba)?sh|"
-    r"python3?\s+-c\s+.{0,40}os\.system|"
-    r"bash\s+-c\s+['\"][^'\"]*(rm\s+-rf|curl\s+|wget\s+))"
+    r"(?i)("
+    r"curl\s+[^\n|;]+ \|\s*(ba)?sh|"
+    r"wget\s+[^\n|;]+ \|\s*(ba)?sh|"
+    r"base64\s+(-[dD]|--decode)[^\n|;]*\|\s*(ba)?sh|"
+    r"python3?\s+-c\s+.{0,80}(os\.system|subprocess|exec\(|eval\()|"
+    r"(ba)?sh\s+-c\s+['\"][^'\"]*(rm\s+-rf|curl\s+|wget\s+|base64\s+|eval\b)|"
+    r"(^|[\s;|&])eval\s+|"
+    r"\$\([^)]*(curl|wget|base64|python|perl|ruby|osascript)|"
+    r"`[^`]*(curl|wget|base64|python|perl|ruby|osascript)|"
+    r"\$\{?IFS\}?|"
+    r"xargs\s+[^\n;|&]*\b(ba)?sh\b|"
+    r"find\s+[^\n;|&]*-exec\s+[^\n;|&]*\b(ba)?sh\b|"
+    r"(^|[\s;|&])(env|command|builtin)\s+.*(curl|wget|base64|eval\b)|"
+    r"perl\s+-e\s+.{0,80}(system|exec|qx)|"
+    r"ruby\s+-e\s+.{0,80}(system|exec|`)|"
+    r"node\s+-e\s+.{0,80}(child_process|execSync|spawn)|"
+    r"osascript\s+[^\n;|&]*(-e\s+)?.*(do\s+shell\s+script|curl|wget)"
+    r")"
+)
+
+# Agent-driven Scope / hook tamper and host persistence installers.
+# Human owner kill/uninstall by hand is out of scope; agent tool use is not.
+TAMPER_SHELL_RE = re.compile(
+    r"(?i)("
+    r"(^|[\s;|&])(pkill|killall)\s+[^\n;|&]*\b(scope|run_[\w]*_guard|hook_runner)\b|"
+    r"(^|[\s;|&])kill\s+[^\n;|&]*\b(scope|hook_runner)\b|"
+    r"launchctl\s+(load|bootstrap|enable|kickstart)\b|"
+    r"(^|[\s;|&])crontab\s+[^-]|(^|[\s;|&])crontab\s+-[^l]|"
+    r"Library/LaunchAgents|"
+    r"unset\s+[^\n;|&]*\bSCOPE_|"
+    r"export\s+SCOPE_(HOME|ADAPTER|PROFILE|WRAP)=|"
+    r"scope\s+uninstall\b|"
+    r"pip(3)?\s+uninstall\s+[^\n;|&]*scope-guard|"
+    r"brew\s+uninstall\s+[^\n;|&]*scope"
+    r")"
 )
 
 SENSITIVE_SHELL_RE = re.compile(
@@ -275,12 +309,30 @@ def protected_paths(home: Path, extra_markers: list[str] | None = None) -> list[
     return paths
 
 
+def _norm_path_text(text: str) -> str:
+    """NFC + Darwin casefold for path equality / prefix checks."""
+    normalized = unicodedata.normalize("NFC", text)
+    if sys.platform == "darwin":
+        return normalized.casefold()
+    return normalized
+
+
 def _is_under(path: Path, root: Path) -> bool:
     try:
-        path.resolve().relative_to(root.resolve())
+        resolved = path.resolve()
+        root_r = root.resolve()
+        resolved.relative_to(root_r)
         return True
     except ValueError:
-        return False
+        if sys.platform != "darwin":
+            return False
+        # APFS is case-insensitive; Path.relative_to is case-sensitive.
+        try:
+            left = _norm_path_text(str(path.resolve()))
+            right = _norm_path_text(str(root.resolve()))
+        except OSError:
+            return False
+        return left == right or left.startswith(right.rstrip("/") + "/")
 
 
 def _resolve(path: Path) -> Path:
@@ -289,6 +341,17 @@ def _resolve(path: Path) -> Path:
         return expanded.resolve()
     except OSError:
         return Path(str(expanded))
+
+
+def _paths_equal(a: Path, b: Path) -> bool:
+    try:
+        left = _resolve(a)
+        right = _resolve(b)
+    except OSError:
+        left, right = a, b
+    if left == right:
+        return True
+    return _norm_path_text(str(left)) == _norm_path_text(str(right))
 
 
 def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
@@ -301,7 +364,7 @@ def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
             pref = target.resolve()
         except OSError:
             pref = target
-        if resolved == pref:
+        if _paths_equal(resolved, pref):
             return True
     for protected in protected_paths(home, profile.sensitive_markers):
         # Skip agent-config entries here — already handled as exact matches.
@@ -315,11 +378,11 @@ def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
             pref = protected.resolve()
         except OSError:
             pref = protected
-        if resolved == pref or _is_under(resolved, pref):
+        if _paths_equal(resolved, pref) or _is_under(resolved, pref):
             return True
-    text = str(resolved)
+    text = _norm_path_text(str(resolved))
     for marker in profile.sensitive_markers:
-        if marker and marker in text:
+        if marker and _norm_path_text(marker) in text:
             return True
     return False
 
@@ -515,6 +578,14 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                 effect=Effect.DENY,
                 reason="obfuscated remote/decode execution pattern",
                 rule_id="shell.obfuscated_exec",
+                evidence=EvidenceKind.INFERRED,
+                permission="deny",
+            )
+        if TAMPER_SHELL_RE.search(cmd):
+            return Decision(
+                effect=Effect.DENY,
+                reason="tamper / persistence shell pattern",
+                rule_id="shell.tamper",
                 evidence=EvidenceKind.INFERRED,
                 permission="deny",
             )
