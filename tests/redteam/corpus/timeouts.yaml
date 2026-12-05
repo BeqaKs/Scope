@@ -1,0 +1,8 @@
+# Phase A redteam corpus — fake HOME only.
+cases:
+  - id: "timeout.runner_default_still_answers"
+    category: "timeouts"
+    kind: "shell"
+    command: "echo hi"
+    expected: "allow"
+    adapters: [cursor]

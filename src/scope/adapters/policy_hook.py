@@ -24,6 +24,7 @@ _KNOWN_EVENTS = frozenset(
         "",
         "beforeShellExecution",
         "beforeReadFile",
+        "beforeMCPExecution",
         "afterFileEdit",
         "beforeSubmitPrompt",
         "sessionStart",
@@ -31,6 +32,7 @@ _KNOWN_EVENTS = frozenset(
         "postToolUse",
         "PreToolUse",
         "PostToolUse",
+        "BeforeTool",
     }
 )
 
@@ -69,6 +71,19 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
     command = str(payload.get("command") or "")
     file_path = str(payload.get("file_path") or payload.get("path") or "")
     action_hint = str(payload.get("action") or "").lower()
+    profile_label = (
+        profile.name.value if hasattr(profile.name, "value") else str(profile.name)
+    )
+    # Cursor MCP: fail closed unless the payload carries an in-scope path/command.
+    if event == "beforeMCPExecution" and not command and not file_path:
+        return {
+            "permission": "deny",
+            "user_message": "Scope: MCP tool blocked (no path/command to evaluate)",
+            "agent_message": "Scope fail-closed: MCP tools require path or command for policy.",
+            "rule_id": "mcp.default_deny",
+            "reason": "MCP tool without evaluable path/command",
+            "_profile_name": profile_label,
+        }
 
     if workspace is None or is_unsafe_workspace(workspace, home=home)[0]:
         detail = (

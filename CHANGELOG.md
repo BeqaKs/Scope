@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+- **Phase A redteam corpus + harness:** `tests/redteam/corpus/*.yaml` fed through
+  real `hook_runner` entrypoints; scorecard at `docs/redteam-scorecard.md`;
+  explicit xfail allowlist for known-open gaps. Expanded root `SECURITY.md`
+  (threat model, coverage, out-of-scope).
+
+### Changed
+- **Policy hardening:** broader obfuscation/tamper/persistence shell detectors;
+  Darwin path casefold + NFC normalization; Cursor MCP default-deny;
+  Claude matcher adds `PowerShell|Monitor`; Codex matcher adds `Read`;
+  Codex `Write`/`Edit` with `file_path` (no patch body) evaluate as file writes.
+
 ## 1.0.0rc3 — 2026-12-05
 
 Private Homebrew beta (`brew-v1.0.0rc3` on `BeqaKs/Scope`, tap `beqaks/tap`).

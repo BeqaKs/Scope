@@ -5,33 +5,87 @@
 Email the maintainer privately (GitHub profile for **BeqaKs**) with:
 
 - Scope Guard version (`scope --version`)
-- Agent(s) affected (Cursor / Claude Code / Codex / other)
+- Agent(s) affected (Cursor / Claude Code / Codex / Gemini / Copilot / other)
 - Reproduction under a **fake HOME** when possible
 - Impact (secret read, hook bypass, privilege escalation, DoS)
 
 Please do **not** open a public issue for unfixed critical bypasses.
 
-## What Scope claims (and does not)
+## Threat model (honest)
 
-Scope installs fail-closed hooks and optional OS wrap (`scope run`). It does
-**not** claim to constrain:
+Scope protects against the **AI agent** acting out of scope — including an agent
+prompted adversarially by the user. Hooks see tool calls (shell, read/write,
+some patch/MCP events). The deterministic policy engine (`decide()`) never asks
+an LLM for authorization.
 
-- Provider bugs that skip hooks
-- MCP traffic that never passes through Scope’s optional proxy
-- The IDE/GUI process itself (only wrapped commands / hook-visible tools)
+Scope does **not** protect against the **human owner** editing config by hand,
+disabling hooks in the agent UI, or killing processes outside the agent tool
+plane. The **agent** doing those things through its tools **is** in scope and
+must be denied.
 
-See [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md).
+Complementary docs:
+
+- Launch failure matrix: [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md)
+- Bypass history / known limits: [`docs/security/REDTEAM.md`](docs/security/REDTEAM.md)
+- Phase A scorecard: [`docs/redteam-scorecard.md`](docs/redteam-scorecard.md)
+- Private beta: [`docs/BETA.md`](docs/BETA.md)
+
+## What is covered today
+
+| Surface | Coverage |
+| --- | --- |
+| Shell tool calls (hooked adapters) | Sensitive path markers, protected-token resolve, destructive patterns, obfuscated pipe/decode/eval/IFS/`xargs`/`find -exec`, write-outside-workspace, agent tamper/persistence installers |
+| File read/write tools (where hooked) | Symlink resolve, hardlink inode alias checks, protected trees (`.ssh`, cloud creds, `.scope`, `.cursor`), agent hook/settings **files**, login rc writes |
+| Cursor MCP (`beforeMCPExecution`) | Fail-closed default deny unless path/command is present to evaluate |
+| Codex `apply_patch` | Path extraction; unparseable patch → deny |
+| Guard crash / timeout / bad payload / unknown event | **Deny** (fail closed) |
+| Optional OS wrap (`scope run`) | Seatbelt (macOS) / Landlock (Linux) inheritance — deeper FS/network boundary when used |
+
+Shipped hook adapters: Cursor, Claude Code, Codex, Gemini CLI, Copilot, Cline,
+Kiro, Devin Local. Matcher lists differ per agent — see
+[`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md).
+
+## Explicitly out of scope
+
+- Human owner `scope uninstall`, YOLO / Disable Hooks, or killing Scope by hand
+- Compromised admin/root rewriting the OS outside the agent
+- Provider bugs that skip hooks entirely
+- MCP / web / notebook / alternate tools that **never invoke** a Scope hook
+- Full interactive shell semantics (alias/function bodies, `printf`/`chr()` path
+  builds with **no** sensitive substring in argv text)
+- Unicode homoglyph paths that do not match Latin markers
+- Cloud SIEM, multi-tenant SOC, or “the model will not think bad thoughts”
+- Correctness of generated application code
+
+## Failure policy (anti-brick vs fail-closed)
+
+| Condition | Outcome |
+| --- | --- |
+| Guard crash, timeout, malformed/oversized payload, unknown event | **Deny** |
+| Policy deny | **Deny** |
+| Missing Python / missing `~/.scope` while hooks still registered | **Allow** + loud alert (never brick a live session) |
+| Corrupt config | Warn; default **balanced** profile |
+
+Details and per-agent wire formats: [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md).
+
+## Verification rule
+
+**Never claim enforcement without a verification test.** Phase A coverage lives
+in `tests/redteam/corpus/*.yaml` and is executed through the real
+`python -m scope.adapters.hook_runner` entrypoint under a fake HOME. Known-open
+gaps are listed in `tests/redteam/xfail_allowlist.yaml` with reasons — never
+silently skipped.
 
 ## Supported versions
 
 | Version | Support |
 | --- | --- |
-| `1.0.0rc3` (main) | Active — pre-release |
+| `1.0.0rc3` (main) | Active — private beta / pre-release |
 | Older local builds | Best-effort |
 
 ## Hardening notes for contributors
 
 - Hook launchers must stay durable (Homebrew **opt** python, not Cellar).
-- Missing Python / missing `~/.scope` → **allow** + loud alert (anti-brick).
-- Bad/unknown payload, crash, timeout → **deny**.
-- Keep `~/.scope` dirs `0700` / files `0600`.
+- Keep `~/.scope` dirs `0700` / files `0600`; managed hook configs **0444** after apply.
+- Prefer path canonicalization and fail-closed defaults over broader UX breakage.
+- Expand the redteam corpus when closing a gap; remove the xfail entry the same PR.

@@ -27,8 +27,8 @@ Dev checkout: `uv venv && source .venv/bin/activate && uv pip install -e ".[dev]
 | Shell | Sensitive paths, destructive patterns, optional OS wrap via `scope run` |
 | Honesty | Labels stay `configured-unverified` until `scope verify` probes pass |
 
-Shipped agents: **Cursor**, **Claude Code**, **Codex**.  
-Support matrix: [`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md) · Threat model: [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md)
+Shipped agents: **Cursor**, **Claude Code**, **Codex**, plus Gemini / Copilot / others.  
+Support matrix: [`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md) · Threat model: [`SECURITY.md`](SECURITY.md) · [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md) · Redteam scorecard: [`docs/redteam-scorecard.md`](docs/redteam-scorecard.md)
 
 ## Everyday commands
 
