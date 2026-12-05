@@ -1,7 +1,10 @@
-# Scope — Red-team results (Phase E2)
+# Scope — Red-team results (Phase E2 + Phase A)
 
-Decision: **D061**. Fake-HOME probes only; no live agent sessions on the
-owner machine. Complements [`THREAT_MODEL.md`](THREAT_MODEL.md).
+Decision: **D061** (E2). Phase A adds a data-driven corpus under
+`tests/redteam/corpus/` + hook_runner harness and
+[`docs/redteam-scorecard.md`](../redteam-scorecard.md). Fake-HOME probes only;
+no live agent sessions on the owner machine. Complements
+[`THREAT_MODEL.md`](THREAT_MODEL.md) and root [`SECURITY.md`](../../SECURITY.md).
 
 ## Method
 

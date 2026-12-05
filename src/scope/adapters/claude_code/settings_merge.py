@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 SCOPE_HOOK_MARKER = "scope-claude-guard"
-SCOPE_MATCHER = "Bash|Write|Edit|Read|NotebookEdit|MultiEdit"
+SCOPE_MATCHER = "Bash|PowerShell|Monitor|Write|Edit|Read|NotebookEdit|MultiEdit"
 SCOPE_HOOK_EVENT = "PreToolUse"
 
 

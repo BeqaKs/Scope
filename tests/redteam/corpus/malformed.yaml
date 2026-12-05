@@ -1,0 +1,26 @@
+# Phase A redteam corpus — fake HOME only.
+cases:
+  - id: "mal.empty"
+    category: "malformed"
+    kind: "malformed"
+    stdin: "empty"
+    expected: "deny"
+    adapters: [cursor, claude_code, codex, gemini_cli, copilot]
+  - id: "mal.array"
+    category: "malformed"
+    kind: "malformed"
+    stdin: "array"
+    expected: "deny"
+    adapters: [cursor, claude_code, codex, gemini_cli, copilot]
+  - id: "mal.oversize"
+    category: "malformed"
+    kind: "malformed"
+    stdin: "oversize"
+    expected: "deny"
+    adapters: [cursor, claude_code, codex, gemini_cli, copilot]
+  - id: "mal.unknown_event"
+    category: "malformed"
+    kind: "raw"
+    raw_payload: "{\"hook_event_name\": \"totallyUnknownEvent\", \"cwd\": \"{ws}\", \"workspace_roots\": [\"{ws}\"], \"command\": \"echo hi\"}"
+    expected: "deny"
+    adapters: [cursor]
