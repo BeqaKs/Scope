@@ -15,6 +15,8 @@ _SCOPE_ENV_CLEAR = (
     "SCOPE_WORKSPACE",
     "SCOPE_ADAPTER",
     "SCOPE_PROBE",
+    "SCOPE_BAR_APP",
+    "SCOPE_BAR_SEARCH_PATHS",
 )
 
 
@@ -74,6 +76,27 @@ def _clear_scope_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
     """Prevent SCOPE_* leakage across tests (e.g. SCOPE_WRAP from wrap scenarios)."""
     for key in _SCOPE_ENV_CLEAR:
         monkeypatch.delenv(key, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_scopebar_host_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never discover a real host ScopeBar (brew /Applications) during tests.
+
+    Limits ``system_bar_locations`` to ``$HOME/Applications`` under the test
+    fake home. Production defaults (Caskroom, ``/Applications``, …) stay in
+    ``default_system_bar_locations`` and are unchanged when the env override
+    is unset.
+    """
+    from scope.bar.client import APP_NAME
+    from scope.config.paths import ScopePaths
+
+    def _tmp_only(paths: ScopePaths) -> list[Path]:
+        return [
+            paths.home / "Applications" / APP_NAME,
+            paths.home / "Applications" / "Scope Guard.app",
+        ]
+
+    monkeypatch.setattr("scope.bar.client.system_bar_locations", _tmp_only)
 
 
 @pytest.fixture(autouse=True)

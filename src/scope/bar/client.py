@@ -56,8 +56,56 @@ def is_macos() -> bool:
     return platform.system() == "Darwin"
 
 
+def default_system_bar_locations(paths: ScopePaths) -> list[Path]:
+    """Production search roots after stamp / ``SCOPE_BAR_APP``.
+
+    Order: Homebrew Caskroom prefixes → ``/Applications`` →
+    ``$HOME/Applications`` (and the ``Scope Guard.app`` name variants).
+    """
+    out: list[Path] = []
+    brew_prefixes = [
+        Path("/opt/homebrew"),
+        Path("/usr/local"),
+        Path.home() / "homebrew",
+    ]
+    # Cask often links into /Applications; Caskroom keeps the real bundle.
+    for prefix in brew_prefixes:
+        out.append(prefix / "Caskroom" / "scope-bar")
+    out.append(Path("/Applications") / APP_NAME)
+    out.append(paths.home / "Applications" / APP_NAME)
+    out.append(Path("/Applications") / "Scope Guard.app")
+    out.append(paths.home / "Applications" / "Scope Guard.app")
+    return out
+
+
+def parse_bar_search_paths_env() -> list[Path] | None:
+    """Parse ``SCOPE_BAR_SEARCH_PATHS``.
+
+    ``None`` means the variable is unset (use production defaults). A list
+    (possibly empty) means an explicit override — empty disables system roots
+    so only stamp / ``SCOPE_BAR_APP`` remain.
+    """
+    raw = os.environ.get("SCOPE_BAR_SEARCH_PATHS")
+    if raw is None:
+        return None
+    return [Path(part).expanduser() for part in raw.split(os.pathsep) if part.strip()]
+
+
+def system_bar_locations(paths: ScopePaths) -> list[Path]:
+    """System ScopeBar locations (monkeypatchable; see ``SCOPE_BAR_SEARCH_PATHS``).
+
+    When ``SCOPE_BAR_SEARCH_PATHS`` is set (possibly empty), it replaces the
+    production roots. Tests monkeypatch this function (or set the env) so a
+    host brew / ``/Applications`` install cannot leak into the suite.
+    """
+    override = parse_bar_search_paths_env()
+    if override is not None:
+        return override
+    return default_system_bar_locations(paths)
+
+
 def _candidate_app_paths(paths: ScopePaths) -> list[Path]:
-    """Ordered discovery: stamp → env → brew prefixes → Applications."""
+    """Ordered discovery: stamp → ``SCOPE_BAR_APP`` → system locations."""
     out: list[Path] = []
     seen: set[str] = set()
 
@@ -78,21 +126,8 @@ def _candidate_app_paths(paths: ScopePaths) -> list[Path]:
     if env:
         add(Path(env).expanduser())
 
-    home = paths.home
-    brew_prefixes = [
-        Path("/opt/homebrew"),
-        Path("/usr/local"),
-        Path.home() / "homebrew",
-    ]
-    # Cask often links into /Applications; Cellar/Caskroom keeps the real bundle.
-    for prefix in brew_prefixes:
-        add(prefix / "Caskroom" / "scope-bar")
-        # Newest version dir is discovered by globbing below
-
-    add(Path("/Applications") / APP_NAME)
-    add(home / "Applications" / APP_NAME)
-    add(Path("/Applications") / "Scope Guard.app")  # CFBundleName variant
-    add(home / "Applications" / "Scope Guard.app")
+    for loc in system_bar_locations(paths):
+        add(loc)
 
     # Expand Caskroom versioned dirs: .../Caskroom/scope-bar/<ver>/ScopeBar.app
     expanded: list[Path] = []
