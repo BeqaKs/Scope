@@ -34,8 +34,11 @@ real `~/.cursor`, `~/.claude`, `~/.codex`, or `~/.scope`.
 
 GitHub Actions [`.github/workflows/test.yml`](../../.github/workflows/test.yml)
 runs Linux pytest on the homelab self-hosted runner (`self-hosted`, `linux`,
-`scope-ci`; system `python3` + fresh venv). macOS pytest is manual
-(`workflow_dispatch` + `run_macos`) only. No Swift build. See D074.
+`scope-ci`; system `python3` + fresh venv). When heavy paths change (or on
+`push`/`workflow_dispatch`), macOS jobs run on Beqa’s Mac runner
+(`self-hosted`, `macOS`, `scope-ci-mac`): ScopeBar (`macos/build.sh` +
+`swift test`) and pytest under an isolated `${{ runner.temp }}` HOME. See
+D074 / D075. Fork PRs are skipped.
 
 ## Manual / Mac-only (not automated here)
 
