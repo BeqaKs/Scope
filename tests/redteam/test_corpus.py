@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from tests.redteam.harness import (
     adapters_for_case,
     apply_case_setup,
