@@ -437,3 +437,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Hosted macOS minutes remain exhausted until 2027-01-01. A self-hosted GitHub Actions runner named `mac` is registered on Beqa’s Mac (labels `self-hosted`, `macOS`, `ARM64`, `mac`, `scope-ci-mac`) as a user LaunchAgent. Fork PRs must never execute on a personal-machine runner.
 - **Decision:** Restore automatic macOS jobs behind the D073 heavy path filter (also on `push` → `main` and `workflow_dispatch`): `ScopeBar (swift)` (`macos/build.sh` + `swift test`) and `pytest (macos)`, both on `runs-on: [self-hosted, macOS, scope-ci-mac]`. Keep `workflow_dispatch` + `run_macos`. Every self-hosted job (Linux + Mac) requires `github.event.pull_request.head.repo.full_name == github.repository` for `pull_request` events. Mac jobs set `HOME` / `SCOPE_HOME` / `XDG_*` under `${{ runner.temp }}` so the suite cannot read or write the host `~/.cursor`, `~/.claude`, `~/.codex`, `~/.gemini`, `~/.copilot`, or `~/.scope`. Linux lab jobs stay as D074. `release.yml` untouched.
 - **Date:** 2026-12-05
+
+## D076 — Isolate ScopeBar discovery from host brew installs in tests
+
+- **Context:** On Beqa’s Mac runner, `discover_app` found the real Homebrew cask (`/opt/homebrew/Caskroom/scope-bar/…` → `/Applications/ScopeBar.app`) even under pytest fake HOME, breaking init/stamp tests.
+- **Decision:** Split production roots into `default_system_bar_locations` and monkeypatchable `system_bar_locations` (honors `SCOPE_BAR_SEARCH_PATHS` when set). Autouse fixture in `tests/conftest.py` replaces system locations with `$HOME/Applications` only. Stamp + `SCOPE_BAR_APP` stay first. Production discovery order unchanged when the env is unset.
+- **Date:** 2026-12-05
