@@ -9,16 +9,18 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 
 GitHub-hosted Actions minutes for this private repo are exhausted until 2027-01-01.
 Linux Test CI runs on Beqa’s **homelab self-hosted runner** (labels `self-hosted`,
-`linux`, `scope-ci`) — see D074. Keep coverage lean (D073 + D074):
+`linux`, `scope-ci`) — see D074. macOS jobs run on Beqa’s **Mac self-hosted runner**
+(labels `self-hosted`, `macOS`, `scope-ci-mac`) — see D075. Keep coverage lean
+(D073 + D074 + D075). **Fork PRs never run** on either self-hosted runner.
 
 | Event | What runs |
 | --- | --- |
-| `pull_request` → `main` | Always (serial, self-hosted Linux): `path filter` → `ruff` → `pytest`. Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. Packaging only when `src/**`, `macos/**`, `packaging/**`, `pyproject.toml`, `scripts/**`, or `.github/workflows/**` change. macOS jobs do **not** run on PRs. |
-| `push` → `main` | Same docs `paths-ignore`. Non-docs pushes run Linux Test jobs (ruff + pytest + packaging) on the lab runner. Feature branches do **not** get `push` CI — only the PR event. |
-| `workflow_dispatch` | Linux Test jobs on the lab runner. Optional input `run_macos` runs macOS pytest on `[self-hosted, macOS]` when a Mac runner is registered — never on hosted macOS. |
+| `pull_request` → `main` (same repo only) | Always (serial, self-hosted Linux): `path filter` → `ruff` → `pytest`. Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. Packaging + macOS (`ScopeBar` swift build/test + pytest) only when heavy paths change (`src/**`, `macos/**`, `packaging/**`, `pyproject.toml`, `scripts/**`, `.github/workflows/**`). |
+| `push` → `main` | Same docs `paths-ignore`. Non-docs pushes run Linux Test jobs on the lab runner and macOS jobs on `mac`. Feature branches do **not** get `push` CI — only the PR event. |
+| `workflow_dispatch` | Linux on the lab + macOS on `mac` (input `run_macos` retained; default on). Never hosted macOS. |
 | `push` tags `v*` | `release.yml` only (untouched, tag-gated): build + TestPyPI (`rc` in tag) or PyPI (final). No new publish paths. |
 
-Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref. Jobs use a fresh workspace venv (system `python3`) and drop it afterward so the shared runner stays clean.
+Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref. Linux jobs use a fresh workspace venv (system `python3`) and drop it afterward. Mac jobs isolate `HOME` / `SCOPE_HOME` / `XDG_*` under `${{ runner.temp }}`.
 
 ## One command (local prepare)
 
@@ -48,7 +50,7 @@ bash scripts/release.sh --prepare
 
 ## Publish checklist (Beqa)
 
-1. CI green on `main` (ruff, linux pytest, packaging on the lab runner; macOS pytest is manual / optional).
+1. CI green on `main` (ruff, linux pytest, packaging on the lab runner; ScopeBar + macOS pytest on the Mac runner when heavy paths change).
 2. Cut tag `brew-v1.0.0rc2` (or next version) on `BeqaKs/Scope` for private Homebrew; use `v*` only when intending TestPyPI/PyPI.
 3. Attach `macos/dist/ScopeBar-<version>.zip` to the GitHub Release.
 4. Formula tarball sha256 (exists only after the tag):
