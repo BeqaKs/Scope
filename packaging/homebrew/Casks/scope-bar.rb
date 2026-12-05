@@ -15,12 +15,12 @@
 
 cask "scope-bar" do
   version "1.0.0rc2"
-  sha256 "db069e8f88eb913d5173ba08fb01809566337db23e4a8defec5454e80a4064e8"
+  sha256 "fc4ccb052fdbd494a8425ee8c92fae21ccd8a8a6ddec44666e4f0718f7603080"
 
   # Private release zip via GitHub API asset URL (browser download URLs 404).
-  # Asset id will be refreshed for ScopeBar-1.0.0rc2.zip on tag brew-v1.0.0rc2 after release.
+  # Asset id is for ScopeBar-1.0.0rc2.zip on tag brew-v1.0.0rc2.
   # Requires HOMEBREW_GITHUB_API_TOKEN with repo scope.
-  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/832310742",
+  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/836594721",
       header: [
         "Accept: application/octet-stream",
         "Authorization: Bearer #{ENV.fetch("HOMEBREW_GITHUB_API_TOKEN")}",
