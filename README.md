@@ -71,7 +71,7 @@ See [`macos/README.md`](macos/README.md).
 
 ## Docs & contributing
 
-[`docs/INSTALL.md`](docs/INSTALL.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md)
+[`docs/BETA.md`](docs/BETA.md) (private beta for friends) · [`docs/INSTALL.md`](docs/INSTALL.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
 ## License
 
