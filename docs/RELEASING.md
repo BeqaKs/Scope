@@ -7,16 +7,18 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 
 ## CI policy (Actions minutes)
 
-Private-repo Actions minutes are billed (macOS ×10). Keep coverage lean (D073):
+GitHub-hosted Actions minutes for this private repo are exhausted until 2027-01-01.
+Linux Test CI runs on Beqa’s **homelab self-hosted runner** (labels `self-hosted`,
+`linux`, `scope-ci`) — see D074. Keep coverage lean (D073 + D074):
 
 | Event | What runs |
 | --- | --- |
-| `pull_request` → `main` | Always: `ruff` + `pytest` on ubuntu. Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. macOS pytest + packaging only when `src/**`, `macos/**`, `packaging/**`, `pyproject.toml`, `scripts/**`, or `.github/workflows/**` change. |
-| `push` → `main` | Same docs `paths-ignore`. Non-docs pushes run the full Test workflow (ubuntu + macOS pytest + packaging). Feature branches do **not** get `push` CI — only the PR event. |
-| `workflow_dispatch` | Full Test workflow (manual). |
-| `push` tags `v*` | `release.yml` only: build + TestPyPI (`rc` in tag) or PyPI (final). No new publish paths. |
+| `pull_request` → `main` | Always (serial, self-hosted Linux): `path filter` → `ruff` → `pytest`. Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. Packaging only when `src/**`, `macos/**`, `packaging/**`, `pyproject.toml`, `scripts/**`, or `.github/workflows/**` change. macOS jobs do **not** run on PRs. |
+| `push` → `main` | Same docs `paths-ignore`. Non-docs pushes run Linux Test jobs (ruff + pytest + packaging) on the lab runner. Feature branches do **not** get `push` CI — only the PR event. |
+| `workflow_dispatch` | Linux Test jobs on the lab runner. Optional input `run_macos` runs macOS pytest on `[self-hosted, macOS]` when a Mac runner is registered — never on hosted macOS. |
+| `push` tags `v*` | `release.yml` only (untouched, tag-gated): build + TestPyPI (`rc` in tag) or PyPI (final). No new publish paths. |
 
-Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref.
+Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref. Jobs use a fresh workspace venv (system `python3`) and drop it afterward so the shared runner stays clean.
 
 ## One command (local prepare)
 
@@ -46,7 +48,7 @@ bash scripts/release.sh --prepare
 
 ## Publish checklist (Beqa)
 
-1. CI green on `main` (ruff, ubuntu pytest, macOS pytest, packaging — full suite on non-docs main pushes).
+1. CI green on `main` (ruff, linux pytest, packaging on the lab runner; macOS pytest is manual / optional).
 2. Cut tag `brew-v1.0.0rc2` (or next version) on `BeqaKs/Scope` for private Homebrew; use `v*` only when intending TestPyPI/PyPI.
 3. Attach `macos/dist/ScopeBar-<version>.zip` to the GitHub Release.
 4. Formula tarball sha256 (exists only after the tag):

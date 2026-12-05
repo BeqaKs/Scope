@@ -1,5 +1,9 @@
 .venv/
 .venv-packaging/
+.ci-venv/
+.ci-packaging-venv/
+.ci-packaging-home/
+.pip-cache/
 __pycache__/
 *.py[cod]
 *.egg-info/

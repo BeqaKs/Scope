@@ -33,7 +33,9 @@ real `~/.cursor`, `~/.claude`, `~/.codex`, or `~/.scope`.
 ## CI
 
 GitHub Actions [`.github/workflows/test.yml`](../../.github/workflows/test.yml)
-runs pytest on `ubuntu-latest` and `macos-latest` (Python 3.12). No Swift build.
+runs Linux pytest on the homelab self-hosted runner (`self-hosted`, `linux`,
+`scope-ci`; system `python3` + fresh venv). macOS pytest is manual
+(`workflow_dispatch` + `run_macos`) only. No Swift build. See D074.
 
 ## Manual / Mac-only (not automated here)
 
