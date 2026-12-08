@@ -9,6 +9,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from scope.activity.logio import (
+    DEFAULT_BACKUP_COUNT,
+    activity_log_files,
+    iter_activity_text_lines,
+    iter_jsonl_lines,
+)
 from scope.activity.probe import is_probe_event
 from scope.activity.redact import redact_obj
 from scope.activity.severity import (
@@ -70,24 +76,63 @@ def _is_blocked(event: dict[str, Any]) -> bool:
     return False
 
 
-def iter_activity_lines(path: Path) -> Iterator[tuple[int, dict[str, Any] | None]]:
-    """Yield (line_no, event_or_None). None means corrupt/unparseable."""
-    if not path.is_file():
+def _parse_line(text: str, *, re_redact: bool = True) -> dict[str, Any] | None:
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    return redact_obj(obj) if re_redact else obj
+
+
+def iter_activity_lines(
+    path: Path,
+    *,
+    include_rotated: bool = True,
+    backup_count: int = DEFAULT_BACKUP_COUNT,
+    re_redact: bool = True,
+) -> Iterator[tuple[int, dict[str, Any] | None]]:
+    """Yield (line_no, event_or_None). None means corrupt/unparseable.
+
+    Reads rotated peers (``activity.jsonl.N``) then the live file, oldest first.
+    """
+    line_no = 0
+    files = activity_log_files(
+        path, backup_count=backup_count, include_rotated=include_rotated
+    )
+    if not files:
         return
-    with path.open("r", encoding="utf-8", errors="replace") as fh:
-        for i, line in enumerate(fh, start=1):
-            text = line.strip()
-            if not text:
-                continue
-            try:
-                obj = json.loads(text)
-            except json.JSONDecodeError:
-                yield i, None
-                continue
-            if not isinstance(obj, dict):
-                yield i, None
-                continue
-            yield i, redact_obj(obj)
+    for file_path in files:
+        for text in iter_jsonl_lines(file_path):
+            line_no += 1
+            yield line_no, _parse_line(text, re_redact=re_redact)
+
+
+def _passes_filters(
+    event: dict[str, Any],
+    *,
+    since_dt: datetime | None,
+    blocked_only: bool,
+    profile: str | None,
+    event_type: str | None,
+    min_severity: str | Severity | None,
+) -> bool:
+    if is_probe_event(event):
+        return False
+    if since_dt is not None:
+        ts = _event_ts(event)
+        if ts is None or ts < since_dt:
+            return False
+    if blocked_only and not _is_blocked(event):
+        return False
+    if profile and str(event.get("profile") or "") != profile:
+        return False
+    if event_type and str(event.get("type") or "") != event_type:
+        return False
+    if min_severity and not meets_min_severity(event, min_severity):
+        return False
+    return True
 
 
 def query_activity(
@@ -101,15 +146,75 @@ def query_activity(
     min_severity: str | Severity | None = None,
     severity_config_path: Path | None = None,
     derive_severity: bool = True,
+    include_rotated: bool = True,
+    backup_count: int = DEFAULT_BACKUP_COUNT,
+    re_redact: bool = True,
 ) -> ActivityQueryResult:
-    """Load activity events newest-last (file order), filter, cap at limit from the end."""
+    """Load activity events newest-last (file order), filter, cap at limit from the end.
+
+    When ``limit > 0``, scans newest-first across live + rotated logs and stops once
+    enough matches are collected (avoids full-file redact/annotate on huge logs).
+
+    ``re_redact`` defaults on (D018). Status may turn it off when events were
+    already redacted at write time.
+    """
     since_dt = _parse_since(since)
-    matched: list[dict[str, Any]] = []
     result = ActivityQueryResult()
     cfg = load_severity_config(severity_config_path) if severity_config_path else None
-    # First pass collect for burst context when deriving.
+
+    if limit > 0:
+        # Newest-first gather, then reverse for chronological result.
+        matched_rev: list[dict[str, Any]] = []
+        recent_ctx: list[dict[str, Any]] = []
+        for text in iter_activity_text_lines(
+            path,
+            backup_count=backup_count,
+            include_rotated=include_rotated,
+            newest_first=True,
+        ):
+            result.lines_total += 1
+            event = _parse_line(text, re_redact=re_redact)
+            if event is None:
+                result.lines_bad += 1
+                continue
+            result.lines_ok += 1
+            if is_probe_event(event):
+                continue
+            annotated = (
+                annotate_event(event, config=cfg, recent=recent_ctx)
+                if derive_severity
+                else dict(event)
+            )
+            recent_ctx.append(annotated)
+            if len(recent_ctx) > max(limit * 2, 64):
+                recent_ctx = recent_ctx[: max(limit * 2, 64)]
+            if not _passes_filters(
+                annotated,
+                since_dt=since_dt,
+                blocked_only=blocked_only,
+                profile=profile,
+                event_type=event_type,
+                min_severity=min_severity,
+            ):
+                continue
+            matched_rev.append(annotated)
+            if len(matched_rev) > limit:
+                result.truncated = True
+                matched_rev = matched_rev[:limit]
+                break
+        matched_rev.reverse()
+        result.events = matched_rev
+        return result
+
+    # Unlimited: chronological full scan (incl. rotated).
+    matched: list[dict[str, Any]] = []
     raw_ok: list[dict[str, Any]] = []
-    for _line_no, event in iter_activity_lines(path):
+    for _line_no, event in iter_activity_lines(
+        path,
+        include_rotated=include_rotated,
+        backup_count=backup_count,
+        re_redact=re_redact,
+    ):
         result.lines_total += 1
         if event is None:
             result.lines_bad += 1
@@ -117,33 +222,25 @@ def query_activity(
         result.lines_ok += 1
         raw_ok.append(event)
 
-    # Burst / derive context excludes probe-tagged self-test lines (D045).
-    recent_ctx = [e for e in raw_ok if not is_probe_event(e)]
+    recent_full = [e for e in raw_ok if not is_probe_event(e)]
     for event in raw_ok:
         if is_probe_event(event):
             continue
         annotated = (
-            annotate_event(event, config=cfg, recent=recent_ctx)
+            annotate_event(event, config=cfg, recent=recent_full)
             if derive_severity
             else dict(event)
         )
-        if since_dt is not None:
-            ts = _event_ts(annotated)
-            if ts is None or ts < since_dt:
-                continue
-        if blocked_only and not _is_blocked(annotated):
-            continue
-        if profile and str(annotated.get("profile") or "") != profile:
-            continue
-        if event_type and str(annotated.get("type") or "") != event_type:
-            continue
-        if min_severity and not meets_min_severity(annotated, min_severity):
+        if not _passes_filters(
+            annotated,
+            since_dt=since_dt,
+            blocked_only=blocked_only,
+            profile=profile,
+            event_type=event_type,
+            min_severity=min_severity,
+        ):
             continue
         matched.append(annotated)
-
-    if limit > 0 and len(matched) > limit:
-        result.truncated = True
-        matched = matched[-limit:]
     result.events = matched
     return result
 

@@ -269,7 +269,12 @@ def _verify_freshness(paths: ScopePaths, *, max_age_hours: float = 24.0) -> tupl
     return CoverageLabel.ENFORCED_VERIFIED, f"fresh verify ({age_h:.1f}h); core probes passed"
 
 
-def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[DoctorCheck]:
+def run_doctor(
+    paths: ScopePaths,
+    *,
+    workspace: Path | None = None,
+    live_hooks: bool = True,
+) -> list[DoctorCheck]:
     checks: list[DoctorCheck] = []
     state = load_state(paths)
     cursor_installed = bool(
@@ -601,23 +606,33 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
     v_label, v_detail = _verify_freshness(paths)
     checks.append(DoctorCheck("last_verify", v_label, v_detail))
 
-    # Hardlink preflight on workspace/cwd — advisory unless refuse hits under strict
+    # Hardlink preflight on workspace/cwd — advisory unless refuse hits under strict.
+    # Status fast path (live_hooks=False) skips the walk; agent pills do not use it.
     profile = state.profile if state else DEFAULT_PROFILE
-    ws = workspace or Path.cwd()
-    pre = decide_hardlink_preflight(workspace=ws, home=paths.home, profile=profile)
-    if pre.action == "refuse":
-        hl_label = CoverageLabel.FAILED
-    elif pre.action == "warn":
-        hl_label = CoverageLabel.ADVISORY
-    else:
-        hl_label = CoverageLabel.CONFIGURED_UNVERIFIED
-    checks.append(
-        DoctorCheck(
-            "hardlink_preflight",
-            hl_label,
-            f"{pre.action}: {pre.result.detail}",
+    if live_hooks:
+        ws = workspace or Path.cwd()
+        pre = decide_hardlink_preflight(workspace=ws, home=paths.home, profile=profile)
+        if pre.action == "refuse":
+            hl_label = CoverageLabel.FAILED
+        elif pre.action == "warn":
+            hl_label = CoverageLabel.ADVISORY
+        else:
+            hl_label = CoverageLabel.CONFIGURED_UNVERIFIED
+        checks.append(
+            DoctorCheck(
+                "hardlink_preflight",
+                hl_label,
+                f"{pre.action}: {pre.result.detail}",
+            )
         )
-    )
+    else:
+        checks.append(
+            DoctorCheck(
+                "hardlink_preflight",
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                "ok: hardlink scan skipped (status fast path)",
+            )
+        )
 
     rs_label, rs_detail = _runtime_source_fresh(paths)
     checks.append(DoctorCheck("runtime_source", rs_label, rs_detail))
@@ -625,8 +640,17 @@ def run_doctor(paths: ScopePaths, *, workspace: Path | None = None) -> list[Doct
     if cursor_installed:
         hi_label, hi_detail = _hook_interpreter_stable(paths)
         checks.append(DoctorCheck("hook_interpreter", hi_label, hi_detail))
-        hl_label, hl_detail = _hook_live(paths, workspace=workspace)
-        checks.append(DoctorCheck("hook_live", hl_label, hl_detail))
+        if live_hooks:
+            hl_label, hl_detail = _hook_live(paths, workspace=workspace)
+            checks.append(DoctorCheck("hook_live", hl_label, hl_detail))
+        else:
+            checks.append(
+                DoctorCheck(
+                    "hook_live",
+                    CoverageLabel.CONFIGURED_UNVERIFIED,
+                    "ok: live hook check skipped (status fast path)",
+                )
+            )
         wrap_on, wrap_detail = _wrap_configured(paths)
         from scope.adapters.cursor.wrap_shell import updated_command_host_status
 
