@@ -443,3 +443,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** On Beqa’s Mac runner, `discover_app` found the real Homebrew cask (`/opt/homebrew/Caskroom/scope-bar/…` → `/Applications/ScopeBar.app`) even under pytest fake HOME, breaking init/stamp tests.
 - **Decision:** Split production roots into `default_system_bar_locations` and monkeypatchable `system_bar_locations` (honors `SCOPE_BAR_SEARCH_PATHS` when set). Autouse fixture in `tests/conftest.py` replaces system locations with `$HOME/Applications` only. Stamp + `SCOPE_BAR_APP` stay first. Production discovery order unchanged when the env is unset.
 - **Date:** 2026-12-05
+
+## D078 — Expand chr()/hex/printf path building before matching
+
+- **Context:** Phase A/B redteam: `chr(46)+"ssh"` and `printf '\\x2e\\x73…'` build `~/.ssh` with no sensitive substring in argv; live leak on Cursor/Claude/Copilot.
+- **Decision:** Before sensitive-path / custom-rule scans, expand python `chr` / `bytes.fromhex`, `printf`/`printf %b` hex escapes, ANSI-C `$'\\x..'`, and `echo -e` into literal fragments and append them to the scan text. Deny when the expanded form hits protected markers. Benign `chr`/`printf` without sensitive results stay allow. Still not a shell AST (alias/function invoke-only remains xfail).
+- **Date:** 2026-12-08
