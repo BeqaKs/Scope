@@ -295,14 +295,34 @@ def status_cmd(
     from scope.adapters.registry import list_adapters
     from scope.ui.render_status import render_status
     from scope.verification.status_json import status_payload
+    from scope.watch.protection import protection_snapshot
 
     paths = _paths()
+    snap = protection_snapshot(paths)
     if as_json:
-        typer.echo(json.dumps(status_payload(paths), indent=2))
+        payload = status_payload(paths)
+        typer.echo(json.dumps(payload, indent=2))
+        if not payload.get("ok", True):
+            raise typer.Exit(code=1)
         return
 
     rows = [row for adapter in list_adapters() for row in adapter.status_rows(paths)]
     render_status(paths, rows_matrix=rows, verbose=verbose)
+    # Hard-fail when an installed agent is inactive/failed (e.g. Codex untrusted).
+    if snap.any_inactive:
+        for agent in snap.agents:
+            if agent.status not in {"inactive", "failed"}:
+                continue
+            if agent.adapter == "codex" or "INACTIVE" in (agent.detail or "").upper():
+                typer.secho(
+                    "Codex Scope hooks are inactive until you trust them: "
+                    "run `codex`, type `/hooks`, select 'Scope guard', then trust. "
+                    "Never use --dangerously-bypass-hook-trust.",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
+                break
+        raise typer.Exit(code=1)
 
 
 @app.command("profile")

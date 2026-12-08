@@ -267,13 +267,15 @@ def inspect_codex_hook_trust(
         status = CodexHookTrustStatus.UNTRUSTED
         detail = (
             "INACTIVE: no matching hooks.state trusted_hash for the Scope hook; "
-            "Codex skips untrusted hooks — open /hooks, select 'Scope guard', trust"
+            "Codex skips untrusted hooks (full bypass) — run `codex`, type `/hooks`, "
+            "select 'Scope guard', then trust. Never use --dangerously-bypass-hook-trust"
         )
     elif trusted_hash != current_hash:
         status = CodexHookTrustStatus.STALE
         detail = (
             "INACTIVE: hooks.state trusted_hash is stale after a hook change; "
-            "re-open /hooks and re-trust 'Scope guard'"
+            "re-open `/hooks` and re-trust 'Scope guard' "
+            "(never use --dangerously-bypass-hook-trust)"
         )
     else:
         status = CodexHookTrustStatus.TRUSTED
