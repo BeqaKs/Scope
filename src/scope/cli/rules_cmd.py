@@ -5,18 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
-from rich.table import Table
 
 from scope.config.paths import scope_paths
-from scope.config.rules import (
-    RulesError,
-    add_protect_rule,
-    builtin_rule_entries,
-    load_effective_rules,
-    match_path,
-    remove_protect_rule,
-)
-from scope.ui.console import get_console
 
 rules_app = typer.Typer(
     name="rules",
@@ -58,6 +48,8 @@ def register(app: typer.Typer) -> None:
         ),
     ) -> None:
         """Add a custom protect rule (block by default)."""
+        from scope.config.rules import RulesError, add_protect_rule
+
         if warn and block:
             typer.secho("Use only one of --warn or --block.", fg=typer.colors.RED, err=True)
             raise typer.Exit(code=1)
@@ -100,6 +92,8 @@ def register(app: typer.Typer) -> None:
         ),
     ) -> None:
         """Remove a custom protect rule by name or path."""
+        from scope.config.rules import RulesError, remove_protect_rule
+
         if repo_only and global_only:
             typer.secho("Use only one of --repo or --global.", fg=typer.colors.RED, err=True)
             raise typer.Exit(code=1)
@@ -156,6 +150,9 @@ def register(app: typer.Typer) -> None:
         ),
     ) -> None:
         """Show which protect rule matches a path (and the action)."""
+        from scope.config.rules import load_effective_rules, match_path
+        from scope.ui.console import get_console
+
         op_norm = op.strip().lower()
         if op_norm not in {"read", "write", "shell"}:
             typer.secho("op must be read, write, or shell", fg=typer.colors.RED, err=True)
@@ -214,6 +211,11 @@ def register(app: typer.Typer) -> None:
 
 
 def _print_rules_table(workspace: Path) -> None:
+    from rich.table import Table
+
+    from scope.config.rules import builtin_rule_entries, load_effective_rules
+    from scope.ui.console import get_console
+
     paths = scope_paths()
     loaded = load_effective_rules(home=paths.home, workspace=workspace)
     console = get_console(stderr=True)

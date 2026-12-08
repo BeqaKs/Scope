@@ -34,7 +34,8 @@ public final class ActivityFollower: @unchecked Sendable {
     }
 
     public func reloadSnapshot(limit: Int = 200) -> [ActivityEvent] {
-        JSONLParser.parseFile(at: url, limit: limit)
+        // Include rotated peers after rename-rotation of activity.jsonl.
+        JSONLParser.parseLogSet(primary: url, limit: limit)
     }
 
     private func openAndWatch() {
@@ -86,6 +87,7 @@ public final class ActivityFollower: @unchecked Sendable {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return }
         defer { try? handle.close() }
         let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.uint64Value ?? 0
+        // Truncation or rename-rotate (new empty/smaller live file): restart at BOF.
         if size < offset {
             offset = 0
         }
