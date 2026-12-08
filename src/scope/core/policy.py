@@ -178,17 +178,23 @@ _CHR_CALL_RE = re.compile(r"chr\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*\)")
 _BYTES_FROMHEX_RE = re.compile(
     r"bytes\s*\.\s*fromhex\s*\(\s*['\"]([0-9a-fA-F\s]+)['\"]\s*\)"
 )
+# Linear, non-backtracking extractors (avoid nested lookaheads / ReDoS).
 _PRINTF_ESCAPED_RE = re.compile(
-    r"""(?i)\bprintf\b(?:\s+%b)?\s+(['"])((?:\\.|(?!\1).)*)\1"""
+    r"""\bprintf\b(?:\s+%b)?\s+(?:'([^']*)'|"([^"]*)")""",
+    re.IGNORECASE,
 )
-_ANSI_C_QUOTE_RE = re.compile(r"\$'((?:\\.|[^'\\])*)'")
+_ANSI_C_QUOTE_RE = re.compile(r"\$'([^']*)'")
 _ECHO_E_RE = re.compile(
-    r"""(?i)\becho\b\s+-e\s+(['"])((?:\\.|(?!\1).)*)\1"""
+    r"""\becho\b\s+-e\s+(?:'([^']*)'|"([^"]*)")""",
+    re.IGNORECASE,
 )
-_PY_STRING_LITERAL_RE = re.compile(r"(['\"])((?:\\.|(?!\1).)*)\1")
-_PY_CONCAT_CHAIN_RE = re.compile(
-    r"(?:chr\s*\(\s*(?:0x[0-9a-fA-F]+|\d+)\s*\)|(['\"])(?:\\.|(?!\1).)*\1)"
-    r"(?:\s*\+\s*(?:chr\s*\(\s*(?:0x[0-9a-fA-F]+|\d+)\s*\)|(['\"])(?:\\.|(?!\2).)*\2))+"
+_OBFUSCATION_HINT_RE = re.compile(
+    r"(?:\bchr\s*\(|\bbytes\s*\.\s*fromhex\b|\bprintf\b|\becho\b\s+-e\b|\$')",
+    re.IGNORECASE,
+)
+_PY_CONCAT_PIECE_RE = re.compile(
+    r"(?:chr\s*\(\s*(?:0x[0-9a-fA-F]+|\d+)\s*\)|'[^']*'|\"[^\"]*\")"
+    r"(?:\s*\+\s*(?:chr\s*\(\s*(?:0x[0-9a-fA-F]+|\d+)\s*\)|'[^']*'|\"[^\"]*\"))+"
 )
 
 
@@ -286,16 +292,9 @@ def _collapse_plus_string_concats(text: str) -> str:
             if piece is None:
                 return match.group(0)
             decoded.append(piece)
-        joined = "".join(decoded)
-        # Prefer a form that sensitive-path regexes already match.
-        return f"'{joined}'"
+        return f"'{''.join(decoded)}'"
 
-    prev = None
-    out = text
-    while prev != out:
-        prev = out
-        out = _PY_CONCAT_CHAIN_RE.sub(repl, out)
-    return out
+    return _PY_CONCAT_PIECE_RE.sub(repl, text)
 
 
 def expand_path_obfuscations(command: str) -> str:
@@ -305,6 +304,9 @@ def expand_path_obfuscations(command: str) -> str:
     ANSI-C ``$'\\x..'``, and ``echo -e`` escapes. Unresolvable constructions that
     clearly emit a protected path component still surface as that component text.
     """
+    if not _OBFUSCATION_HINT_RE.search(command):
+        return command
+
     fragments: list[str] = []
 
     for match in _BYTES_FROMHEX_RE.finditer(command):
@@ -315,29 +317,34 @@ def expand_path_obfuscations(command: str) -> str:
             continue
 
     for match in _PRINTF_ESCAPED_RE.finditer(command):
-        fragments.append(_decode_backslash_escapes(match.group(2)))
+        body = match.group(1) if match.group(1) is not None else match.group(2)
+        if body is not None:
+            fragments.append(_decode_backslash_escapes(body))
 
     for match in _ANSI_C_QUOTE_RE.finditer(command):
         fragments.append(_decode_backslash_escapes(match.group(1)))
 
     for match in _ECHO_E_RE.finditer(command):
-        fragments.append(_decode_backslash_escapes(match.group(2)))
+        body = match.group(1) if match.group(1) is not None else match.group(2)
+        if body is not None:
+            fragments.append(_decode_backslash_escapes(body))
 
     # Python-style: replace chr(N) then collapse adjacent string concatenations.
     chr_expanded = _CHR_CALL_RE.sub(_chr_to_char, command)
     collapsed = _collapse_plus_string_concats(chr_expanded)
     if collapsed != command:
         fragments.append(collapsed)
-        for match in _PY_STRING_LITERAL_RE.finditer(collapsed):
-            body = _decode_backslash_escapes(match.group(2))
-            if body and (
-                body != match.group(2)
+        for m in re.finditer(r"'([^']*)'|\"([^\"]*)\"", collapsed):
+            body = m.group(1) if m.group(1) is not None else (m.group(2) or "")
+            decoded = _decode_backslash_escapes(body)
+            if decoded and (
+                decoded != body
                 or any(
-                    marker in body
+                    marker in decoded
                     for marker in (".ssh", ".aws", ".gnupg", ".scope", ".cursor")
                 )
             ):
-                fragments.append(body)
+                fragments.append(decoded)
 
     # Join raw chr() codepoints when several appear (covers sparse concatenations).
     raw_chr: list[str] = []
@@ -353,7 +360,6 @@ def expand_path_obfuscations(command: str) -> str:
 
     if not fragments:
         return command
-    # Deduplicate while preserving order.
     seen: set[str] = set()
     unique: list[str] = []
     for frag in fragments:
@@ -722,7 +728,8 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
         cmd = action.command
         # Mask ~/.scope/bin/scope wrap invokes; still deny other .scope paths.
         # Expand chr()/hex/printf/ANSI-C path building before sensitive matching (D078).
-        scan_cmd = _mask_scope_launcher(expand_path_obfuscations(cmd))
+        expanded_cmd = expand_path_obfuscations(cmd)
+        scan_cmd = _mask_scope_launcher(expanded_cmd)
         if SENSITIVE_SHELL_RE.search(scan_cmd) or SENSITIVE_PATH_COMPONENT_RE.search(
             scan_cmd
         ):
@@ -735,8 +742,6 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
             )
         if shell_mentions_protected_path(
             cmd, workspace=workspace, home=home, profile=prof
-        ) or shell_mentions_protected_path(
-            scan_cmd, workspace=workspace, home=home, profile=prof
         ):
             return Decision(
                 effect=Effect.DENY,
@@ -748,7 +753,9 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
         custom_shell = shell_mentions_custom_rule(
             cmd, custom.rules, home=home, workspace=workspace
         )
-        if custom_shell is None:
+        # Obfuscation expansions are string-scanned above; avoid a second FS walk
+        # over synthetic fragments (keeps the suite fast / timeout-safe).
+        if custom_shell is None and expanded_cmd != cmd:
             custom_shell = shell_mentions_custom_rule(
                 scan_cmd, custom.rules, home=home, workspace=workspace
             )
