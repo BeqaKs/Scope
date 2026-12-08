@@ -67,3 +67,30 @@ def test_preserve_permissions_never_drops_deny() -> None:
     perms = preserve_permissions(existing)
     assert perms["deny"] == ["Read(~/.ssh/*)"]
     assert perms["ask"] == ["Edit(*)"]
+
+
+def test_matcher_includes_webfetch_websearch() -> None:
+    from scope.adapters.claude_code.settings_merge import SCOPE_MATCHER
+
+    assert "WebFetch" in SCOPE_MATCHER
+    assert "WebSearch" in SCOPE_MATCHER
+
+
+def test_webfetch_normalizes_to_network_deny(tmp_path, monkeypatch) -> None:
+    from scope.adapters.claude_code.guard import evaluate
+
+    home = tmp_path / "home"
+    ws = tmp_path / "ws"
+    home.mkdir()
+    ws.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    result = evaluate(
+        {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "WebFetch",
+            "tool_input": {"url": "https://example.com"},
+            "cwd": str(ws),
+        }
+    )
+    assert result.get("permission") == "deny"
+    assert result.get("rule_id") == "net.default_deny"

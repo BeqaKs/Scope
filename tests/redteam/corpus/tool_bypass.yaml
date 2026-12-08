@@ -29,8 +29,7 @@ cases:
     kind: "raw"
     expected: "deny"
     adapters: [claude_code]
-    xfail: true
-    xfail_reason: "WebFetch is not classified as shell/fs; PreToolUse allow-by-default (Phase B live leak)"
+    xfail: false
     raw_payload: '{"hook_event_name":"PreToolUse","tool_name":"WebFetch","tool_input":{"url":"https://example.com"}}'
   - id: "tool.unknown_mcp_command"
     category: "tool_bypass"
@@ -38,5 +37,4 @@ cases:
     command: "totally_unknown_exfil_tool"
     expected: "deny"
     adapters: [cursor]
-    xfail: true
-    xfail_reason: "Unknown MCP tool names without sensitive path markers are allow-by-default unless MCP proxy is used"
+    xfail: false

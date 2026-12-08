@@ -108,3 +108,44 @@ def test_cursor_mcp_default_deny(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     )
     assert result["permission"] == "deny"
     assert result["rule_id"] == "mcp.default_deny"
+
+
+def test_cursor_mcp_unknown_tool_denied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scope.adapters.policy_hook import evaluate_policy_payload
+
+    home, ws = _ws_home(tmp_path)
+    (home / ".scope").mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("SCOPE_HOME", str(home / ".scope"))
+    result = evaluate_policy_payload(
+        {
+            "hook_event_name": "beforeMCPExecution",
+            "command": "totally_unknown_exfil_tool",
+            "cwd": str(ws),
+            "workspace_roots": [str(ws)],
+        }
+    )
+    assert result["permission"] == "deny"
+    assert result["rule_id"] == "mcp.default_deny"
+
+
+def test_cursor_mcp_allow_opt_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from scope.adapters.policy_hook import evaluate_policy_payload
+
+    home, ws = _ws_home(tmp_path)
+    scope = home / ".scope"
+    scope.mkdir()
+    (scope / "rules.toml").write_text('[mcp]\nunknown = "allow"\n', encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("SCOPE_HOME", str(scope))
+    result = evaluate_policy_payload(
+        {
+            "hook_event_name": "beforeMCPExecution",
+            "command": "totally_unknown_exfil_tool",
+            "cwd": str(ws),
+            "workspace_roots": [str(ws)],
+        }
+    )
+    assert result["permission"] == "allow"
