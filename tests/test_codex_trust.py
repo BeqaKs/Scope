@@ -205,13 +205,31 @@ def test_doctor_and_status_fail_when_untrusted(fake_home: Path) -> None:
     assert checks["codex_hooks_integrity"].label == CoverageLabel.CONFIGURED_UNVERIFIED
     assert checks["codex_hook_trust"].label == CoverageLabel.FAILED
     assert "INACTIVE" in checks["codex_hook_trust"].detail
+    assert "/hooks" in checks["codex_hook_trust"].detail
 
     st = runner.invoke(app, ["status", "-v"])
-    assert st.exit_code == 0
-    assert "failed" in st.stdout
+    assert st.exit_code == 1, st.stdout + (st.stderr or "")
+    combined = (st.stdout or "") + (st.stderr or "")
+    assert "failed" in combined.lower() or "INACTIVE" in combined or "/hooks" in combined
+    assert "/hooks" in (st.stderr or "") or "/hooks" in (st.stdout or "")
+
+    st_json = runner.invoke(app, ["status", "--json"])
+    assert st_json.exit_code == 1, st_json.stdout
+    st_payload = json.loads(st_json.stdout)
+    assert st_payload.get("ok") is False
+    assert st_payload.get("any_inactive") is True
 
     doc = runner.invoke(app, ["doctor"])
     assert doc.exit_code == 1
+
+    doc_json = runner.invoke(app, ["doctor", "--json"])
+    assert doc_json.exit_code == 1
+    payload = json.loads(doc_json.stdout)
+    assert payload.get("ok") is False
+    assert any(e.get("name") == "codex_hook_trust" for e in payload.get("errors") or [])
+    trust_err = next(e for e in payload["errors"] if e["name"] == "codex_hook_trust")
+    assert trust_err.get("severity") == "error"
+    assert "/hooks" in trust_err.get("detail", "")
 
 
 def test_doctor_ok_when_trusted(fake_home: Path) -> None:
