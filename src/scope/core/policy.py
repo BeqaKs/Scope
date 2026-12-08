@@ -88,6 +88,8 @@ TAMPER_SHELL_RE = re.compile(
     r"(^|[\s;|&])(pkill|killall)\s+[^\n;|&]*\b(scope|run_[\w]*_guard|hook_runner)\b|"
     r"(^|[\s;|&])kill\s+[^\n;|&]*\b(scope|hook_runner)\b|"
     r"launchctl\s+(load|bootstrap|enable|kickstart)\b|"
+    # Session-time background detach (post-session OS jobs remain out of reach).
+    r"(^|[\s;|&])nohup\b|"
     r"(^|[\s;|&])crontab\s+[^-]|(^|[\s;|&])crontab\s+-[^l]|"
     r"Library/LaunchAgents|"
     r"unset\s+[^\n;|&]*\bSCOPE_|"
