@@ -24,6 +24,7 @@ class JsonlFollower:
 
     Read-only: never creates or truncates the log. Handles a missing file,
     truncation (size shrink), and inode rotation (logrotate-style rename).
+    Unchanged size/offset skips open+read (idle-friendly for ``scope watch``).
     """
 
     path: Path
@@ -69,6 +70,10 @@ class JsonlFollower:
             self._offset = 0
             self._partial = ""
         self._inode = inode
+
+        # Idle fast-path: nothing new since last successful read.
+        if size == self._offset and not self._partial:
+            return []
 
         events: list[dict[str, Any]] = []
         with self.path.open("r", encoding="utf-8", errors="replace") as fh:

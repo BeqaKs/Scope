@@ -306,13 +306,15 @@ def test_status_lists_all_adapters(fake_home: Path, scenario_report) -> None:
     ).exit_code == 0
     assert runner.invoke(app, ["setup", "--adapter", "codex"]).exit_code == 0
     # Default status is the ScopeBar-aligned dashboard; capability ids need -v / --json.
+    # Codex hooks are inactive until /hooks trust → status hard-fails (D077) but still lists agents.
     st = runner.invoke(app, ["status", "-v"])
-    out = st.stdout
+    out = (st.stdout or "") + (st.stderr or "")
     ok = (
-        st.exit_code == 0
+        st.exit_code == 1
         and "[cursor]" in out
         and "[claude_code]" in out
         and "[codex]" in out
+        and "/hooks" in out
     )
     scenario_report(name, "PASS" if ok else "FAIL", out[:200].replace("\n", " "))
     assert ok

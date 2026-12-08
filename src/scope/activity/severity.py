@@ -463,23 +463,15 @@ def read_recent_high_events(
     window_minutes: int,
     limit: int = 500,
 ) -> list[dict[str, Any]]:
-    """Tail-ish scan of activity.jsonl for burst context (best-effort)."""
-    if not path.is_file():
-        return []
-    try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return []
+    """Tail-ish scan of activity.jsonl (+ rotated) for burst context (best-effort)."""
     cutoff = datetime.now(UTC) - timedelta(minutes=window_minutes)
     found: list[dict[str, Any]] = []
     import json
 
+    from scope.activity.logio import iter_activity_text_lines
     from scope.activity.probe import is_probe_event
 
-    for line in lines[-limit:]:
-        text = line.strip()
-        if not text:
-            continue
+    for text in iter_activity_text_lines(path, newest_first=True):
         try:
             obj = json.loads(text)
         except json.JSONDecodeError:
@@ -492,4 +484,7 @@ def read_recent_high_events(
         if ts is not None and ts < cutoff:
             continue
         found.append(obj)
+        if len(found) >= limit:
+            break
+    found.reverse()
     return found

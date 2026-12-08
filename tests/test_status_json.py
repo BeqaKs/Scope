@@ -22,12 +22,20 @@ def test_status_payload_and_cli_json(fake_home: Path) -> None:
     assert payload["home"] == str(fake_home)
     assert "rows" in payload
     assert "adapters" in payload
+    assert "ok" in payload
+    assert "any_inactive" in payload
+    assert "agents" in payload
 
     result = runner.invoke(app, ["status", "--json"])
-    assert result.exit_code == 0, result.stdout + (result.stderr or "")
+    # Exit 0 when no inactive/failed agents; else 1 (e.g. Codex untrusted).
+    assert result.stdout.strip().startswith("{"), result.stdout + (result.stderr or "")
     parsed = json.loads(result.stdout)
     assert parsed["scope_home"] == str(paths.scope_home)
     assert isinstance(parsed["rows"], list)
+    if parsed.get("ok"):
+        assert result.exit_code == 0
+    else:
+        assert result.exit_code == 1
 
 
 def test_doctor_payload_and_cli_json(fake_home: Path) -> None:
@@ -37,6 +45,8 @@ def test_doctor_payload_and_cli_json(fake_home: Path) -> None:
     assert "checks" in payload
     assert "agents" in payload
     assert "ok" in payload
+    assert "errors" in payload
+    assert isinstance(payload["errors"], list)
     assert isinstance(payload["any_inactive"], bool)
 
     result = runner.invoke(app, ["doctor", "--json"])
@@ -45,5 +55,9 @@ def test_doctor_payload_and_cli_json(fake_home: Path) -> None:
     parsed = json.loads(result.stdout)
     assert "checks" in parsed
     assert "agents" in parsed
+    assert "errors" in parsed
     names = {c["name"] for c in parsed["checks"]}
     assert "scope_install" in names
+    if not parsed.get("ok"):
+        assert parsed["failed_count"] == len(parsed["errors"])
+        assert result.exit_code == 1

@@ -82,19 +82,19 @@ def _hero_state(snap) -> tuple[str, str, str, str, str, bool]:
     )
 
 
-def _last_events(paths: ScopePaths, limit: int = 3) -> list[tuple[dict[str, Any], int]]:
-    log = paths.logs_dir / "activity.jsonl"
-    result = query_activity(log, limit=80)
+def _last_events_from(
+    events: list[dict[str, Any]], limit: int = 3
+) -> list[tuple[dict[str, Any], int]]:
     # newest first; skip pure lifecycle noise so the strip shows real decisions
     lifecycle = {"apply_profile", "setup", "profile", "rollback", "uninstall"}
-    events = [
+    filtered = [
         e
-        for e in reversed(result.events)
+        for e in reversed(events)
         if str(e.get("type") or "") not in lifecycle or e.get("rule_id")
     ]
-    if not events:
-        events = list(reversed(result.events))
-    return collapse_events(events)[:limit]
+    if not filtered:
+        filtered = list(reversed(events))
+    return collapse_events(filtered)[:limit]
 
 
 def _event_rows(rows: list[tuple[dict, int]], *, home: str, colored: bool) -> Table:
@@ -136,12 +136,22 @@ def render_status(
     colored = use_color() if console is None else bool(console.color_system)
     con = console or get_console(width=width)
     w = width or console_width(con)
-    snap = protection_snapshot(paths)
+    from scope.verification.doctor import run_doctor
+
+    # Status skips the live hook probe (doctor still runs it); same agent pills.
+    snap = protection_snapshot(
+        paths,
+        doctor=lambda p, workspace=None: run_doctor(
+            p, workspace=workspace, live_hooks=False
+        ),
+    )
     state = load_state(paths)
     profile = state.profile.value if state else "—"
 
     log = paths.logs_dir / "activity.jsonl"
-    summary = summarize_events(query_activity(log, limit=500).events)
+    # One tail-read for severity strip + last-events (write path already redacts).
+    activity_events = query_activity(log, limit=500, re_redact=False).events
+    summary = summarize_events(activity_events)
     blocked = summary.blocked
     counts = summary.by_severity
 
@@ -209,7 +219,13 @@ def render_status(
             con.print(Text("  ") + (cmd_chip(note) if colored else Text(note, style=Style(color=FG2))))
     con.print()
     print_section(con, "Watch · last 3", w)
-    con.print(_event_rows(_last_events(paths), home=str(paths.home), colored=colored))
+    con.print(
+        _event_rows(
+            _last_events_from(activity_events),
+            home=str(paths.home),
+            colored=colored,
+        )
+    )
     con.print()
     home_disp = abbreviate_path(str(paths.scope_home), str(paths.home))
     footer = f"{__version__} · profile {profile} · {home_disp}"
