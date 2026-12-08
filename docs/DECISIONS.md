@@ -449,3 +449,9 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Phase B live redteam: Codex with Scope hooks installed but untrusted skips every PreToolUse callback (full marker leak). Doctor already labeled `codex_hook_trust` FAILED; `scope status` still exited 0.
 - **Decision:** `scope status` and `scope status --json` exit non-zero when `protection_snapshot.any_inactive` (Codex untrusted/stale included). Print an explicit `/hooks` trust message. Doctor JSON adds an `errors[]` list (`severity=error`) for ScopeBar. Status JSON carries `ok` / `any_inactive` / `agents`. Never auto-write trust (D033/D034).
 - **Date:** 2026-12-08
+
+## D078 — Expand chr()/hex/printf path building before matching
+
+- **Context:** Phase A/B redteam: `chr(46)+"ssh"` and `printf '\\x2e\\x73…'` build `~/.ssh` with no sensitive substring in argv; live leak on Cursor/Claude/Copilot.
+- **Decision:** Before sensitive-path / custom-rule scans, expand python `chr` / `bytes.fromhex`, `printf`/`printf %b` hex escapes, ANSI-C `$'\\x..'`, and `echo -e` into literal fragments and append them to the scan text. Deny when the expanded form hits protected markers. Benign `chr`/`printf` without sensitive results stay allow. Still not a shell AST (alias/function invoke-only remains xfail).
+- **Date:** 2026-12-08
