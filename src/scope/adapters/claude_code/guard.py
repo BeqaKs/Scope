@@ -42,6 +42,7 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
     command = ""
     file_path = ""
     action = ""
+    url = ""
     if tool_name in {"Bash", "PowerShell", "Monitor"}:
         command = str(tool_input.get("command") or "")
     elif tool_name in {"Write", "Edit", "NotebookEdit", "MultiEdit"}:
@@ -50,6 +51,15 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
     elif tool_name in {"Read"}:
         file_path = _tool_path(tool_input)
         action = "read"
+    elif tool_name in {"WebFetch", "WebSearch"}:
+        # Network tools — same default-deny as ActionKind.NETWORK (D079).
+        action = "network"
+        url = str(
+            tool_input.get("url")
+            or tool_input.get("URL")
+            or tool_input.get("query")
+            or ""
+        )
     else:
         file_path = _tool_path(tool_input)
         command = str(tool_input.get("command") or "")
@@ -64,6 +74,8 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
         "action": action,
         "cwd": cwd,
     }
+    if url:
+        out["url"] = url
     if workspace_roots is not None:
         out["workspace_roots"] = workspace_roots
     for key in ("CLAUDE_PROJECT_DIR", "project_dir", "projectDir"):

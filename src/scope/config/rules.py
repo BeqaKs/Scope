@@ -30,11 +30,14 @@ ProtectOp = Literal["read", "write", "shell"]
 ALL_OPS: tuple[ProtectOp, ...] = ("read", "write", "shell")
 ProtectAction = Literal["block", "warn"]
 RuleSource = Literal["built-in", "global", "repo"]
+McpUnknownMode = Literal["deny", "allow"]
 
 RULE_ID_BLOCK = "fs.custom_protected"
 RULE_ID_WARN = "fs.custom_warn"
 
 _ACTION_RANK = {"warn": 1, "block": 2}
+_TOP_LEVEL_KEYS = frozenset({"protect", "mcp"})
+_MCP_UNKNOWN_VALUES = frozenset({"deny", "allow"})
 
 
 class RulesError(ValueError):
@@ -72,6 +75,7 @@ class RulesLoadResult:
     repo_error: str | None = None
     global_path: Path | None = None
     repo_path: Path | None = None
+    mcp_unknown: McpUnknownMode = "deny"
 
     @property
     def ok(self) -> bool:
@@ -177,6 +181,36 @@ def _validate_paths(raw: Any, *, index: int, path: Path) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _validate_mcp_table(raw: object, *, path: Path) -> McpUnknownMode:
+    """Validate optional ``[mcp]`` table; default unknown-tool mode is deny."""
+    if raw is None:
+        return "deny"
+    if not isinstance(raw, dict):
+        raise RulesError(f"{path}: [mcp] must be a table")
+    unknown = sorted(k for k in raw if k != "unknown")
+    if unknown:
+        raise RulesError(f"{path}: [mcp] unknown field(s): {', '.join(unknown)}")
+    if "unknown" not in raw:
+        return "deny"
+    value = raw.get("unknown")
+    if not isinstance(value, str) or value not in _MCP_UNKNOWN_VALUES:
+        raise RulesError(f'{path}: [mcp].unknown must be "deny" or "allow"')
+    return value  # type: ignore[return-value]
+
+
+def parse_mcp_unknown_mode(text: str, *, path: Path) -> McpUnknownMode:
+    """Return ``[mcp].unknown`` from a rules document (deny if absent)."""
+    try:
+        data = _tomllib().loads(text)
+    except Exception as exc:  # noqa: BLE001
+        raise RulesError(_friendly_toml_error(path, exc)) from exc
+    if data is None:
+        return "deny"
+    if not isinstance(data, dict):
+        raise RulesError(f"{path}: root must be a TOML table")
+    return _validate_mcp_table(data.get("mcp"), path=path)
+
+
 def parse_rules_toml(
     text: str,
     *,
@@ -192,12 +226,13 @@ def parse_rules_toml(
         return []
     if not isinstance(data, dict):
         raise RulesError(f"{path}: root must be a TOML table")
-    unknown_keys = sorted(k for k in data if k != "protect")
+    unknown_keys = sorted(k for k in data if k not in _TOP_LEVEL_KEYS)
     if unknown_keys:
         raise RulesError(
             f"{path}: unknown top-level key(s) {', '.join(unknown_keys)}; "
-            "only [[protect]] tables are allowed"
+            "only [[protect]] tables and optional [mcp] are allowed"
         )
+    _validate_mcp_table(data.get("mcp"), path=path)
     protect = data.get("protect")
     if protect is None:
         return []
@@ -291,6 +326,16 @@ def merge_protect_rules(*groups: Iterable[ProtectRule]) -> tuple[ProtectRule, ..
     return tuple(by_name[k] for k in order)
 
 
+def _mcp_unknown_from_file(path: Path) -> McpUnknownMode:
+    if not path.is_file():
+        return "deny"
+    try:
+        text = path.read_text(encoding="utf-8")
+        return parse_mcp_unknown_mode(text, path=path)
+    except (OSError, RulesError):
+        return "deny"
+
+
 def load_effective_rules(
     *,
     home: Path,
@@ -325,7 +370,43 @@ def load_effective_rules(
         repo_error=repo_error,
         global_path=gpath if gpath.is_file() or global_error else gpath,
         repo_path=rpath if rpath and rpath.is_file() else rpath,
+        mcp_unknown=_mcp_unknown_effective(gpath, rpath),
     )
+
+
+def _mcp_section_present(path: Path | None) -> bool:
+    if path is None or not path.is_file():
+        return False
+    try:
+        data = _tomllib().loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(data, dict) and "mcp" in data
+
+
+def _mcp_unknown_effective(
+    gpath: Path, rpath: Path | None
+) -> McpUnknownMode:
+    """Allow only when at least one file sets ``unknown = \"allow\"`` and none set deny."""
+    modes: list[McpUnknownMode] = []
+    for path in (gpath, rpath):
+        if path is None or not path.is_file() or not _mcp_section_present(path):
+            continue
+        modes.append(_mcp_unknown_from_file(path))
+    if not modes:
+        return "deny"
+    if any(m == "deny" for m in modes):
+        return "deny"
+    return "allow"
+
+
+def load_mcp_unknown_mode(
+    *,
+    home: Path,
+    workspace: Path | None = None,
+) -> McpUnknownMode:
+    """Effective ``[mcp].unknown`` policy (default deny)."""
+    return load_effective_rules(home=home, workspace=workspace).mcp_unknown
 
 
 def expand_rule_path(pattern: str, *, home: Path) -> str:
@@ -596,6 +677,17 @@ def write_global_rules(home: Path, rules: Iterable[ProtectRule]) -> Path:
     path = global_rules_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = rules_toml_dumps(rules)
+    # Preserve optional [mcp] when rewriting protect rules (D080).
+    if path.is_file():
+        try:
+            prior = _tomllib().loads(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            prior = None
+        if isinstance(prior, dict) and isinstance(prior.get("mcp"), dict):
+            mcp = prior["mcp"]
+            unknown = mcp.get("unknown", "deny")
+            if isinstance(unknown, str) and unknown in _MCP_UNKNOWN_VALUES:
+                text = text.rstrip() + f'\n\n[mcp]\nunknown = "{unknown}"\n'
     unlock_for_write(path)
     fd, tmp_name = tempfile.mkstemp(
         prefix=".rules.",

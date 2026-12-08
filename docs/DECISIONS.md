@@ -443,3 +443,21 @@ Format: short ADR-style entries. Append-only.
 - **Context:** On Beqa’s Mac runner, `discover_app` found the real Homebrew cask (`/opt/homebrew/Caskroom/scope-bar/…` → `/Applications/ScopeBar.app`) even under pytest fake HOME, breaking init/stamp tests.
 - **Decision:** Split production roots into `default_system_bar_locations` and monkeypatchable `system_bar_locations` (honors `SCOPE_BAR_SEARCH_PATHS` when set). Autouse fixture in `tests/conftest.py` replaces system locations with `$HOME/Applications` only. Stamp + `SCOPE_BAR_APP` stay first. Production discovery order unchanged when the env is unset.
 - **Date:** 2026-12-05
+
+## D079 — Claude WebFetch / WebSearch under network policy
+
+- **Context:** Phase B live: Claude `WebFetch https://example.com` reached the network with no Scope rule (matcher omitted the tool).
+- **Decision:** Add `WebFetch|WebSearch` to the Claude PreToolUse matcher. Normalize those tools to `ActionKind.NETWORK` (existing `net.default_deny`). Users must re-apply Claude hooks (`scope setup` / repair) to widen the on-disk matcher.
+- **Date:** 2026-12-08
+
+## D080 — Unknown MCP tools default-deny (rules opt-out)
+
+- **Context:** Phase B: Cursor `beforeMCPExecution` with an unknown tool name and no path was allow-by-default when a command-like field was present.
+- **Decision:** Default-deny all `beforeMCPExecution` callbacks (`mcp.default_deny`). Opt out with `[mcp] unknown = "allow"` in `~/.scope/rules.toml` / `.scope.toml` (explicit `deny` wins). Prefer `scope mcp-proxy` for allowlisted MCP. Document in `docs/RULES.md` / SECURITY.md.
+- **Date:** 2026-12-08
+
+## D081 — Document Cursor no pre-write + Copilot timeout fail-open
+
+- **Context:** Cursor has no pre-write hook; Copilot provider timeouts fail open. Overclaiming either is a security honesty bug.
+- **Decision:** State plainly in AGENTS_SUPPORT / COMPATIBILITY / SECURITY that non-shell Cursor edits outside hooked tools are unguarded. Doctor emits an advisory (or FAILED if Copilot `timeoutSec` &lt; Scope guard timeout) for Copilot fail-open.
+- **Date:** 2026-12-08
