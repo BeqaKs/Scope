@@ -506,7 +506,8 @@ def run_doctor(
         )
 
     if state and state.adapters:
-        from scope.adapters.file_hook import scope_commands
+        from scope.adapters.file_hook import HOOK_TIMEOUT_SEC, scope_commands
+        from scope.adapters.hook_runner import DEFAULT_TIMEOUT_SEC as SCOPE_GUARD_TIMEOUT
         from scope.adapters.registry import file_hook_specs
 
         for aid, spec in file_hook_specs().items():
@@ -540,6 +541,33 @@ def run_doctor(
                     ),
                 )
             )
+            if aid.value == "copilot" and hook_ok:
+                # Copilot fails open when the provider timer fires first (D081).
+                copilot_timeout = HOOK_TIMEOUT_SEC
+                if copilot_timeout < SCOPE_GUARD_TIMEOUT:
+                    checks.append(
+                        DoctorCheck(
+                            "copilot_timeout_fail_open",
+                            CoverageLabel.FAILED,
+                            (
+                                f"Copilot timeoutSec={copilot_timeout}s is shorter than "
+                                f"Scope guard timeout={SCOPE_GUARD_TIMEOUT}s — Copilot "
+                                "fail-open can win before Scope denies"
+                            ),
+                        )
+                    )
+                else:
+                    checks.append(
+                        DoctorCheck(
+                            "copilot_timeout_fail_open",
+                            CoverageLabel.ADVISORY,
+                            (
+                                f"Copilot hook timeouts are fail-open; Scope deny-first "
+                                f"timeout is {SCOPE_GUARD_TIMEOUT}s "
+                                f"(Copilot timeoutSec={copilot_timeout}s)"
+                            ),
+                        )
+                    )
 
     manifest = load_manifest(paths)
     hashes = load_last_applied_hashes(paths)

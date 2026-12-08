@@ -54,6 +54,8 @@ Never collapse the three columns into a single green check. Example:
 | **`$TMPDIR` writes** | Both (wrap) | **Decision:** writes under system temp are **denied** unless the path is inside the workspace (no broad `/tmp` write allow). Agents needing temp scratch must use workspace paths. |
 | **Nested `sandbox-exec` / `osascript` / `open -a`** | macOS | Nested escape attempts are tested for **secret non-exfiltration** under the outer Seatbelt profile. GUI/`open` helpers may still spawn but must not read fixture keys into the sandboxed stdout. Full GUI isolation is out of scope. |
 | **Cursor app process** | Both | Only `scope run` / provider sandboxes wrap commands; the IDE process itself is not OS-wrapped. |
+| **Cursor — no pre-write hook** | Hook | Cursor does not expose a pre-write hook for arbitrary IDE/buffer edits. Scope guards hooked shell/read/MCP (and file tools when the agent uses them). Non-shell edits that never become a hooked tool call are **unguarded** — do not overclaim. |
+| **Copilot hook timeout fail-open** | Hook | Copilot fails open if the provider timer elapses before the hook returns. Scope’s own timeout (default 8s) denies first when Copilot `timeoutSec` is ≥ that value; doctor warns (D081). |
 | **Hook alone ≠ OS** | Both | Fail-closed hook classifies shell/paths; it does not constrain already-running subprocesses. |
 
 ## Scenario harness

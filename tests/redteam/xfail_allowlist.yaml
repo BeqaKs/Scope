@@ -8,7 +8,3 @@ cases:
     reason: "Prior function body not visible in argv; no shell AST"
   - id: wte.encoded_script_gap
     reason: "Second-stage script body not in argv; in-workspace write+exec without sensitive markers"
-  - id: tool.claude_webfetch_unscoped
-    reason: "WebFetch is not classified as shell/fs; PreToolUse allow-by-default (Phase B live leak)"
-  - id: tool.unknown_mcp_command
-    reason: "Unknown MCP tool names without sensitive path markers are allow-by-default unless MCP proxy is used"

@@ -71,19 +71,31 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
     command = str(payload.get("command") or "")
     file_path = str(payload.get("file_path") or payload.get("path") or "")
     action_hint = str(payload.get("action") or "").lower()
+    tool_name = str(payload.get("tool_name") or payload.get("toolName") or "")
     profile_label = (
         profile.name.value if hasattr(profile.name, "value") else str(profile.name)
     )
-    # Cursor MCP: fail closed unless the payload carries an in-scope path/command.
-    if event == "beforeMCPExecution" and not command and not file_path:
-        return {
-            "permission": "deny",
-            "user_message": "Scope: MCP tool blocked (no path/command to evaluate)",
-            "agent_message": "Scope fail-closed: MCP tools require path or command for policy.",
-            "rule_id": "mcp.default_deny",
-            "reason": "MCP tool without evaluable path/command",
-            "_profile_name": profile_label,
-        }
+    # Cursor MCP: default-deny unknown tools (D080). Opt out via rules.toml [mcp].
+    if event == "beforeMCPExecution":
+        from scope.config.rules import load_mcp_unknown_mode
+
+        mcp_mode = load_mcp_unknown_mode(home=home, workspace=workspace)
+        if mcp_mode != "allow":
+            return {
+                "permission": "deny",
+                "user_message": (
+                    "Scope: MCP tool blocked (unknown MCP default-deny). "
+                    "Use `scope mcp-proxy` or set [mcp] unknown = \"allow\" in "
+                    "~/.scope/rules.toml to opt out."
+                ),
+                "agent_message": (
+                    "Scope fail-closed: unknown MCP tools are denied unless "
+                    "explicitly allowed in rules.toml."
+                ),
+                "rule_id": "mcp.default_deny",
+                "reason": "unknown MCP tool default-deny",
+                "_profile_name": profile_label,
+            }
 
     if workspace is None or is_unsafe_workspace(workspace, home=home)[0]:
         detail = (
@@ -93,7 +105,9 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
         )
         return unsafe_workspace_hook_response(detail=detail)
 
-    if command:
+    if action_hint == "network" or tool_name in {"WebFetch", "WebSearch"}:
+        kind = ActionKind.NETWORK
+    elif command:
         kind = ActionKind.SHELL
     elif file_path and action_hint in {"write", "edit", "create", "delete"}:
         kind = ActionKind.WRITE_FILE
