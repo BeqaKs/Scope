@@ -429,6 +429,7 @@ class ScopeWatchApp(App[None]):
             self.protection = ProtectionSnapshot(any_inactive=True, agents=[])
             self._set_detail_text(f"doctor error: {exc}")
         self.knight.set_inactive(self.protection.any_inactive and not self.events)
+        self._paint_knight()
 
     def _visible_events(self) -> list[dict[str, Any]]:
         return filter_events(self.events, self.filters)
@@ -604,8 +605,7 @@ class ScopeWatchApp(App[None]):
             return
         new_events = self.follower.poll()
         if not new_events:
-            self._render_hero()
-            self._update_help_line()
+            # Follower already short-circuits on unchanged size; stay idle.
             return
         for raw in new_events:
             annotated = self._annotate(raw)
@@ -615,13 +615,22 @@ class ScopeWatchApp(App[None]):
                 self.knight.on_event(annotated)
         if len(self.events) > self.max_events:
             self.events = self.events[-self.max_events :]
+        self._paint_knight()
         self._render_feed()
         self._render_hero()
 
     def _tick_knight(self) -> None:
         if not self._alive():
             return
-        self._paint_knight()
+        # Poses are static; only advance mood timers while shield is raised.
+        from scope.watch.knight import KnightMood
+
+        if self.knight.mood not in {KnightMood.BLOCK, KnightMood.SEVERE}:
+            return
+        before = self.knight.mood
+        self.knight.advance()
+        if self.knight.mood != before:
+            self._paint_knight()
 
     def _update_help_line(self) -> None:
         if not self._alive():

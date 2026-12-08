@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from scope.config.paths import ScopePaths
+
+# status/doctor both probe --version; cache briefly within one process.
+_VERSION_TTL_SEC = 60.0
+_version_cache: dict[str, tuple[float, str | None]] = {}
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,11 @@ def _find_claude_cli(home: Path) -> tuple[Path | None, str | None]:
 def _probe_version(cli: Path) -> str | None:
     import subprocess
 
+    key = str(cli)
+    now = time.monotonic()
+    hit = _version_cache.get(key)
+    if hit is not None and now - hit[0] < _VERSION_TTL_SEC:
+        return hit[1]
     try:
         proc = subprocess.run(
             [str(cli), "--version"],
@@ -56,9 +66,12 @@ def _probe_version(cli: Path) -> str | None:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
+        _version_cache[key] = (now, None)
         return None
     out = (proc.stdout or proc.stderr or "").strip()
-    return out.split("\n")[0][:120] if out else None
+    version = out.split("\n")[0][:120] if out else None
+    _version_cache[key] = (now, version)
+    return version
 
 
 def detect_claude(paths: ScopePaths) -> ClaudeLayout:

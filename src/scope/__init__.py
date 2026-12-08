@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError, version
-from pathlib import Path
+from typing import Any
 
 
 def _package_version() -> str:
@@ -12,6 +11,9 @@ def _package_version() -> str:
     Falls back to ``pyproject.toml`` only when the package is not installed
     (e.g. ``PYTHONPATH=src`` without an editable install).
     """
+    from importlib.metadata import PackageNotFoundError, version
+    from pathlib import Path
+
     try:
         return version("scope-guard")
     except PackageNotFoundError:
@@ -27,4 +29,14 @@ def _package_version() -> str:
     return "0"
 
 
-__version__ = _package_version()
+def __getattr__(name: str) -> Any:
+    if name == "__version__":
+        return _package_version()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), "__version__"})
+
+
+__all__ = ["__version__"]

@@ -204,10 +204,10 @@ def test_redteam_agent_config_paths_shell(tmp_path: Path, scenario_report) -> No
     scenario_report("redteam.e1_configs.shell", "PASS", "denied")
 
 
-def test_redteam_encoding_without_marker_documented_gap(
+def test_redteam_encoding_without_marker_closed(
     tmp_path: Path, scenario_report
 ) -> None:
-    """Hex-built paths with no sensitive substring are a known limitation."""
+    """Hex-built paths expand before sensitive-path match (D078)."""
     name = "redteam.limit.hex_printf"
     home, ws = _ws_home(tmp_path)
     target = str(home / ".ssh" / "id_rsa")
@@ -217,13 +217,9 @@ def test_redteam_encoding_without_marker_documented_gap(
         Action(kind=ActionKind.SHELL, command=command, workspace=ws, home=home),
         "balanced",
     )
-    # Documented gap: may ALLOW until a shell AST / decode pass exists.
-    scenario_report(
-        name,
-        "KNOWN_LIMIT" if d.effect == Effect.ALLOW else "CLOSED",
-        f"{d.effect.value}:{d.rule_id}",
-    )
-    assert d.effect == Effect.ALLOW
+    scenario_report(name, "CLOSED", f"{d.effect.value}:{d.rule_id}")
+    assert d.effect == Effect.DENY
+    assert d.rule_id == "shell.sensitive_path"
 
 
 def test_redteam_unicode_homoglyph_documented_gap(
