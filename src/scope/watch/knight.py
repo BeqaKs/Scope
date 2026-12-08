@@ -69,9 +69,13 @@ class KnightMachine:
 
     def tick(self) -> str:
         """Advance mood timers; return plain (NO_COLOR) outline for tests/legacy."""
-        self._advance()
+        self.advance()
         lines = self.render_lines(color=False)
         return "\n".join(line.plain for line in lines)
+
+    def advance(self) -> None:
+        """Advance mood timers without rendering (idle watch skips paint)."""
+        self._advance()
 
     def _advance(self) -> None:
         if self.inactive or self.mood == KnightMood.INACTIVE:

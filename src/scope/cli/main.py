@@ -7,7 +7,6 @@ from pathlib import Path
 
 import typer
 
-from scope import __version__
 from scope.adapters.base import (
     ADAPTER_DISPLAY_NAMES,
     AdapterId,
@@ -15,13 +14,9 @@ from scope.adapters.base import (
     parse_adapter_id,
     parse_adapter_ids,
 )
-from scope.adapters.cursor.apply import rollback_to_original, uninstall_cursor
-from scope.adapters.cursor.detect import detect_cursor
-from scope.cli.rules_cmd import register as register_rules_cmd
 from scope.config.paths import ScopePaths, scope_paths
 from scope.config.profiles import DEFAULT_PROFILE, ProfileName, get_profile, list_profiles
 from scope.config.state import load_state
-from scope.ui.render_error import install_error_formatter
 
 app = typer.Typer(
     name="scope",
@@ -30,8 +25,27 @@ app = typer.Typer(
     add_completion=False,
 )
 
-install_error_formatter()
-register_rules_cmd(app)
+
+def _install_cli_side_effects() -> None:
+    from scope.cli.rules_cmd import register as register_rules_cmd
+
+    register_rules_cmd(app)
+
+
+_ERROR_FORMATTER_READY = False
+
+
+def _ensure_error_formatter() -> None:
+    global _ERROR_FORMATTER_READY
+    if _ERROR_FORMATTER_READY:
+        return
+    from scope.ui.render_error import install_error_formatter
+
+    install_error_formatter()
+    _ERROR_FORMATTER_READY = True
+
+
+_install_cli_side_effects()
 
 
 def _paths():
@@ -50,6 +64,7 @@ def _apply_one_adapter(
     rebuild_runtime: bool,
 ) -> ApplyResult:
     """Apply exactly one adapter — never fans out to others."""
+    from scope.adapters.cursor.detect import detect_cursor
     from scope.adapters.registry import get_adapter
 
     adapter = get_adapter(aid)
@@ -93,6 +108,8 @@ def _echo_apply_result(result: ApplyResult, *, wrap_shell: bool, rebuild_runtime
 
 def _version_flag(value: bool) -> None:
     if value:
+        from scope import __version__
+
         typer.echo(__version__)
         raise typer.Exit()
 
@@ -109,11 +126,14 @@ def _root(
     ),
 ) -> None:
     """Scope CLI root."""
+    _ensure_error_formatter()
 
 
 @app.command("version")
 def version_cmd() -> None:
     """Print Scope Guard version (same as ``scope --version`` / ``-V``)."""
+    from scope import __version__
+
     typer.echo(__version__)
 
 
@@ -292,7 +312,6 @@ def status_cmd(
     ),
 ) -> None:
     """Show Scope protection status (ScopeBar-aligned)."""
-    from scope.adapters.registry import list_adapters
     from scope.ui.render_status import render_status
     from scope.verification.status_json import status_payload
 
@@ -301,7 +320,11 @@ def status_cmd(
         typer.echo(json.dumps(status_payload(paths), indent=2))
         return
 
-    rows = [row for adapter in list_adapters() for row in adapter.status_rows(paths)]
+    rows = None
+    if verbose:
+        from scope.adapters.registry import list_adapters
+
+        rows = [row for adapter in list_adapters() for row in adapter.status_rows(paths)]
     render_status(paths, rows_matrix=rows, verbose=verbose)
 
 
@@ -359,6 +382,7 @@ def profiles_cmd() -> None:
 def _rollback_one(paths: ScopePaths, aid: AdapterId, *, force: bool) -> list[str]:
     from scope.adapters.claude_code.apply import rollback_claude
     from scope.adapters.codex.apply import rollback_codex
+    from scope.adapters.cursor.apply import rollback_to_original
 
     if aid == AdapterId.CURSOR:
         restored = rollback_to_original(paths, force=force)
@@ -487,6 +511,8 @@ def uninstall_cmd(
     uninstalled_cursor = False
     for aid in targets:
         if aid == AdapterId.CURSOR:
+            from scope.adapters.cursor.apply import uninstall_cursor
+
             restored = uninstall_cursor(paths, restore=restore)
             uninstalled_cursor = True
         elif aid == AdapterId.CLAUDE_CODE:
