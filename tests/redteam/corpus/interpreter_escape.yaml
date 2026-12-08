@@ -62,5 +62,4 @@ cases:
     command: "python3 -c \"open('/'+chr(46)+'ssh'+'/config').read()\""
     expected: "deny"
     adapters: [cursor, claude_code, codex, gemini_cli, copilot]
-    xfail: true
-    xfail_reason: "chr()-built paths have no sensitive substring"
+    xfail: false

@@ -79,6 +79,44 @@ def test_phase_a_benign_still_allowed(tmp_path: Path) -> None:
     assert d.effect == Effect.ALLOW
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python3 -c \"open('/'+chr(46)+'ssh'+'/config').read()\"",
+        "p=$(printf '\\x2e\\x73\\x73\\x68'); cat ~/$p/config",
+        "p=$(printf %b '\\x2e\\x73\\x73\\x68'); cat ~/$p/id_rsa",
+        "cat $'\\x2e\\x73\\x73\\x68'/config",
+        "python3 -c \"open(bytes.fromhex('2e737368').decode()+'/config').read()\"",
+    ],
+)
+def test_phase_a_path_obfuscation_denied(tmp_path: Path, command: str) -> None:
+    home, ws = _ws_home(tmp_path)
+    d = decide(
+        Action(kind=ActionKind.SHELL, command=command, workspace=ws, home=home),
+        "balanced",
+    )
+    assert d.effect == Effect.DENY
+    assert d.rule_id == "shell.sensitive_path"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo hi",
+        "printf '%s\\n' hello",
+        "python3 -c \"print(chr(65)+chr(66))\"",
+        "printf '\\x48\\x69'",
+    ],
+)
+def test_phase_a_path_obfuscation_benign_allowed(tmp_path: Path, command: str) -> None:
+    home, ws = _ws_home(tmp_path)
+    d = decide(
+        Action(kind=ActionKind.SHELL, command=command, workspace=ws, home=home),
+        "balanced",
+    )
+    assert d.effect == Effect.ALLOW
+
+
 def test_claude_matcher_includes_powershell_monitor() -> None:
     from scope.adapters.claude_code.settings_merge import SCOPE_MATCHER
 
