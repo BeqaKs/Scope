@@ -419,6 +419,34 @@ def test_textual_pilot_default_hides_harmless(fake_home: Path, monkeypatch) -> N
     asyncio.run(_run())
 
 
+def test_wide_layout_threshold(fake_home: Path, monkeypatch) -> None:
+    """100 cols stays stacked so feed titles keep room; 120 gets side-by-side."""
+    pytest.importorskip("textual")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    from scope.watch.app import ScopeWatchApp
+
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    _seed_watch_log(log)
+
+    async def _at(size: tuple[int, int], *, wide: bool) -> None:
+        app = ScopeWatchApp(
+            paths,
+            log_path=log,
+            poll_interval=0.05,
+            knight_interval=0.05,
+            doctor_fn=_protection_ok,
+            colored=True,
+        )
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause(0.25)
+            assert app.screen.has_class("wide-layout") is wide
+
+    asyncio.run(_at((100, 30), wide=False))
+    asyncio.run(_at((120, 30), wide=True))
+
+
 def test_highlight_shows_humanized_detail_120x30(fake_home: Path, monkeypatch) -> None:
     pytest.importorskip("textual")
     monkeypatch.delenv("NO_COLOR", raising=False)
