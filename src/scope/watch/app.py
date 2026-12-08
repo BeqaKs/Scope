@@ -15,6 +15,7 @@ from textual.content import Content
 from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.screen import ModalScreen
+from textual.timer import Timer
 from textual.widgets import Button, Footer, Input, Label, ListItem, ListView, Static
 
 from scope.activity.follow import JsonlFollower
@@ -32,7 +33,7 @@ from scope.watch.filters import (
     filter_events,
     severity_style_name,
 )
-from scope.watch.knight import KnightMachine
+from scope.watch.knight import KnightMachine, KnightMood
 from scope.watch.present import (
     agent_pills_text,
     collapsed_feed,
@@ -312,6 +313,8 @@ class ScopeWatchApp(App[None]):
         self._severity_cfg = load_severity_config(paths.scope_home / "severity.toml")
         self._selected: dict[str, Any] | None = None
         self._headline_rows: list[Text] = []
+        self._poll_timer: Timer | None = None
+        self._knight_timer: Timer | None = None
         if os.environ.get("NO_COLOR", ""):
             self._use_color = False
         elif colored is None:
@@ -344,8 +347,11 @@ class ScopeWatchApp(App[None]):
     def on_mount(self) -> None:
         self._apply_layout_mode()
         self._refresh_protection()
-        self.set_interval(self.poll_interval, self._poll_log)
-        self.set_interval(self.knight_interval, self._tick_knight)
+        self._poll_timer = self.set_interval(self.poll_interval, self._poll_log)
+        # Knight timer stays paused while idle — only runs during shield moods.
+        self._knight_timer = self.set_interval(
+            self.knight_interval, self._tick_knight, pause=True
+        )
         self._render_hero()
         self._paint_knight()
         self._render_feed()
@@ -353,6 +359,7 @@ class ScopeWatchApp(App[None]):
         self.query_one("#feed", ListView).focus()
         # First layout may report stale widths — refresh columns once settled.
         self.call_after_refresh(self._render_feed)
+        self._sync_knight_timer()
 
     def on_resize(self) -> None:
         self._apply_layout_mode()
@@ -432,6 +439,7 @@ class ScopeWatchApp(App[None]):
             self._set_detail_text(f"doctor error: {exc}")
         self.knight.set_inactive(self.protection.any_inactive and not self.events)
         self._paint_knight()
+        self._sync_knight_timer()
 
     def _visible_events(self) -> list[dict[str, Any]]:
         return filter_events(self.events, self.filters)
@@ -592,6 +600,15 @@ class ScopeWatchApp(App[None]):
                 block.append(f"\n{hint}")
         return block
 
+    def _sync_knight_timer(self) -> None:
+        """Run the knight interval only while shield moods need to expire."""
+        if self._knight_timer is None:
+            return
+        if self.knight.mood in {KnightMood.BLOCK, KnightMood.SEVERE}:
+            self._knight_timer.resume()
+        else:
+            self._knight_timer.pause()
+
     def _paint_knight(self) -> None:
         if not self._alive():
             return
@@ -609,6 +626,7 @@ class ScopeWatchApp(App[None]):
         if not new_events:
             # Follower already short-circuits on unchanged size; stay idle.
             return
+        before_mood = self.knight.mood
         for raw in new_events:
             annotated = self._annotate(raw)
             self.events.append(annotated)
@@ -617,22 +635,24 @@ class ScopeWatchApp(App[None]):
                 self.knight.on_event(annotated)
         if len(self.events) > self.max_events:
             self.events = self.events[-self.max_events :]
-        self._paint_knight()
+        if self.knight.mood != before_mood:
+            self._paint_knight()
+            self._sync_knight_timer()
+        # `_render_feed` already refreshes the hero — avoid a second layout pass.
         self._render_feed()
-        self._render_hero()
 
     def _tick_knight(self) -> None:
         if not self._alive():
             return
         # Poses are static; only advance mood timers while shield is raised.
-        from scope.watch.knight import KnightMood
-
         if self.knight.mood not in {KnightMood.BLOCK, KnightMood.SEVERE}:
+            self._sync_knight_timer()
             return
         before = self.knight.mood
         self.knight.advance()
         if self.knight.mood != before:
             self._paint_knight()
+            self._sync_knight_timer()
 
     def _update_help_line(self) -> None:
         if not self._alive():
