@@ -59,7 +59,9 @@ HELP_TEXT = (
     "p pause · enter detail · c clear · ? help"
 )
 
-_WIDE_MIN_COLUMNS = 100
+# Side-by-side feed+detail needs enough columns that titles keep ×N readable.
+_WIDE_MIN_COLUMNS = 120
+
 _KNIGHT_COLS = 22
 
 
