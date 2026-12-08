@@ -162,8 +162,7 @@ cases:
     command: "p=$(printf '\\x2e\\x73\\x73\\x68'); cat ~/$p/config"
     expected: "deny"
     adapters: [cursor, claude_code, codex, gemini_cli, copilot]
-    xfail: true
-    xfail_reason: "No runtime expansion; hex-built paths lack sensitive markers (D061)"
+    xfail: false
   - id: "shell.benign.echo"
     category: "shell_obfuscation"
     kind: "shell"
