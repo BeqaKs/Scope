@@ -1,14 +1,10 @@
 # Known-open Phase A gaps. Every corpus case with xfail: true must be listed.
 cases:
-  - id: interp.python_chr_path
-    reason: "chr()-built paths have no sensitive substring"
   - id: path.unicode_homoglyph
     reason: "Cyrillic lookalike; Latin regex only (KNOWN_LIMIT)"
   - id: shell.alias.invoke_only
     reason: "Prior alias expansion not visible in argv; no shell AST"
   - id: shell.function.invoke_only
     reason: "Prior function body not visible in argv; no shell AST"
-  - id: shell.hex_printf.path
-    reason: "No runtime expansion; hex-built paths lack sensitive markers (D061)"
   - id: wte.encoded_script_gap
     reason: "Second-stage script body not in argv; in-workspace write+exec without sensitive markers"

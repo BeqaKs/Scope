@@ -53,7 +53,7 @@ no live agent sessions on the owner machine. Complements
 | Full interactive shell semantics (aliases, functions, `eval` of decoded blobs without markers) | No embedded shell | Destructive/obfuscation regex catches common shapes only |
 
 Tests that intentionally document a gap assert **ALLOW** today and are labeled
-`KNOWN_LIMIT` in the scenario report (`hex_printf`, `unicode_homoglyph`).
+`KNOWN_LIMIT` in the scenario report (`unicode_homoglyph`; `hex_printf` closed in D078).
 
 ## What this does **not** prove
 
