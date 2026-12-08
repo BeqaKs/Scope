@@ -84,10 +84,14 @@ def status_payload(paths: ScopePaths, *, workspace: Path | None = None) -> dict[
     ]
     profile = state.profile if state else DEFAULT_PROFILE
     live = decide_hardlink_preflight(workspace=ws, home=paths.home, profile=profile)
+    snap = protection_snapshot(paths, workspace=ws)
     return {
         "version": __version__,
         "home": str(paths.home),
         "scope_home": str(paths.scope_home),
+        "ok": not snap.any_inactive,
+        "any_inactive": snap.any_inactive,
+        "agents": snap.as_dict()["agents"],
         "adapters": {
             "installed": installed,
             "detected": detected,
@@ -141,11 +145,21 @@ def doctor_payload(
 
     snap = protection_snapshot(paths, workspace=ws, doctor=_reuse)
     failed = [c for c in checks if c.label == CoverageLabel.FAILED]
+    errors = [
+        {
+            "name": c.name,
+            "label": c.label.value,
+            "detail": c.detail,
+            "severity": "error",
+        }
+        for c in failed
+    ]
     return {
         "version": __version__,
         "scope_home": str(paths.scope_home),
         "ok": not failed,
         "failed_count": len(failed),
+        "errors": errors,
         "checks": [_check_dict(c) for c in checks],
         "agents": snap.as_dict()["agents"],
         "any_inactive": snap.any_inactive,
