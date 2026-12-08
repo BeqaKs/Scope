@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from scope.activity.logio import maybe_rotate
 from scope.activity.probe import is_probe_event, probe_env_enabled
 from scope.activity.redact import redact_obj
 from scope.activity.severity import (
@@ -25,9 +26,13 @@ class ActivityRecorder:
         path: Path,
         *,
         severity_config_path: Path | None = None,
+        max_bytes: int | None = None,
+        backup_count: int | None = None,
     ) -> None:
         self.path = path
         self._severity_config_path = severity_config_path
+        self._max_bytes = max_bytes
+        self._backup_count = backup_count
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:  # pragma: no cover - extremely rare
@@ -74,5 +79,12 @@ class ActivityRecorder:
             record = annotate_event(record, config=cfg, recent=recent, overwrite=True)
             with self.path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+            # Rotate after append so the event is never lost; overshoot is fine.
+            rotate_kwargs: dict[str, Any] = {}
+            if self._max_bytes is not None:
+                rotate_kwargs["max_bytes"] = self._max_bytes
+            if self._backup_count is not None:
+                rotate_kwargs["backup_count"] = self._backup_count
+            maybe_rotate(self.path, **rotate_kwargs)
         except OSError as exc:
             print(f"scope: activity log write failed (continuing): {exc}", file=sys.stderr)

@@ -3,13 +3,7 @@
 from __future__ import annotations
 
 import sys
-
-from rich.console import Console
-from rich.style import Style
-from rich.text import Text
-
-from scope.ui.console import get_console, use_color
-from scope.ui.theme import DANGER, FG, FG2, FG3
+from typing import Any
 
 
 def print_cli_error(
@@ -17,8 +11,14 @@ def print_cli_error(
     *,
     why: str | None = None,
     fix: str = "scope --help",
-    console: Console | None = None,
+    console: Any | None = None,
 ) -> None:
+    from rich.style import Style
+    from rich.text import Text
+
+    from scope.ui.console import get_console, use_color
+    from scope.ui.theme import DANGER, FG, FG2, FG3
+
     colored = use_color(stream=sys.stderr) if console is None else bool(console.color_system)
     con = console or get_console(stderr=True, force_color=colored)
     # Strip leading "Error: " if present
