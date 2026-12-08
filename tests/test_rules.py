@@ -60,6 +60,20 @@ def test_parse_rejects_unknown_keys_and_bad_action(tmp_path: Path) -> None:
         )
 
 
+def test_mcp_unknown_mode_default_deny_and_allow(home_ws: tuple[Path, Path]) -> None:
+    from scope.config.rules import load_mcp_unknown_mode
+
+    home, ws = home_ws
+    assert load_mcp_unknown_mode(home=home, workspace=ws) == "deny"
+    g = global_rules_path(home)
+    g.write_text('[mcp]\nunknown = "allow"\n', encoding="utf-8")
+    assert load_mcp_unknown_mode(home=home, workspace=ws) == "allow"
+    g.write_text('[mcp]\nunknown = "deny"\n', encoding="utf-8")
+    assert load_mcp_unknown_mode(home=home, workspace=ws) == "deny"
+    with pytest.raises(RulesError, match=r"\[mcp\]"):
+        parse_rules_toml('[mcp]\nunknown = "ask"\n', path=g, source="global")
+
+
 def test_invalid_file_fail_closed(home_ws: tuple[Path, Path]) -> None:
     home, ws = home_ws
     g = global_rules_path(home)

@@ -44,6 +44,18 @@ no empty-allow form.
   present (D066).
 - **Cursor / Claude Code.** Live-verified (Cursor Agent CLI + Claude Code CLI
   allow/deny; Claude also exercised D065 OS 0444 against obfuscated writes).
+- **Cursor has no pre-write hook.** Scope sees `beforeShellExecution`,
+  `beforeReadFile`, `beforeMCPExecution`, and related events — not a dedicated
+  pre-write gate for IDE/buffer edits that never become a hooked tool call.
+  Non-shell file edits that bypass hooked tools are **not** guarded; do not
+  claim otherwise. Prefer shell/file tools that fire hooks, or `scope run`.
+- **Claude WebFetch / WebSearch.** Matched on PreToolUse and default-denied via
+  network policy (D079). Re-run `scope setup --adapter claude_code` (or repair)
+  so the widened matcher is written into `~/.claude/settings.json`.
+- **Copilot hook timeout.** Copilot fails **open** when its provider timer fires
+  first. Scope’s guard timeout (default 8s) denies first when
+  `timeoutSec` ≥ guard timeout; `scope doctor` surfaces an advisory (or FAILED
+  if Copilot’s timer is shorter).
 - Coverage for Devin Local / Cline / Kiro stays `CONFIGURED_UNVERIFIED` until a
   live session is recorded on a host where those agents are installed.
 

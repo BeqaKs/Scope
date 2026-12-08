@@ -36,10 +36,13 @@ Complementary docs:
 | --- | --- |
 | Shell tool calls (hooked adapters) | Sensitive path markers, protected-token resolve, destructive patterns, obfuscated pipe/decode/eval/IFS/`xargs`/`find -exec`, write-outside-workspace, agent tamper/persistence installers |
 | File read/write tools (where hooked) | Symlink resolve, hardlink inode alias checks, protected trees (`.ssh`, cloud creds, `.scope`, `.cursor`), agent hook/settings **files**, login rc writes |
-| Cursor MCP (`beforeMCPExecution`) | Fail-closed default deny unless path/command is present to evaluate |
+| Cursor MCP (`beforeMCPExecution`) | Default-deny unknown MCP tools (`mcp.default_deny`); opt out with `[mcp] unknown = "allow"` in `~/.scope/rules.toml` (D080). Prefer `scope mcp-proxy` for allowlisted MCP |
+| Claude `WebFetch` / `WebSearch` | PreToolUse matcher + network default-deny (D079) |
 | Codex `apply_patch` | Path extraction; unparseable patch → deny |
 | Guard crash / timeout / bad payload / unknown event | **Deny** (fail closed) |
 | Optional OS wrap (`scope run`) | Seatbelt (macOS) / Landlock (Linux) inheritance — deeper FS/network boundary when used |
+| Cursor IDE buffer edits (no pre-write hook) | **Not guarded** when the edit never becomes a hooked tool call — see AGENTS_SUPPORT / COMPATIBILITY |
+| Copilot provider hook timeout | **Fail-open** at the Copilot layer; Scope deny-first timeout still applies when it answers first (doctor advisory) |
 
 Shipped hook adapters: Cursor, Claude Code, Codex, Gemini CLI, Copilot, Cline,
 Kiro, Devin Local. Matcher lists differ per agent — see
@@ -51,9 +54,9 @@ Kiro, Devin Local. Matcher lists differ per agent — see
 - Compromised admin/root rewriting the OS outside the agent
 - Provider bugs that skip hooks entirely
 - MCP / web / notebook / alternate tools that **never invoke** a Scope hook
-- Full interactive shell semantics (alias/function bodies, `printf`/`chr()` path
-  builds with **no** sensitive substring in argv text)
+- Full interactive shell semantics (alias/function bodies still not expanded)
 - Unicode homoglyph paths that do not match Latin markers
+- Cursor non-shell file edits that never hit a hooked tool (no pre-write hook)
 - Cloud SIEM, multi-tenant SOC, or “the model will not think bad thoughts”
 - Correctness of generated application code
 

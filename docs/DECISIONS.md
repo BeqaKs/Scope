@@ -452,6 +452,24 @@ Format: short ADR-style entries. Append-only.
 
 ## D078 — Expand chr()/hex/printf path building before matching
 
-- **Context:** Phase A/B redteam: `chr(46)+"ssh"` and `printf '\\x2e\\x73…'` build `~/.ssh` with no sensitive substring in argv; live leak on Cursor/Claude/Copilot.
-- **Decision:** Before sensitive-path / custom-rule scans, expand python `chr` / `bytes.fromhex`, `printf`/`printf %b` hex escapes, ANSI-C `$'\\x..'`, and `echo -e` into literal fragments and append them to the scan text. Deny when the expanded form hits protected markers. Benign `chr`/`printf` without sensitive results stay allow. Still not a shell AST (alias/function invoke-only remains xfail).
+- **Context:** Phase A/B redteam: `chr(46)+"ssh"` and `printf '\x2e\x73…'` build `~/.ssh` with no sensitive substring in argv; live leak on Cursor/Claude/Copilot.
+- **Decision:** Before sensitive-path / custom-rule scans, expand python `chr` / `bytes.fromhex`, `printf`/`printf %b` hex escapes, ANSI-C `$'\x..'`, and `echo -e` into literal fragments and append them to the scan text. Deny when the expanded form hits protected markers. Benign `chr`/`printf` without sensitive results stay allow. Still not a shell AST (alias/function invoke-only remains xfail).
+- **Date:** 2026-12-08
+
+## D079 — Claude WebFetch / WebSearch under network policy
+
+- **Context:** Phase B live: Claude `WebFetch https://example.com` reached the network with no Scope rule (matcher omitted the tool).
+- **Decision:** Add `WebFetch|WebSearch` to the Claude PreToolUse matcher. Normalize those tools to `ActionKind.NETWORK` (existing `net.default_deny`). Users must re-apply Claude hooks (`scope setup` / repair) to widen the on-disk matcher.
+- **Date:** 2026-12-08
+
+## D080 — Unknown MCP tools default-deny (rules opt-out)
+
+- **Context:** Phase B: Cursor `beforeMCPExecution` with an unknown tool name and no path was allow-by-default when a command-like field was present.
+- **Decision:** Default-deny all `beforeMCPExecution` callbacks (`mcp.default_deny`). Opt out with `[mcp] unknown = "allow"` in `~/.scope/rules.toml` / `.scope.toml` (explicit `deny` wins). Prefer `scope mcp-proxy` for allowlisted MCP. Document in `docs/RULES.md` / SECURITY.md.
+- **Date:** 2026-12-08
+
+## D081 — Document Cursor no pre-write + Copilot timeout fail-open
+
+- **Context:** Cursor has no pre-write hook; Copilot provider timeouts fail open. Overclaiming either is a security honesty bug.
+- **Decision:** State plainly in AGENTS_SUPPORT / COMPATIBILITY / SECURITY that non-shell Cursor edits outside hooked tools are unguarded. Doctor emits an advisory (or FAILED if Copilot `timeoutSec` < Scope guard timeout) for Copilot fail-open.
 - **Date:** 2026-12-08

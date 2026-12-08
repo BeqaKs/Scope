@@ -22,6 +22,10 @@ name = "Client files"
 paths = ["~/Clients/**", "~/Documents/Taxes"]
 action = "block"   # or "warn"
 ops = ["read", "write", "shell"]  # default: all three
+
+# Optional — Cursor beforeMCPExecution unknown tools (D080)
+[mcp]
+unknown = "deny"   # or "allow" to opt out of default-deny
 ```
 
 - **`name`**: short label shown in activity / `scope watch` / ScopeBar feed.
@@ -33,6 +37,9 @@ ops = ["read", "write", "shell"]  # default: all three
   - `warn` — allow, but log with `fs.custom_warn` at **medium** severity
     (allowed-but-risky). Not added to OS sandbox profiles.
 - **`ops`**: which tool kinds the rule covers. Default is all.
+- **`[mcp].unknown`**: `deny` (default) blocks Cursor `beforeMCPExecution` tool
+  calls that are not routed through `scope mcp-proxy`. Set `allow` to opt out.
+  Explicit `deny` in any loaded rules file wins over `allow`.
 
 Unknown keys and bad types are rejected with a clear message.
 
