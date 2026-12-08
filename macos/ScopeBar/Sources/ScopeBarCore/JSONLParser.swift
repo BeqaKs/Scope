@@ -2,6 +2,9 @@ import Foundation
 
 /// Read-only JSONL helpers for `~/.scope/logs/activity.jsonl`.
 public enum JSONLParser {
+    /// Matches Python ``DEFAULT_BACKUP_COUNT`` (``activity.jsonl.1`` … ``.N``).
+    public static let defaultBackupCount = 3
+
     public static func parseLine(_ line: String) -> ActivityEvent? {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
@@ -11,6 +14,21 @@ public enum JSONLParser {
             return nil
         }
         return event(from: obj)
+    }
+
+    /// Rotated peers oldest→newest (``.N`` … ``.1``), excluding the live file.
+    public static func rotatedLogURLs(
+        primary: URL,
+        backupCount: Int = defaultBackupCount
+    ) -> [URL] {
+        var urls: [URL] = []
+        for n in stride(from: backupCount, through: 1, by: -1) {
+            let url = URL(fileURLWithPath: primary.path + ".\(n)")
+            if FileManager.default.fileExists(atPath: url.path) {
+                urls.append(url)
+            }
+        }
+        return urls
     }
 
     public static func parseFile(at url: URL, limit: Int = 500) -> [ActivityEvent] {
@@ -24,6 +42,23 @@ public enum JSONLParser {
                 events.append(event)
             }
         }
+        if limit > 0, events.count > limit {
+            return Array(events.suffix(limit))
+        }
+        return events
+    }
+
+    /// Live file plus rotated peers (``.1``…``.N``), capped to ``limit`` newest.
+    public static func parseLogSet(
+        primary: URL,
+        limit: Int = 500,
+        backupCount: Int = defaultBackupCount
+    ) -> [ActivityEvent] {
+        var events: [ActivityEvent] = []
+        for url in rotatedLogURLs(primary: primary, backupCount: backupCount) {
+            events.append(contentsOf: parseFile(at: url, limit: 0))
+        }
+        events.append(contentsOf: parseFile(at: primary, limit: 0))
         if limit > 0, events.count > limit {
             return Array(events.suffix(limit))
         }

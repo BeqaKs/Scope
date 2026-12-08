@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from scope.config.paths import ScopePaths
+
+_VERSION_TTL_SEC = 60.0
+_version_cache: dict[str, tuple[float, str | None]] = {}
 
 # Common macOS app locations (presence only; never launched from here).
 _APP_CANDIDATES = (
@@ -35,13 +39,14 @@ class CodexLayout:
         return self.app_path is not None
 
 
-def _find_cli() -> tuple[Path | None, str | None]:
+def _probe_version(path: Path) -> str | None:
     import subprocess
 
-    which = shutil.which("codex")
-    if not which:
-        return None, None
-    path = Path(which)
+    key = str(path)
+    now = time.monotonic()
+    hit = _version_cache.get(key)
+    if hit is not None and now - hit[0] < _VERSION_TTL_SEC:
+        return hit[1]
     try:
         proc = subprocess.run(
             [str(path), "--version"],
@@ -51,9 +56,20 @@ def _find_cli() -> tuple[Path | None, str | None]:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return path, None
+        _version_cache[key] = (now, None)
+        return None
     out = (proc.stdout or proc.stderr or "").strip()
-    return path, (out.split("\n")[0][:120] if out else None)
+    version = out.split("\n")[0][:120] if out else None
+    _version_cache[key] = (now, version)
+    return version
+
+
+def _find_cli() -> tuple[Path | None, str | None]:
+    which = shutil.which("codex")
+    if not which:
+        return None, None
+    path = Path(which)
+    return path, _probe_version(path)
 
 
 def _find_app(home: Path) -> Path | None:

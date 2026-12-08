@@ -51,6 +51,25 @@ final class JSONLParserTests: XCTestCase {
         XCTAssertEqual(events[1].severity, .severe)
     }
 
+    func testParseLogSetIncludesRotatedPeers() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let live = dir.appendingPathComponent("activity.jsonl")
+        let rotated = dir.appendingPathComponent("activity.jsonl.1")
+        try #"""
+        {"severity":"medium","permission":"deny","adapter":"codex","rule_id":"old"}
+        """#.write(to: rotated, atomically: true, encoding: .utf8)
+        try #"""
+        {"severity":"high","permission":"deny","adapter":"cursor","rule_id":"new"}
+        """#.write(to: live, atomically: true, encoding: .utf8)
+        let events = JSONLParser.parseLogSet(primary: live, limit: 10)
+        XCTAssertEqual(events.count, 2)
+        XCTAssertEqual(events[0].ruleId, "old")
+        XCTAssertEqual(events[1].ruleId, "new")
+        XCTAssertEqual(JSONLParser.rotatedLogURLs(primary: live).count, 1)
+    }
+
     func testDoctorParser() {
         let json = """
         {"ok":false,"any_inactive":true,"agents":[{"adapter":"codex","status":"inactive","detail":"INACTIVE: untrusted"}],"checks":[{"name":"codex_hook_trust","label":"failed","detail":"INACTIVE"}]}
