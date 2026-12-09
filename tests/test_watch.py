@@ -419,6 +419,34 @@ def test_textual_pilot_default_hides_harmless(fake_home: Path, monkeypatch) -> N
     asyncio.run(_run())
 
 
+def test_wide_layout_threshold(fake_home: Path, monkeypatch) -> None:
+    """100 cols stays stacked so feed titles keep room; 120 gets side-by-side."""
+    pytest.importorskip("textual")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    from scope.watch.app import ScopeWatchApp
+
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    _seed_watch_log(log)
+
+    async def _at(size: tuple[int, int], *, wide: bool) -> None:
+        app = ScopeWatchApp(
+            paths,
+            log_path=log,
+            poll_interval=0.05,
+            knight_interval=0.05,
+            doctor_fn=_protection_ok,
+            colored=True,
+        )
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause(0.25)
+            assert app.screen.has_class("wide-layout") is wide
+
+    asyncio.run(_at((100, 30), wide=False))
+    asyncio.run(_at((120, 30), wide=True))
+
+
 def test_highlight_shows_humanized_detail_120x30(fake_home: Path, monkeypatch) -> None:
     pytest.importorskip("textual")
     monkeypatch.delenv("NO_COLOR", raising=False)
@@ -553,6 +581,102 @@ def test_feed_columns_stable_under_highlight(fake_home: Path, monkeypatch) -> No
                 assert "wide" in str(child.styles.border_left).lower()
 
     asyncio.run(_run())
+
+
+def test_knight_timer_paused_while_idle(fake_home: Path, monkeypatch) -> None:
+    """Idle watch must not wake the knight timer; shield moods resume it."""
+    pytest.importorskip("textual")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    from scope.watch.app import ScopeWatchApp
+    from scope.watch.knight import KnightMood
+
+    paths = scope_paths()
+    paths.ensure()
+    log = paths.logs_dir / "activity.jsonl"
+    # Quiet harmless-only log so mood settles idle after mount.
+    _write_jsonl(
+        log,
+        [
+            {
+                "ts": "2026-12-02T00:00:00Z",
+                "type": "policy",
+                "adapter": "cursor",
+                "severity": "harmless",
+                "severity_reason": "rule:default.allow",
+                "rule_id": "default.allow",
+                "permission": "allow",
+            }
+        ],
+    )
+    app = ScopeWatchApp(
+        paths,
+        log_path=log,
+        poll_interval=0.05,
+        knight_interval=0.05,
+        doctor_fn=_protection_ok,
+        colored=True,
+    )
+    ticks = {"n": 0}
+    orig = app._tick_knight
+
+    def wrapped() -> None:
+        ticks["n"] += 1
+        orig()
+
+    app._tick_knight = wrapped  # type: ignore[method-assign]
+
+    async def _run() -> None:
+        async with app.run_test(size=(120, 30)) as pilot:
+            await pilot.pause(0.4)
+            assert app.knight.mood in {KnightMood.IDLE, KnightMood.INACTIVE}
+            assert app._knight_timer is not None
+            assert not app._knight_timer._active.is_set()
+            before = ticks["n"]
+            await pilot.pause(0.35)
+            assert ticks["n"] == before  # paused: no further ticks
+
+            # Inject a deny so the shield mood resumes the timer.
+            with log.open("a", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "ts": "2026-12-02T00:01:00Z",
+                            "type": "policy",
+                            "adapter": "codex",
+                            "severity": "high",
+                            "severity_reason": "rule:fs.protected",
+                            "rule_id": "fs.protected",
+                            "permission": "deny",
+                            "path": str(fake_home / ".ssh" / "id_rsa"),
+                        }
+                    )
+                    + "\n"
+                )
+            await pilot.pause(0.25)
+            assert app.knight.mood in {KnightMood.BLOCK, KnightMood.SEVERE}
+            assert app._knight_timer._active.is_set()
+            mid = ticks["n"]
+            await pilot.pause(0.25)
+            assert ticks["n"] > mid  # resumed: ticks fire during shield
+
+    asyncio.run(_run())
+
+
+def test_knight_render_text_does_not_advance_mood() -> None:
+    k = KnightMachine(block_ticks=3, severe_ticks=3)
+    k.on_event(
+        {
+            "severity": "medium",
+            "permission": "deny",
+            "rule_id": "fs.write_outside_workspace",
+        }
+    )
+    assert k.mood == KnightMood.BLOCK
+    assert k.ticks_in_mood == 0
+    k.render_text(color=False)
+    k.render_text(color=False)
+    assert k.mood == KnightMood.BLOCK
+    assert k.ticks_in_mood == 0
 
 
 def test_watch_cli_requires_textual_message(monkeypatch: pytest.MonkeyPatch) -> None:
