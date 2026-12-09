@@ -92,7 +92,7 @@ class KnightMachine:
         return render_knight(accent, dim=dim, pose=pose, color=color)
 
     def render_text(self, *, color: bool = True) -> Text:
-        self._advance()
+        """Paint the current pose — does not advance mood timers."""
         joined = Text()
         for i, line in enumerate(self.render_lines(color=color)):
             if i:
