@@ -1,8 +1,8 @@
-"""Codex hook trust detection (D033/D034) — read-only; never auto-write trust.
+"""Codex hook trust detection + consent-based trust write (D033/D034/D078).
 
 Codex 0.173 stores per-hook trust in ``~/.codex/config.toml`` under
 ``hooks.state."<key>"``. ``trusted_hash`` must equal the current declaration
-hash or Codex skips the unmanaged hook until the user trusts it via ``/hooks``.
+hash or Codex skips the unmanaged hook until trusted.
 
 Hash recipe (codex-rs 0.173):
   discovery.rs ``hook_hash`` → ``NormalizedHookIdentity`` {event_name + flatten
@@ -17,7 +17,9 @@ are omitted by the TOML serializer. Event label in the state key is snake_case
 ``{hooks.json abs path}:pre_tool_use:{group_index}:{handler_index}``
 (indices within ``hooks.PreToolUse``).
 
-Scope never writes ``trusted_hash`` and never suggests
+Scope may write the same ``hooks.state`` table Codex's ``/hooks`` TUI persists
+(``trusted_hash`` + ``enabled``), but only after explicit user consent
+(interactive yes, or ``--trust-codex-hooks``). Never suggests
 ``--dangerously-bypass-hook-trust``.
 """
 
@@ -43,13 +45,22 @@ DEFAULT_COMMAND_TIMEOUT_SEC = 600
 HOOK_EVENT_LABEL = "pre_tool_use"
 
 TRUST_NEXT_STEPS = (
-    "Codex will skip the Scope hook until you trust it:",
+    "Codex will skip the Scope hook until it is trusted:",
+    "  Option A: re-run with consent — `scope setup --adapter codex --trust-codex-hooks`",
+    "            (or answer yes when `scope init` shows the trust prompt)",
+    "  Option B: in Codex, type /hooks → PreToolUse → 'Scope guard' → trust",
+    "  Re-trust after any hook change (matcher, command, or statusMessage)",
+    "Never use --dangerously-bypass-hook-trust.",
+)
+
+TRUST_MANUAL_STEPS = (
+    "Trust Scope's Codex hook manually:",
     "  1. Run: codex",
     "  2. Type: /hooks",
     "  3. Open PreToolUse, select 'Scope guard'",
-    "  4. Check Command is run_codex_guard, then trust",
+    "  4. Confirm Command ends with run_codex_guard, then trust",
     "  5. Re-trust after any hook change (matcher, command, or statusMessage)",
-    "Never use --dangerously-bypass-hook-trust; Scope never auto-writes trust.",
+    "Never use --dangerously-bypass-hook-trust.",
 )
 
 
@@ -267,15 +278,16 @@ def inspect_codex_hook_trust(
         status = CodexHookTrustStatus.UNTRUSTED
         detail = (
             "INACTIVE: no matching hooks.state trusted_hash for the Scope hook; "
-            "Codex skips untrusted hooks (full bypass) — run `codex`, type `/hooks`, "
-            "select 'Scope guard', then trust. Never use --dangerously-bypass-hook-trust"
+            "Codex skips untrusted hooks (full bypass) — run "
+            "`scope setup --adapter codex --trust-codex-hooks` (or /hooks → "
+            "Scope guard → trust). Never use --dangerously-bypass-hook-trust"
         )
     elif trusted_hash != current_hash:
         status = CodexHookTrustStatus.STALE
         detail = (
             "INACTIVE: hooks.state trusted_hash is stale after a hook change; "
-            "re-open `/hooks` and re-trust 'Scope guard' "
-            "(never use --dangerously-bypass-hook-trust)"
+            "re-run with --trust-codex-hooks or re-open `/hooks` and re-trust "
+            "'Scope guard' (never use --dangerously-bypass-hook-trust)"
         )
     else:
         status = CodexHookTrustStatus.TRUSTED
@@ -298,3 +310,193 @@ def inspect_codex_hook_trust(
         status_message=status_message,
         detail=detail,
     )
+
+
+_SINGLE_STATE_TABLE_RE = re.compile(
+    r"(?m)^[ \t]*\[hooks\.state\.(?:\"([^\"]+)\"|'([^']+)')\][ \t]*\n"
+    r"(?:(?!^[ \t]*\[)[^\n]*\n)*"
+)
+
+
+def _remove_state_table(config_text: str, state_key: str) -> str:
+    def _keep(match: re.Match[str]) -> str:
+        key = match.group(1) if match.group(1) is not None else match.group(2)
+        if key == state_key:
+            return ""
+        return match.group(0)
+
+    return _SINGLE_STATE_TABLE_RE.sub(_keep, config_text)
+
+
+def format_trust_consent_lines(report: CodexHookTrustReport) -> list[str]:
+    """Lines shown before asking the user to record Codex hook trust."""
+    cmd = report.command or "(unknown command)"
+    digest = report.current_hash or "(hash unavailable)"
+    key = report.state_key or "(no state key)"
+    status = report.status.value
+    lines = [
+        "Codex will not run the Scope PreToolUse hook until it is trusted.",
+        "Scope can record the same hooks.state trust entry Codex's /hooks UI writes.",
+        f"  status:  {status}",
+        f"  command: {cmd}",
+        f"  hash:    {digest}",
+        f"  key:     {key}",
+        "Never use --dangerously-bypass-hook-trust.",
+    ]
+    return lines
+
+
+def upsert_hook_trust_block(
+    config_text: str,
+    state_key: str,
+    trusted_hash: str,
+    *,
+    enabled: bool = True,
+) -> str:
+    """Insert or replace ``[hooks.state."<key>"]`` with matching trusted_hash.
+
+    Mirrors the on-disk shape Codex's TUI persists via ``config/batchWrite``
+    (``trusted_hash`` + ``enabled``). Idempotent when values already match.
+    """
+    existing = read_trusted_hash(config_text, state_key)
+    enabled_re = re.compile(
+        rf'(?ms)^[ \t]*\[hooks\.state\.(?:"{re.escape(state_key)}"|'
+        rf"'{re.escape(state_key)}')\][ \t]*\n(.*?)(?=^[ \t]*\[|\Z)"
+    )
+    enabled_ok = False
+    m = enabled_re.search(config_text)
+    if m:
+        block = m.group(1)
+        em = re.search(
+            r'(?m)^[ \t]*enabled[ \t]*=[ \t]*(true|false)\b',
+            block,
+            flags=re.IGNORECASE,
+        )
+        if em and em.group(1).lower() == ("true" if enabled else "false"):
+            enabled_ok = True
+        elif em is None and enabled:
+            # Codex treats missing enabled as not-disabled; treat as ok when trusting.
+            enabled_ok = True
+    if existing == trusted_hash and enabled_ok:
+        return config_text
+
+    out = _remove_state_table(config_text, state_key)
+    if out and not out.endswith("\n"):
+        out += "\n"
+    if out and not out.endswith("\n\n"):
+        # Keep a blank line before the trust table when content precedes it.
+        if out.strip():
+            out = out.rstrip("\n") + "\n\n"
+    enabled_lit = "true" if enabled else "false"
+    out += (
+        f'[hooks.state."{state_key}"]\n'
+        f'trusted_hash = "{trusted_hash}"\n'
+        f"enabled = {enabled_lit}\n"
+    )
+    return out
+
+
+def write_scope_hook_trust(
+    *,
+    hooks_path: Path,
+    config_path: Path,
+    hooks_doc: dict[str, Any] | None = None,
+) -> CodexHookTrustReport:
+    """Persist trust for the Scope PreToolUse hook (caller obtained consent).
+
+    Raises ``FileNotFoundError`` / ``ValueError`` when there is no Scope hook
+    or the current hash cannot be computed.
+    """
+    from scope.adapters.codex.config_merge import write_toml
+
+    report = inspect_codex_hook_trust(
+        hooks_path=hooks_path,
+        config_path=config_path,
+        hooks_doc=hooks_doc,
+    )
+    if report.status == CodexHookTrustStatus.ABSENT:
+        raise FileNotFoundError(
+            f"No Scope PreToolUse hook in {hooks_path}; install hooks first"
+        )
+    if not report.state_key or not report.current_hash:
+        raise ValueError("Cannot compute Codex hook trust key/hash for Scope hook")
+
+    if report.status == CodexHookTrustStatus.TRUSTED:
+        return report
+
+    existing = (
+        config_path.read_text(encoding="utf-8") if config_path.is_file() else ""
+    )
+    updated = upsert_hook_trust_block(
+        existing, report.state_key, report.current_hash, enabled=True
+    )
+    write_toml(config_path, updated)
+    return inspect_codex_hook_trust(
+        hooks_path=hooks_path,
+        config_path=config_path,
+        hooks_doc=hooks_doc,
+    )
+
+
+def clear_scope_hook_trust(
+    *,
+    hooks_path: Path,
+    config_path: Path,
+) -> bool:
+    """Remove Scope-owned ``hooks.state`` trust tables. Returns True if changed."""
+    from scope.adapters.codex.config_merge import (
+        strip_scope_hook_trust_blocks,
+        write_toml,
+    )
+
+    if not config_path.is_file():
+        return False
+    existing = config_path.read_text(encoding="utf-8")
+    cleared = strip_scope_hook_trust_blocks(existing, hooks_path)
+    if cleared == existing:
+        return False
+    write_toml(config_path, cleared)
+    return True
+
+
+def maybe_trust_codex_hooks(
+    *,
+    hooks_path: Path,
+    config_path: Path,
+    trust_flag: bool,
+    prompt: bool,
+    echo_lines=None,
+    confirm=None,
+) -> CodexHookTrustReport | None:
+    """Record trust when ``trust_flag`` or interactive ``prompt`` + confirm.
+
+    ``echo_lines`` / ``confirm`` are injectable for tests (``confirm`` returns bool).
+    Returns the post-action trust report, or ``None`` when skipped / no hook.
+    """
+    report = inspect_codex_hook_trust(
+        hooks_path=hooks_path, config_path=config_path
+    )
+    if report.status == CodexHookTrustStatus.ABSENT:
+        return None
+    if report.status == CodexHookTrustStatus.TRUSTED:
+        return report
+
+    lines = format_trust_consent_lines(report)
+    if echo_lines is not None:
+        echo_lines(lines)
+    else:
+        for line in lines:
+            print(line)
+
+    do_write = bool(trust_flag)
+    if not do_write and prompt:
+        if confirm is not None:
+            do_write = bool(confirm())
+        else:
+            raw = input("Record Codex trust for this Scope hook now? [y/N] ").strip().lower()
+            do_write = raw in {"y", "yes"}
+
+    if not do_write:
+        return report
+
+    return write_scope_hook_trust(hooks_path=hooks_path, config_path=config_path)

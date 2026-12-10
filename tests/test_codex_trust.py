@@ -205,13 +205,19 @@ def test_doctor_and_status_fail_when_untrusted(fake_home: Path) -> None:
     assert checks["codex_hooks_integrity"].label == CoverageLabel.CONFIGURED_UNVERIFIED
     assert checks["codex_hook_trust"].label == CoverageLabel.FAILED
     assert "INACTIVE" in checks["codex_hook_trust"].detail
-    assert "/hooks" in checks["codex_hook_trust"].detail
+    detail = checks["codex_hook_trust"].detail
+    assert "--trust-codex-hooks" in detail or "/hooks" in detail
 
     st = runner.invoke(app, ["status", "-v"])
     assert st.exit_code == 1, st.stdout + (st.stderr or "")
     combined = (st.stdout or "") + (st.stderr or "")
     assert "failed" in combined.lower() or "INACTIVE" in combined or "/hooks" in combined
-    assert "/hooks" in (st.stderr or "") or "/hooks" in (st.stdout or "")
+    assert (
+        "--trust-codex-hooks" in (st.stderr or "")
+        or "--trust-codex-hooks" in (st.stdout or "")
+        or "/hooks" in (st.stderr or "")
+        or "/hooks" in (st.stdout or "")
+    )
 
     st_json = runner.invoke(app, ["status", "--json"])
     assert st_json.exit_code == 1, st_json.stdout
@@ -229,7 +235,9 @@ def test_doctor_and_status_fail_when_untrusted(fake_home: Path) -> None:
     assert any(e.get("name") == "codex_hook_trust" for e in payload.get("errors") or [])
     trust_err = next(e for e in payload["errors"] if e["name"] == "codex_hook_trust")
     assert trust_err.get("severity") == "error"
-    assert "/hooks" in trust_err.get("detail", "")
+    assert "--trust-codex-hooks" in trust_err.get("detail", "") or "/hooks" in trust_err.get(
+        "detail", ""
+    )
 
 
 def test_doctor_ok_when_trusted(fake_home: Path) -> None:
@@ -263,7 +271,87 @@ def test_setup_prints_trust_next_steps(fake_home: Path) -> None:
     r = runner.invoke(app, ["setup", "--adapter", "codex"])
     assert r.exit_code == 0
     out = r.stdout
-    assert "/hooks" in out
-    assert "Scope guard" in out
-    assert "run_codex_guard" in out
+    assert "--trust-codex-hooks" in out or "/hooks" in out
     assert "Never use --dangerously-bypass-hook-trust" in out
+
+
+def test_setup_trust_codex_hooks_flag_writes_trust(fake_home: Path) -> None:
+    (fake_home / ".codex").mkdir(parents=True)
+    (fake_home / ".codex" / "config.toml").write_text(
+        'sandbox_mode = "danger-full-access"\n', encoding="utf-8"
+    )
+    r = runner.invoke(app, ["setup", "--adapter", "codex", "--trust-codex-hooks"])
+    assert r.exit_code == 0, r.stdout + (r.stderr or "")
+    paths = scope_paths()
+    report = inspect_codex_hook_trust(
+        hooks_path=paths.home / ".codex" / "hooks.json",
+        config_path=paths.home / ".codex" / "config.toml",
+    )
+    assert report.status == CodexHookTrustStatus.TRUSTED
+    assert report.trusted_hash == report.current_hash
+    assert report.current_hash is not None
+    cfg = (paths.home / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert "hooks.state." in cfg
+    assert report.trusted_hash in cfg
+    assert runner.invoke(app, ["doctor"]).exit_code == 0
+
+
+def test_trust_write_idempotent_and_retrust_on_drift(fake_home: Path) -> None:
+    from scope.adapters.codex.trust import write_scope_hook_trust
+
+    (fake_home / ".codex").mkdir(parents=True)
+    (fake_home / ".codex" / "config.toml").write_text("model = \"o3\"\n", encoding="utf-8")
+    assert runner.invoke(
+        app, ["setup", "--adapter", "codex", "--trust-codex-hooks"]
+    ).exit_code == 0
+    hooks_path = fake_home / ".codex" / "hooks.json"
+    config_path = fake_home / ".codex" / "config.toml"
+    first = inspect_codex_hook_trust(hooks_path=hooks_path, config_path=config_path)
+    assert first.status == CodexHookTrustStatus.TRUSTED
+    second = write_scope_hook_trust(hooks_path=hooks_path, config_path=config_path)
+    assert second.status == CodexHookTrustStatus.TRUSTED
+    assert second.trusted_hash == first.trusted_hash
+
+    # Drift: change matcher, then re-trust.
+    cmd = first.command or ""
+    _write_hooks(fake_home, cmd, matcher="Bash|shell|Shell")
+    drifted = inspect_codex_hook_trust(hooks_path=hooks_path, config_path=config_path)
+    assert drifted.status == CodexHookTrustStatus.STALE
+    retrusted = write_scope_hook_trust(hooks_path=hooks_path, config_path=config_path)
+    assert retrusted.status == CodexHookTrustStatus.TRUSTED
+    assert retrusted.trusted_hash == retrusted.current_hash
+    assert retrusted.trusted_hash != first.trusted_hash
+
+
+def test_uninstall_clears_scope_hook_trust(fake_home: Path) -> None:
+    (fake_home / ".codex").mkdir(parents=True)
+    (fake_home / ".codex" / "config.toml").write_text(
+        'sandbox_mode = "workspace-write"\n', encoding="utf-8"
+    )
+    assert runner.invoke(
+        app, ["setup", "--adapter", "codex", "--trust-codex-hooks"]
+    ).exit_code == 0
+    cfg_before = (fake_home / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert "trusted_hash" in cfg_before
+    assert runner.invoke(app, ["uninstall", "--adapter", "codex", "--restore"]).exit_code == 0
+    cfg_path = fake_home / ".codex" / "config.toml"
+    if cfg_path.is_file():
+        cfg_after = cfg_path.read_text(encoding="utf-8")
+        assert "pre_tool_use" not in cfg_after or "trusted_hash" not in cfg_after
+
+
+def test_yes_alone_does_not_trust_codex_hooks(fake_home: Path) -> None:
+    (fake_home / ".codex").mkdir(parents=True)
+    (fake_home / ".codex" / "config.toml").write_text("\n", encoding="utf-8")
+    r = runner.invoke(app, ["init", "-y", "--no-bar"])
+    assert r.exit_code == 0, r.stdout + (r.stderr or "")
+    report = inspect_codex_hook_trust(
+        hooks_path=fake_home / ".codex" / "hooks.json",
+        config_path=fake_home / ".codex" / "config.toml",
+    )
+    assert report.status in {
+        CodexHookTrustStatus.UNTRUSTED,
+        CodexHookTrustStatus.ABSENT,
+        CodexHookTrustStatus.STALE,
+    }
+    assert report.status != CodexHookTrustStatus.TRUSTED

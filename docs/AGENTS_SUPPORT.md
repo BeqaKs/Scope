@@ -10,7 +10,7 @@ packaging is decided.
 | --- | --- | --- | --- | --- |
 | Cursor | shipped · **live-verified** (2026-12-04) | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | Cursor JSON | https://cursor.com/docs/hooks |
 | Claude Code | shipped · **live-verified** (2026-12-02, rechecked 2026-12-04) | Settings `hooks.PreToolUse` + `permissionDecision` | `permissionDecision` | https://code.claude.com/docs/en/hooks |
-| Codex | shipped · inactive until `/hooks` trust | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
+| Codex | shipped · inactive until trusted (`--trust-codex-hooks` or `/hooks`) | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
 | Devin Local | shipped · not installed on verify host | `~/.config/devin/config.json` `hooks.PreToolUse`; `.devin/hooks.v1.json` with `--project` | allow = empty; deny = exit 2 + `{"decision":"block"}` | https://docs.devin.ai/cli/extensibility/hooks/overview |
 | Cline | shipped · not installed on verify host | CLI `~/.cline/hooks/PreToolUse.sh`; `.clinerules/hooks/PreToolUse` with `--project` | allow = `{"cancel": false}`; deny = `{"cancel": true, "errorMessage"}` | https://docs.cline.bot/customization/clineignore · SDK: https://docs.cline.bot/sdk/plugins |
 | Gemini CLI | shipped · setup+launcher only (CLI auth blocked) | `~/.gemini/settings.json` `hooks.BeforeTool` | allow = empty; deny = `{"decision":"deny","reason"}` on exit 0 | https://geminicli.com/docs/hooks/ |
