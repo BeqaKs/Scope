@@ -1,0 +1,38 @@
+{
+  "pid": 13839,
+  "alive_end": true,
+  "holds_log": true,
+  "screenshot": "/Users/you/DEV/Scope/artifacts/scopebar-menubar.png",
+  "observations": [
+    {
+      "step": "launch",
+      "alive": true,
+      "pid": 13839
+    },
+    {
+      "step": "after_allow",
+      "alive": true,
+      "ax": {
+        "ok": true,
+        "output": "proc_count=1\nextras_err=The variable extras is not defined.\n"
+      }
+    },
+    {
+      "step": "after_high_deny",
+      "alive": true,
+      "ax": {
+        "ok": true,
+        "output": "proc_count=1\nextras_err=The variable extras is not defined.\n"
+      }
+    },
+    {
+      "step": "after_severe_deny",
+      "alive": true,
+      "ax": {
+        "ok": true,
+        "output": "proc_count=1\nextras_err=The variable extras is not defined.\n"
+      }
+    }
+  ],
+  "spctl_bundle": "/Users/you/DEV/Scope/macos/dist/ScopeBar.app: accepted\nsource=Notarized Developer ID\norigin=Developer ID Application: Beqa (TEAMID)\n"
+}

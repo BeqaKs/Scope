@@ -1,0 +1,62 @@
+{
+  "bar_pid": 13716,
+  "watch_pid": 13720,
+  "bar_alive": true,
+  "watch_alive": true,
+  "bar_lsof_log": true,
+  "idle": {
+    "label": "idle_with_50k_log",
+    "ScopeBar": {
+      "pcpu_avg": 1.475,
+      "pcpu_max": 2.5,
+      "rss_kib_avg": 113308,
+      "rss_kib_max": 113952,
+      "rss_mib_avg": 110.65,
+      "rss_mib_max": 111.28,
+      "samples": 8,
+      "last_cmd": "/Users/you/DEV/Scope/macos/dist/ScopeBar.app/Contents/MacOS/ScopeBar"
+    },
+    "scope_watch": {
+      "pcpu_avg": 17.413,
+      "pcpu_max": 99.4,
+      "rss_kib_avg": 66552,
+      "rss_kib_max": 130624,
+      "rss_mib_avg": 64.99,
+      "rss_mib_max": 127.56,
+      "samples": 8,
+      "last_cmd": "/opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python /opt/homebrew/bin/scope watch --log /tmp/scope-release-readiness-fake-home/.scope/logs/activity.jsonl"
+    }
+  },
+  "load": {
+    "label": "during_2k_append_follow",
+    "ScopeBar": {
+      "pcpu_avg": 1.06,
+      "pcpu_max": 2.1,
+      "rss_kib_avg": 102872,
+      "rss_kib_max": 112320,
+      "rss_mib_avg": 100.46,
+      "rss_mib_max": 109.69,
+      "samples": 10,
+      "last_cmd": "/Users/you/DEV/Scope/macos/dist/ScopeBar.app/Contents/MacOS/ScopeBar"
+    },
+    "scope_watch": {
+      "pcpu_avg": 0.0,
+      "pcpu_max": 0.0,
+      "rss_kib_avg": 56006,
+      "rss_kib_max": 57456,
+      "rss_mib_avg": 54.69,
+      "rss_mib_max": 56.11,
+      "samples": 10,
+      "last_cmd": "/opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python /opt/homebrew/bin/scope watch --log /tmp/scope-release-readiness-fake-home/.scope/logs/activity.jsonl"
+    }
+  },
+  "watch_tree_sample": [
+    {
+      "pid": 13720,
+      "ppid": 13709,
+      "pcpu": 0.0,
+      "rss_kib": 53824,
+      "cmd": "/opt/homebrew/Cellar/python@3.13/3.13.18/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python /opt/homebrew/bin/scope watch --log /tmp/scope-release-readiness-fake-home/.scope/logs/activity.jsonl"
+    }
+  ]
+}

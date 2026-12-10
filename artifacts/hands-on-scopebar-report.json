@@ -1,0 +1,84 @@
+{
+  "fake_root": "/tmp/scope-release-readiness-fake-home",
+  "scope_home": "/tmp/scope-release-readiness-fake-home/.scope",
+  "log": "/tmp/scope-release-readiness-fake-home/.scope/logs/activity.jsonl",
+  "lines": 50000,
+  "log_bytes": 8931480,
+  "app": "/Users/you/DEV/Scope/macos/dist/ScopeBar.app/Contents/MacOS/ScopeBar",
+  "observations": [
+    {
+      "step": "launch_idle",
+      "scopebar_alive": true,
+      "lsof_log": true
+    },
+    {
+      "step": "after_alert_events",
+      "scopebar_alive": true,
+      "lsof_log": true,
+      "appended": [
+        "allow/harmless",
+        "deny/high",
+        "deny/severe"
+      ]
+    },
+    {
+      "step": "end",
+      "scopebar_alive": true,
+      "watch_alive": true,
+      "lsof_scopebar": true,
+      "lsof_watch": false,
+      "final_lines": 52003
+    }
+  ],
+  "metrics": [
+    {
+      "label": "idle_preloaded_50k",
+      "seconds": 8.0,
+      "by_proc": {
+        "ScopeBar": {
+          "pid": 13542,
+          "pcpu_avg": 0.175,
+          "pcpu_max": 1.4,
+          "rss_kib_avg": 113062,
+          "rss_kib_max": 120128,
+          "rss_mib_avg": 110.41,
+          "rss_mib_max": 117.31,
+          "samples": 8,
+          "lsof_log": true
+        }
+      }
+    },
+    {
+      "label": "replay_burst_2k_on_50k",
+      "seconds": 10.0,
+      "by_proc": {
+        "ScopeBar": {
+          "pid": 13542,
+          "pcpu_avg": 1.75,
+          "pcpu_max": 3.9,
+          "rss_kib_avg": 87990,
+          "rss_kib_max": 88144,
+          "rss_mib_avg": 85.93,
+          "rss_mib_max": 86.08,
+          "samples": 10,
+          "lsof_log": true
+        },
+        "scope_watch": {
+          "pid": 13569,
+          "pcpu_avg": 0.0,
+          "pcpu_max": 0.0,
+          "rss_kib_avg": 664,
+          "rss_kib_max": 1136,
+          "rss_mib_avg": 0.65,
+          "rss_mib_max": 1.11,
+          "samples": 10,
+          "lsof_log": false
+        }
+      }
+    }
+  ],
+  "scopebar_pid": 13542,
+  "watch_pid": 13569,
+  "watch_alive_after_launch": true,
+  "burst_append_sec": 0.006
+}
