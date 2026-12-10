@@ -140,10 +140,14 @@ def _one_next_step(
     *,
     verify_ok: bool,
     on_macos: bool,
+    codex_trusted: bool = False,
 ) -> str:
     """Single highest-priority tip after init."""
-    if any(r.adapter == AdapterId.CODEX for r in results):
-        return "In Codex, run /hooks and trust the Scope guard."
+    if any(r.adapter == AdapterId.CODEX for r in results) and not codex_trusted:
+        return (
+            "Trust Codex hooks: scope setup --adapter codex --trust-codex-hooks "
+            "(or /hooks → Scope guard)."
+        )
     if any(r.adapter == AdapterId.CLINE for r in results):
         return "In Cline's VS Code extension, check 'Enable Hooks' (CLI hooks work as-is)."
     if not verify_ok:
@@ -151,6 +155,76 @@ def _one_next_step(
     if not on_macos:
         return "Run scope watch for a live protection feed."
     return "Open your agent and keep coding — Scope is on guard."
+
+
+def _maybe_trust_codex(
+    paths: ScopePaths,
+    results: list[ApplyResult],
+    *,
+    trust_codex_hooks: bool,
+    assume_yes: bool,
+) -> bool:
+    """Offer/record Codex hook trust after Codex was applied. Returns True if trusted."""
+    if not any(r.adapter == AdapterId.CODEX for r in results):
+        return False
+
+    from scope.adapters.codex.detect import detect_codex
+    from scope.adapters.codex.trust import (
+        CodexHookTrustStatus,
+        format_trust_consent_lines,
+        inspect_codex_hook_trust,
+        write_scope_hook_trust,
+    )
+
+    layout = detect_codex(paths)
+    report = inspect_codex_hook_trust(
+        hooks_path=layout.hooks_path, config_path=layout.config_path
+    )
+    if report.status == CodexHookTrustStatus.ABSENT:
+        return False
+    if report.status == CodexHookTrustStatus.TRUSTED:
+        typer.echo("Codex Scope hook already trusted.")
+        return True
+
+    # Non-interactive: only trust when the explicit flag is set (-y alone is not consent).
+    if assume_yes and not trust_codex_hooks:
+        for line in format_trust_consent_lines(report):
+            typer.secho(line, fg=typer.colors.YELLOW)
+        typer.secho(
+            "Skipped recording trust (pass --trust-codex-hooks for non-interactive consent).",
+            fg=typer.colors.YELLOW,
+        )
+        return False
+
+    for line in format_trust_consent_lines(report):
+        typer.echo(line)
+
+    if trust_codex_hooks:
+        do_trust = True
+    else:
+        do_trust = _confirm(
+            "Record Codex trust for this Scope hook now?",
+            default_yes=False,
+            assume_yes=False,
+        )
+    if not do_trust:
+        typer.secho(
+            "Left untrusted — Codex will skip the Scope hook until trusted.",
+            fg=typer.colors.YELLOW,
+        )
+        return False
+
+    updated = write_scope_hook_trust(
+        hooks_path=layout.hooks_path, config_path=layout.config_path
+    )
+    if updated.status == CodexHookTrustStatus.TRUSTED:
+        typer.secho(
+            f"Recorded Codex hook trust ({updated.current_hash}).",
+            fg=typer.colors.GREEN,
+        )
+        return True
+    typer.secho(f"Trust write failed: {updated.detail}", fg=typer.colors.RED, err=True)
+    return False
 
 
 def _run_default_verify(paths: ScopePaths) -> bool:
@@ -256,6 +330,7 @@ def run_init(
     no_bar: bool = False,
     wrap_shell: bool = False,
     rebuild_runtime: bool = False,
+    trust_codex_hooks: bool = False,
     apply_one,
 ) -> list[ApplyResult]:
     """Interactive first-run. ``apply_one`` is cli.main._apply_one_adapter."""
@@ -271,6 +346,7 @@ def run_init(
 
     results: list[ApplyResult] = []
     for aid in targets:
+        # Defer Codex trust to the consent step below (unless non-interactive flag).
         result = apply_one(
             paths,
             aid,
@@ -280,8 +356,16 @@ def run_init(
             create_config_dir=True,
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,
+            trust_codex_hooks=False,
         )
         results.append(result)
+
+    codex_trusted = _maybe_trust_codex(
+        paths,
+        results,
+        trust_codex_hooks=trust_codex_hooks,
+        assume_yes=assume_yes,
+    )
 
     from scope.adapters.cursor.runtime import runtime_cli_version_mismatch
 
@@ -308,7 +392,12 @@ def run_init(
     clear_python_missing_alert(paths)
     record_integrity(paths)
 
-    next_step = _one_next_step(results, verify_ok=verify_ok, on_macos=is_macos())
+    next_step = _one_next_step(
+        results,
+        verify_ok=verify_ok,
+        on_macos=is_macos(),
+        codex_trusted=codex_trusted,
+    )
     typer.echo("")
     render_init_success(results, next_step=next_step)
 

@@ -46,6 +46,7 @@ class CodexAdapter:
         rebuild_runtime: bool = False,
         create_config_dir: bool = True,
         project: Path | None = None,
+        trust_codex_hooks: bool = False,
     ) -> ApplyResult:
         return apply_codex_profile(
             paths,
@@ -53,6 +54,7 @@ class CodexAdapter:
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,
             create_config_dir=create_config_dir,
+            trust_codex_hooks=trust_codex_hooks,
         )
 
     def status_rows(self, paths: ScopePaths):
