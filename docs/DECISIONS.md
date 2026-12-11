@@ -224,7 +224,7 @@ Format: short ADR-style entries. Append-only.
 ## D039 — Easy Mac install packaging (pre-6b)
 
 - **Context:** Before Phase 6b, Mac install should be one-liner friendly without agents creating repos/tags/releases or publishing PyPI.
-- **Decision (updated 2026-12-02 Beqa):** Product/dist name is **Scope Guard** / **`scope-guard`**; CLI stays **`scope`**. `requires-python >=3.11`. First public release will be **`1.0.0`**; current tree is **`1.0.0rc3`** (PEP 440); private Homebrew tags use `brew-v1.0.0rcN` (public `v*` still reserved for TestPyPI/PyPI). Homebrew formula is `Formula/scope-guard.rb` (`class ScopeGuard`) for tap **`BeqaKs/homebrew-tap`** (private until launch): `brew install beqaks/tap/scope-guard`. Agents must **not** push the tap. First-run: `scope init` (alias `setup --interactive`); `uninstall --adapter all` restores backups. `scripts/install.sh` prefers brew → pipx → uv (no sudo). Docs: [`INSTALL.md`](./INSTALL.md).
+- **Decision (updated 2026-12-02 Beqa):** Product/dist name is **Scope Guard** / **`scope-guard`**; CLI stays **`scope`**. `requires-python >=3.11`. First public release will be **`1.0.0`**; current tree is **`1.0.0rc4`** (PEP 440); private Homebrew tags use `brew-v1.0.0rcN` (public `v*` still reserved for TestPyPI/PyPI). Homebrew formula is `Formula/scope-guard.rb` (`class ScopeGuard`) for tap **`BeqaKs/homebrew-tap`** (private until launch): `brew install beqaks/tap/scope-guard`. Agents must **not** push the tap. First-run: `scope init` (alias `setup --interactive`); `uninstall --adapter all` restores backups. `scripts/install.sh` prefers brew → pipx → uv (no sudo). Docs: [`INSTALL.md`](./INSTALL.md).
 - **Date:** 2026-12-02
 
 ## D041 — PyPI Trusted Publishing (OIDC) for Scope Guard
@@ -387,7 +387,7 @@ Format: short ADR-style entries. Append-only.
 ## D067 — Packaging release orchestrator (dry-run default)
 
 - **Context:** Launch needs one local command that builds Python + ScopeBar artifacts, refreshes Homebrew sha256s, and prints publish steps — without agents tagging, uploading, pushing the tap, or submitting to Apple notary / PyPI.
-- **Decision:** Ship `scripts/release.sh` (Make: `release-dry-run` / `release-prepare`) and `docs/RELEASING.md`. Default mode is `--dry-run`. `--prepare` updates in-repo cask sha256 + formula tag URL. `--publish` is refused unless `SCOPE_ALLOW_PUBLISH=1` and still does not perform remote publish. CI gains a `packaging` job (`python -m build` + `twine check` + wheel smoke) with **no** publish. Keep `pyproject.toml` `project.version` as the single semver source (`1.0.0rc3`).
+- **Decision:** Ship `scripts/release.sh` (Make: `release-dry-run` / `release-prepare`) and `docs/RELEASING.md`. Default mode is `--dry-run`. `--prepare` updates in-repo cask sha256 + formula tag URL. `--publish` is refused unless `SCOPE_ALLOW_PUBLISH=1` and still does not perform remote publish. CI gains a `packaging` job (`python -m build` + `twine check` + wheel smoke) with **no** publish. Keep `pyproject.toml` `project.version` as the single semver source (`1.0.0rc4`).
 - **Date:** 2026-12-04
 
 ## D068 — ScopeBar notarization is opt-in

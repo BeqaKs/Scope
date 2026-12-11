@@ -2,22 +2,26 @@
 
 ## Unreleased
 
+## 1.0.0rc4 — 2026-12-11
+
+Private Homebrew beta (`brew-v1.0.0rc4` on `BeqaKs/Scope`, tap `beqaks/tap`).
+Notarized Developer ID ScopeBar (Gatekeeper-clean).
+
 ### Added
+- **Install wizard (`scope init`, D083):** welcome + env checks, agent
+  multiselect, policy preset, Codex trust consent, ScopeBar login option,
+  review-before-write, spinners, summary/undo; `--yes` / `--non-interactive`
+  and no-TTY fallback.
 - **Codex hook trust with consent (D082):** `scope init` / `scope setup` can
   record the same `hooks.state` trust entry Codex's `/hooks` UI writes, after
   showing command + hash and requiring yes, or via `--trust-codex-hooks`.
   Idempotent; re-trusts on hash drift; cleared on uninstall/`--restore`.
   `-y` alone does not trust. Doctor/status still hard-fail while untrusted.
-- **Phase A redteam corpus + harness:** `tests/redteam/corpus/*.yaml` fed through
-  real `hook_runner` entrypoints; scorecard at `docs/redteam-scorecard.md`;
-  explicit xfail allowlist for known-open gaps. Expanded root `SECURITY.md`
-  (threat model, coverage, out-of-scope).
 
-### Changed
-- **Policy hardening:** broader obfuscation/tamper/persistence shell detectors;
-  Darwin path casefold + NFC normalization; Cursor MCP default-deny;
-  Claude matcher adds `PowerShell|Monitor`; Codex matcher adds `Read`;
-  Codex `Write`/`Edit` with `file_path` (no patch body) evaluate as file writes.
+### Fixed
+- **Homebrew private-asset token:** formula/cask read `HOMEBREW_GITHUB_API_TOKEN`
+  lazily (download only), so `brew uninstall` / `info` / `list` work without
+  the token set.
 
 ## 1.0.0rc3 — 2026-12-05
 

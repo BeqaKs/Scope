@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_version_from_package_metadata() -> None:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     expected = pyproject["project"]["version"]
-    assert expected == "1.0.0rc3"
+    assert expected == "1.0.0rc4"
     assert dist_version("scope-guard") == expected
     assert __version__ == expected
 

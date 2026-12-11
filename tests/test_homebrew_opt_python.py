@@ -19,7 +19,7 @@ from scope.config.paths import scope_paths
 def test_homebrew_opt_python_rewrites_cellar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     prefix = tmp_path / "opt" / "homebrew"
     formula = "scope-guard"
-    version = "1.0.0rc3"
+    version = "1.0.0rc4"
     cellar_py = prefix / "Cellar" / formula / version / "libexec" / "bin" / "python"
     opt_py = prefix / "opt" / formula / "libexec" / "bin" / "python"
     cellar_py.parent.mkdir(parents=True)
@@ -39,7 +39,7 @@ def test_homebrew_opt_python_rewrites_cellar(tmp_path: Path, monkeypatch: pytest
 def test_is_cellar_rejects_cellar_accepts_opt() -> None:
     assert (
         is_cellar_or_ephemeral(
-            "/opt/homebrew/Cellar/scope-guard/1.0.0rc3/libexec/bin/python"
+            "/opt/homebrew/Cellar/scope-guard/1.0.0rc4/libexec/bin/python"
         )
         is True
     )
@@ -51,7 +51,7 @@ def test_is_cellar_rejects_cellar_accepts_opt() -> None:
 def test_cli_python_prefers_opt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     prefix = tmp_path / "prefix"
     formula = "scope-guard"
-    version = "1.0.0rc3"
+    version = "1.0.0rc4"
     cellar_py = prefix / "Cellar" / formula / version / "libexec" / "bin" / "python"
     opt_py = prefix / "opt" / formula / "libexec" / "bin" / "python"
     cellar_py.parent.mkdir(parents=True)
@@ -74,7 +74,7 @@ def test_ensure_cli_venv_accepts_homebrew_opt(
     """Regression for Beqa install: Cellar sys.executable must not fail closed."""
     prefix = tmp_path / "opt" / "homebrew"
     formula = "scope-guard"
-    version = "1.0.0rc3"
+    version = "1.0.0rc4"
     cellar_py = prefix / "Cellar" / formula / version / "libexec" / "bin" / "python"
     opt_py = prefix / "opt" / formula / "libexec" / "bin" / "python"
     cellar_py.parent.mkdir(parents=True)
@@ -98,7 +98,7 @@ def test_ensure_cli_venv_accepts_homebrew_opt(
     # Imports probe uses the rewritten opt path; scope must import from test env.
     monkeypatch.setattr(
         "scope.adapters.cursor.runtime._runtime_imports_ok",
-        lambda py: (True, "1.0.0rc3"),
+        lambda py: (True, "1.0.0rc4"),
     )
 
     paths = scope_paths()
