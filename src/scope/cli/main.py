@@ -62,6 +62,7 @@ def _apply_one_adapter(
     create_config_dir: bool,
     wrap_shell: bool | None,
     rebuild_runtime: bool,
+    trust_codex_hooks: bool = False,
 ) -> ApplyResult:
     """Apply exactly one adapter — never fans out to others."""
     from scope.adapters.cursor.detect import detect_cursor
@@ -81,6 +82,17 @@ def _apply_one_adapter(
             rebuild_runtime=rebuild_runtime,
             create_config_dir=create_cursor_dir,
             project=project,
+        )
+    if aid == AdapterId.CODEX:
+        from scope.adapters.codex.apply import apply_codex_profile
+
+        return apply_codex_profile(
+            paths,
+            profile,
+            wrap_shell=wrap_shell,
+            rebuild_runtime=rebuild_runtime,
+            create_config_dir=create_config_dir,
+            trust_codex_hooks=trust_codex_hooks,
         )
     return adapter.apply(
         paths,
@@ -166,6 +178,12 @@ def init_cmd(
         "--rebuild-runtime/--no-rebuild-runtime",
         help="Force a full rebuild of ~/.scope/runtime.",
     ),
+    trust_codex_hooks: bool = typer.Option(
+        False,
+        "--trust-codex-hooks/--no-trust-codex-hooks",
+        help="Record Codex hooks.state trust for the Scope guard (explicit consent; "
+        "required for non-interactive trust). Shows command+hash interactively.",
+    ),
 ) -> None:
     """First-run: detect agents, install hooks, optional ScopeBar, verify, success."""
     from scope.cli.init_flow import run_init
@@ -179,6 +197,7 @@ def init_cmd(
             no_bar=no_bar,
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,
+            trust_codex_hooks=trust_codex_hooks,
             apply_one=_apply_one_adapter,
         )
     except (RuntimeError, FileNotFoundError, ValueError) as exc:
@@ -241,6 +260,12 @@ def setup_cmd(
         "-y",
         help="With --interactive: non-interactive init (install detected agents).",
     ),
+    trust_codex_hooks: bool = typer.Option(
+        False,
+        "--trust-codex-hooks/--no-trust-codex-hooks",
+        help="Record Codex hooks.state trust for the Scope guard (explicit consent). "
+        "Without this flag, non-interactive setup leaves Codex hooks untrusted.",
+    ),
 ) -> None:
     """Detect an agent, back up config, apply a profile (default Balanced)."""
     if interactive:
@@ -250,6 +275,7 @@ def setup_cmd(
             no_bar=False,
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,
+            trust_codex_hooks=trust_codex_hooks,
         )
         return
 
@@ -272,6 +298,7 @@ def setup_cmd(
                 create_config_dir=create_config_dir,
                 wrap_shell=wrap_shell,
                 rebuild_runtime=rebuild_runtime,
+                trust_codex_hooks=trust_codex_hooks,
             )
             for aid in targets
         ]
@@ -287,7 +314,7 @@ def setup_cmd(
         "OS FS enforcement is via `scope run` / `scope verify` (Seatbelt/Landlock).",
         fg=typer.colors.YELLOW,
     )
-    if any(r.adapter == AdapterId.CODEX for r in results):
+    if any(r.adapter == AdapterId.CODEX for r in results) and not trust_codex_hooks:
         from scope.adapters.codex.trust import TRUST_NEXT_STEPS
 
         typer.echo("")
@@ -338,8 +365,9 @@ def status_cmd(
                 continue
             if agent.adapter == "codex" or "INACTIVE" in (agent.detail or "").upper():
                 typer.secho(
-                    "Codex Scope hooks are inactive until you trust them: "
-                    "run `codex`, type `/hooks`, select 'Scope guard', then trust. "
+                    "Codex Scope hooks are inactive until trusted: "
+                    "`scope setup --adapter codex --trust-codex-hooks` "
+                    "(or in Codex: /hooks → Scope guard → trust). "
                     "Never use --dangerously-bypass-hook-trust.",
                     fg=typer.colors.RED,
                     err=True,

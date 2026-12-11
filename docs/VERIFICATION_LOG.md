@@ -3,6 +3,20 @@
 Live (supervised) checks that are **not** automated pytest. Fake-HOME
 scenarios remain the CI/regression path; this log is the human gate record.
 
+## 2026-12-10 — Codex consent trust write (D082)
+
+**Host:** Beqa’s Mac · **Codex:** 0.173.0 · **Backup:** `~/scope-backup-20261210T144825Z-codex-trust-pr1/`  
+**Branch work:** `scope setup --adapter codex --trust-codex-hooks` wrote matching
+`hooks.state` `trusted_hash` (same table Codex `/hooks` persists).
+
+### Results
+
+- `scope doctor` → `codex_hook_trust` = `enforced-verified` (agents.codex status ok).
+- `codex exec` showed `hook: PreToolUse` then **Blocked** on
+  `shell.sensitive_path` for `~/.ssh/known_hosts` (no bypass flags for hook trust).
+- Benign `/etc/passwd` probe still ran with PreToolUse completed (hooks active, policy allow).
+- Configs restored from backup afterward.
+
 ## 2026-12-04 — Custom protect rules live gate (PR #17 / D071–D072)
 
 **Scope:** `f6802cd` (`cursor/custom-rules`)  

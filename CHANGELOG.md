@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- **Codex hook trust with consent (D082):** `scope init` / `scope setup` can
+  record the same `hooks.state` trust entry Codex's `/hooks` UI writes, after
+  showing command + hash and requiring yes, or via `--trust-codex-hooks`.
+  Idempotent; re-trusts on hash drift; cleared on uninstall/`--restore`.
+  `-y` alone does not trust. Doctor/status still hard-fail while untrusted.
 - **Phase A redteam corpus + harness:** `tests/redteam/corpus/*.yaml` fed through
   real `hook_runner` entrypoints; scorecard at `docs/redteam-scorecard.md`;
   explicit xfail allowlist for known-open gaps. Expanded root `SECURITY.md`

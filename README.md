@@ -14,7 +14,9 @@ CLI: **`scope`** · Package: **`scope-guard`** · Mascot: **Scope** (a knight lo
 curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.sh | bash && scope init
 ```
 
-Then restart Cursor / Claude Code / Codex so hooks reload.
+Then restart Cursor / Claude Code / Codex so hooks reload. For Codex, trust the
+Scope guard when prompted, or run
+`scope setup --adapter codex --trust-codex-hooks` (or `/hooks` inside Codex).
 
 Dev checkout: `uv venv && source .venv/bin/activate && uv pip install -e ".[dev]" && scope init -y`
 

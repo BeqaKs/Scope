@@ -77,7 +77,7 @@ def _fix_for(name: str, state: str, detail: str) -> str:
     if "init" in d or "not installed" in d or "missing" in d:
         return "Run scope init"
     if "trust" in d or "inactive" in d:
-        return "In codex, run /hooks and trust Scope guard"
+        return "scope setup --adapter codex --trust-codex-hooks"
     if "mismatch" in d or "runtime" in name or "cellar" in d:
         return "Run scope setup --rebuild-runtime"
     if "interpreter" in name or "python" in d:
