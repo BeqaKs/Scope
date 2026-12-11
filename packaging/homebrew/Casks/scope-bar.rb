@@ -21,7 +21,7 @@ cask "scope-bar" do
   # Asset id is for ScopeBar-1.0.0rc4.zip on tag brew-v1.0.0rc4.
   # Token optional at load time so uninstall/info/list work; download needs
   # HOMEBREW_GITHUB_API_TOKEN (repo scope).
-  github_api_token = ENV["HOMEBREW_GITHUB_API_TOKEN"]
+  github_api_token = ENV.fetch("HOMEBREW_GITHUB_API_TOKEN", nil)
   download_headers = ["Accept: application/octet-stream"]
   download_headers << "Authorization: Bearer #{github_api_token}" if github_api_token
   url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/865790751",
