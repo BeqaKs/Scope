@@ -3,6 +3,17 @@
 Live (supervised) checks that are **not** automated pytest. Fake-HOME
 scenarios remain the CI/regression path; this log is the human gate record.
 
+## 2026-12-11 — Install wizard non-interactive + trust (D083)
+
+**Host:** Beqa’s Mac · **Method:** isolated fake `$HOME` via `artifacts/wizard_live_verify.py`  
+**Command:** `scope init --non-interactive --no-bar --trust-codex-hooks`
+
+### Results
+
+- Exit 0; stdout includes Detected agents, REVIEW, ON GUARD, UNDO / uninstall.
+- `inspect_codex_hook_trust` → `trusted` with matching `trusted_hash` in agent `config.toml`.
+- No real user agent configs touched.
+
 ## 2026-12-10 — Codex consent trust write (D082)
 
 **Host:** Beqa’s Mac · **Codex:** 0.173.0 · **Backup:** `~/scope-backup-20261210T144825Z-codex-trust-pr1/`  
