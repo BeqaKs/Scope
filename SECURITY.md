@@ -83,7 +83,7 @@ silently skipped.
 
 | Version | Support |
 | --- | --- |
-| `1.0.0rc3` (main) | Active — private beta / pre-release |
+| `1.0.0rc4` (main) | Active — private beta / pre-release |
 | Older local builds | Best-effort |
 
 ## Hardening notes for contributors
