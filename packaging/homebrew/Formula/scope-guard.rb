@@ -26,13 +26,13 @@ class ScopeGuard < Formula
   # Private release sdist via GitHub API asset URL (browser download URLs 404 on
   # private repos). Token is optional at load time so uninstall/info/list work;
   # download still needs HOMEBREW_GITHUB_API_TOKEN (repo scope).
-  github_api_token = ENV["HOMEBREW_GITHUB_API_TOKEN"]
+  github_api_token = ENV.fetch("HOMEBREW_GITHUB_API_TOKEN", nil)
   download_headers = ["Accept: application/octet-stream"]
   download_headers << "Authorization: Bearer #{github_api_token}" if github_api_token
-  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/837066835",
+  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/865790754",
       headers: download_headers
   version "1.0.0rc4"
-  sha256 "e5a037f98f590f7cd59c2ae00652bbb5292536bec4098a8fa91b532a28849047"
+  sha256 "6b736fe9538564e419f3a805d0501e3a16bb4ead1a770bec95c9b4552a00d757"
   license "Apache-2.0"
   head "https://github.com/BeqaKs/Scope.git", branch: "main"
 
