@@ -75,6 +75,7 @@ def apply_codex_profile(
     rebuild_runtime: bool = False,
     create_config_dir: bool = True,
     install_hooks: bool = True,
+    trust_codex_hooks: bool = False,
 ) -> ApplyResult:
     profile = get_profile(profile_name)
     layout = detect_codex(paths)
@@ -119,8 +120,6 @@ def apply_codex_profile(
     notes = [
         f"Codex sandbox/approval tightened only (changed: {changed or 'none'}).",
         "Never loosens existing sandbox_mode or approval_policy.",
-        "Per-command Scope policy is INACTIVE until Codex trusts the Scope hook.",
-        *TRUST_NEXT_STEPS,
     ]
     if not layout.has_cli and layout.has_app:
         notes.append(
@@ -148,6 +147,34 @@ def apply_codex_profile(
             "hooks.json HooksFile installed under hooks.PreToolUse "
             "(Bash + apply_patch/Edit/Write; statusMessage 'Scope guard')."
         )
+        if trust_codex_hooks:
+            from scope.adapters.codex.trust import (
+                CodexHookTrustStatus,
+                write_scope_hook_trust,
+            )
+
+            trust_report = write_scope_hook_trust(
+                hooks_path=layout.hooks_path,
+                config_path=layout.config_path,
+                hooks_doc=merged_hooks,
+            )
+            if trust_report.status == CodexHookTrustStatus.TRUSTED:
+                notes.append(
+                    "Codex hook trust recorded in config.toml hooks.state "
+                    f"(hash {trust_report.current_hash})."
+                )
+            else:
+                notes.append(
+                    "Per-command Scope policy is INACTIVE until the Scope hook is trusted."
+                )
+                notes.append(
+                    f"Codex hook trust write did not activate: {trust_report.detail}"
+                )
+        else:
+            notes.append(
+                "Per-command Scope policy is INACTIVE until the Scope hook is trusted."
+            )
+            notes.extend(TRUST_NEXT_STEPS)
 
     state = prior or ScopeState()
     state.profile = profile.name
@@ -280,6 +307,9 @@ def rollback_codex(paths: ScopePaths, *, force: bool = False) -> RollbackResult:
 
 def uninstall_codex(paths: ScopePaths, *, restore: bool = True) -> list[str]:
     restored: list[str] = []
+    layout = detect_codex(paths)
+    from scope.adapters.codex.trust import clear_scope_hook_trust
+
     if restore:
         try:
             restored = rollback_codex(paths, force=True).restored
@@ -287,6 +317,11 @@ def uninstall_codex(paths: ScopePaths, *, restore: bool = True) -> list[str]:
             clear_adapter_state(paths, "codex")
     else:
         clear_adapter_state(paths, "codex")
+    # Drop Scope-owned hooks.state even after restore, so trust cannot outlive uninstall.
+    if clear_scope_hook_trust(
+        hooks_path=layout.hooks_path, config_path=layout.config_path
+    ):
+        restored.append(f"{layout.config_path} (cleared Scope hooks.state trust)")
     emit_adapter_event(
         paths,
         "uninstall",

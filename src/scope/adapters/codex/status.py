@@ -66,8 +66,9 @@ def codex_status_rows(paths: ScopePaths) -> list[StatusRow]:
         hook_detail = trust.detail
         policy_label = CoverageLabel.FAILED
         policy_detail = (
-            "INACTIVE: Codex skips untrusted/stale Scope hooks — trust via /hooks "
-            "(live-verified path requires trust; see docs/VERIFICATION_LOG.md)"
+            "INACTIVE: Codex skips untrusted/stale Scope hooks — "
+            "scope setup --adapter codex --trust-codex-hooks (or /hooks); "
+            "see docs/VERIFICATION_LOG.md"
         )
         agent_policy = CoverageLabel.FAILED
 

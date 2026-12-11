@@ -473,3 +473,10 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Cursor has no pre-write hook; Copilot provider timeouts fail open. Overclaiming either is a security honesty bug.
 - **Decision:** State plainly in AGENTS_SUPPORT / COMPATIBILITY / SECURITY that non-shell Cursor edits outside hooked tools are unguarded. Doctor emits an advisory (or FAILED if Copilot `timeoutSec` < Scope guard timeout) for Copilot fail-open.
 - **Date:** 2026-12-08
+
+## D082 — Codex hook trust with explicit consent (supersedes “never write trust”)
+
+- **Context:** Codex 0.173 leaves unmanaged hooks inactive until `hooks.state."<hooks.json>:pre_tool_use:g:h".trusted_hash` matches the declaration hash. Official docs only document interactive `/hooks`; there is no `codex hooks trust` CLI. The on-disk table is exactly what the Codex TUI persists via `config/batchWrite` (verified against codex-rs + scratch `CODEX_HOME` on 0.173.0). Silent auto-trust remains unsafe; forcing users through `/hooks` alone leaves installs INACTIVE and doctor-red.
+- **Decision:** Scope may write that same `hooks.state` entry **only with explicit consent**: interactive yes after showing command + hash + key, or `--trust-codex-hooks` for non-interactive use. `-y` alone does **not** trust. Writes are idempotent; hash drift → re-prompt / re-flag re-trust. `scope doctor` / `status` still hard-fail while untrusted/stale (D077). Uninstall/`--restore` clears Scope-owned `hooks.state` tables. Never suggest `--dangerously-bypass-hook-trust`. Manual `/hooks` remains a supported fallback.
+- **Evidence:** learn.chatgpt.com/docs/hooks (trust against current hash); codex-rs `discovery.rs` / `hooks_rpc.rs`; Scope hash recipe already matches D033 unit tests.
+- **Date:** 2026-12-10

@@ -47,9 +47,10 @@ use a plain `brew install --cask beqaks/tap/scope-bar` (see
 
 - **Restart** each agent you just hooked (Cursor, Claude Code, Codex, …) so
   hooks reload.
-- **Codex:** trust the Scope hook once — inside Codex run `/hooks`, select
-  **Scope guard**, confirm `run_codex_guard`, then trust. Until then Codex stays
-  inactive in `scope doctor` / status.
+- **Codex:** trust the Scope hook once — answer yes at the init trust prompt,
+  run `scope setup --adapter codex --trust-codex-hooks`, or inside Codex run
+  `/hooks`, select **Scope guard**, confirm `run_codex_guard`, then trust.
+  Until then Codex stays inactive in `scope doctor` / status.
 - **macOS** may prompt for notifications (ScopeBar) or related permissions —
   allow what you are comfortable with.
 
