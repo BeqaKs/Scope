@@ -163,6 +163,11 @@ def init_cmd(
         "-y",
         help="Non-interactive: install detected agents; accept ScopeBar launch/login on macOS.",
     ),
+    non_interactive: bool = typer.Option(
+        False,
+        "--non-interactive",
+        help="Alias for --yes (scripted / no-TTY installs).",
+    ),
     no_bar: bool = typer.Option(
         False,
         "--no-bar",
@@ -185,7 +190,7 @@ def init_cmd(
         "required for non-interactive trust). Shows command+hash interactively.",
     ),
 ) -> None:
-    """First-run: detect agents, install hooks, optional ScopeBar, verify, success."""
+    """First-run wizard: welcome, detect, presets, consent, review, apply, summary."""
     from scope.cli.init_flow import run_init
 
     paths = _paths()
@@ -193,7 +198,7 @@ def init_cmd(
         results = run_init(
             paths,
             profile=profile,
-            assume_yes=yes,
+            assume_yes=bool(yes or non_interactive),
             no_bar=no_bar,
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,
@@ -260,6 +265,11 @@ def setup_cmd(
         "-y",
         help="With --interactive: non-interactive init (install detected agents).",
     ),
+    non_interactive: bool = typer.Option(
+        False,
+        "--non-interactive",
+        help="With --interactive: alias for --yes.",
+    ),
     trust_codex_hooks: bool = typer.Option(
         False,
         "--trust-codex-hooks/--no-trust-codex-hooks",
@@ -272,6 +282,7 @@ def setup_cmd(
         init_cmd(
             profile=profile,
             yes=yes,
+            non_interactive=non_interactive,
             no_bar=False,
             wrap_shell=wrap_shell,
             rebuild_runtime=rebuild_runtime,

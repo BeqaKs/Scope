@@ -480,3 +480,9 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** Scope may write that same `hooks.state` entry **only with explicit consent**: interactive yes after showing command + hash + key, or `--trust-codex-hooks` for non-interactive use. `-y` alone does **not** trust. Writes are idempotent; hash drift → re-prompt / re-flag re-trust. `scope doctor` / `status` still hard-fail while untrusted/stale (D077). Uninstall/`--restore` clears Scope-owned `hooks.state` tables. Never suggest `--dangerously-bypass-hook-trust`. Manual `/hooks` remains a supported fallback.
 - **Evidence:** learn.chatgpt.com/docs/hooks (trust against current hash); codex-rs `discovery.rs` / `hooks_rpc.rs`; Scope hash recipe already matches D033 unit tests.
 - **Date:** 2026-12-10
+
+## D083 — OpenClaw-inspired install wizard for `scope init`
+
+- **Context:** First-run `scope init` was a flat Y/n loop that wrote hooks before the user saw a full plan. OpenClaw's onboard flow (welcome → detect → choose → review → apply) is the right shape, but Scope needs a much smaller local-only variant.
+- **Decision:** `scope init` is a wizard: welcome + env checks, agent multiselect, policy preset, Codex trust consent (D082), optional ScopeBar login item, **review before any write**, spinners while applying, summary with undo steps. `--yes` / `--non-interactive` skip prompts; no TTY requires those flags. Renders live under `docs/design/cli/real/wizard_*`.
+- **Date:** 2026-12-11
