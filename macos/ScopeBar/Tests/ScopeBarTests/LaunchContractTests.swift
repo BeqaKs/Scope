@@ -159,7 +159,7 @@ final class LaunchContractTests: XCTestCase {
     func testInstallStampParseAndUpdateHint() throws {
         let json = """
         {
-          "version": "1.0.0rc3",
+          "version": "1.0.0rc4",
           "method": "brew",
           "cli": "/opt/homebrew/bin/scope",
           "app": "/Applications/ScopeBar.app",
@@ -167,7 +167,7 @@ final class LaunchContractTests: XCTestCase {
         }
         """.data(using: .utf8)!
         let stamp = InstallStamp.parse(json: json)
-        XCTAssertEqual(stamp?.version, "1.0.0rc3")
+        XCTAssertEqual(stamp?.version, "1.0.0rc4")
         XCTAssertEqual(stamp?.method, "brew")
         XCTAssertEqual(stamp?.cli, "/opt/homebrew/bin/scope")
         XCTAssertEqual(stamp?.app, "/Applications/ScopeBar.app")
@@ -179,19 +179,19 @@ final class LaunchContractTests: XCTestCase {
         try json.write(to: dir.appendingPathComponent("install.json"))
 
         let loaded = InstallStamp.load(fromDirectory: dir)
-        XCTAssertEqual(loaded?.version, "1.0.0rc3")
+        XCTAssertEqual(loaded?.version, "1.0.0rc4")
 
         XCTAssertTrue(
-            VersionCompare.updateAvailable(appVersion: "1.0.0", cliVersion: "1.0.0rc3")
+            VersionCompare.updateAvailable(appVersion: "1.0.0", cliVersion: "1.0.0rc4")
         )
         XCTAssertFalse(
-            VersionCompare.updateAvailable(appVersion: "1.0.0rc3", cliVersion: "1.0.0rc3")
+            VersionCompare.updateAvailable(appVersion: "1.0.0rc4", cliVersion: "1.0.0rc4")
         )
         XCTAssertFalse(
-            VersionCompare.updateAvailable(appVersion: "1.0.0rc3", cliVersion: nil)
+            VersionCompare.updateAvailable(appVersion: "1.0.0rc4", cliVersion: nil)
         )
         XCTAssertFalse(
-            VersionCompare.updateAvailable(appVersion: "", cliVersion: "1.0.0rc3")
+            VersionCompare.updateAvailable(appVersion: "", cliVersion: "1.0.0rc4")
         )
     }
 }

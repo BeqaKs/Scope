@@ -12,7 +12,7 @@
 | Pre-release / test | `1.0.0rcN` | `brew-v1.0.0rcN` (private Homebrew) or `v1.0.0rcN` (TestPyPI) | Private tap / TestPyPI |
 | First public release | `1.0.0` | `v1.0.0` | PyPI + public Homebrew tap |
 
-Current tree version: **`1.0.0rc3`**. Agents must **not** create tags or GitHub Releases — Beqa cuts them when ready.
+Current tree version: **`1.0.0rc4`**. Agents must **not** create tags or GitHub Releases — Beqa cuts them when ready.
 
 Full release runbook: [`RELEASING.md`](./RELEASING.md) (`bash scripts/release.sh --dry-run`).
 
@@ -109,9 +109,9 @@ Do **not** automate these from agents:
 
 #### A. Version / tags (when ready to smoke-test)
 
-1. Confirm `pyproject.toml` `project.version` is `1.0.0rc3` (or next `rcN`) — single source of truth; CLI reads package metadata.
-2. Cut tag `brew-v1.0.0rc3` (private Homebrew) or `v1.0.0rc3` (TestPyPI) on `BeqaKs/Scope`.
-3. Run `bash scripts/homebrew_update_formula.sh brew-v1.0.0rc3` (or refresh private API asset URLs).
+1. Confirm `pyproject.toml` `project.version` is `1.0.0rc4` (or next `rcN`) — single source of truth; CLI reads package metadata.
+2. Cut tag `brew-v1.0.0rc4` (private Homebrew) or `v1.0.0rc4` (TestPyPI) on `BeqaKs/Scope`.
+3. Run `bash scripts/homebrew_update_formula.sh brew-v1.0.0rc4` (or refresh private API asset URLs).
 4. Copy updated `Formula/scope-guard.rb` into `BeqaKs/homebrew-tap` and push **that** tap when you want brew smokers.
 5. Mac smoke: `brew install beqaks/tap/scope-guard && scope init && scope doctor`.
 

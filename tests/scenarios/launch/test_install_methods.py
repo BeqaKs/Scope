@@ -45,7 +45,7 @@ def test_install_brew_opt_not_cellar_in_launcher(
     name = "install.brew_opt"
     prefix = tmp_path / "hb"
     formula = "scope-guard"
-    version = "1.0.0rc3"
+    version = "1.0.0rc4"
     cellar = prefix / "Cellar" / formula / version / "libexec" / "bin" / "python"
     opt = prefix / "opt" / formula / "libexec" / "bin" / "python"
     cellar.parent.mkdir(parents=True)
