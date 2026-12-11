@@ -57,7 +57,7 @@ scope init -y
 
 ## First run
 
-`scope init` detects Cursor / Claude Code / Codex, asks which to protect (or `scope init -y` for non-interactive), backs up configs, installs hooks, prints Codex `/hooks` trust steps when needed, and runs `scope doctor`.
+`scope init` runs an install wizard (OpenClaw-inspired, simpler): welcome + environment checks, agent multiselect, policy preset, Codex trust consent, optional ScopeBar at login, a review screen before any writes, then apply with spinners and a summary that includes undo steps. Use `scope init -y` / `--non-interactive` for scripts; without a TTY the wizard requires those flags. `-y` alone does **not** record Codex trust — pass `--trust-codex-hooks` for explicit non-interactive consent.
 
 `scope uninstall --adapter all` restores those backups.
 
