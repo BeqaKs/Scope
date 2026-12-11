@@ -462,6 +462,7 @@ def _apply_scopebar(paths: ScopePaths, plan: WizardPlan) -> None:
             "(install via brew, or set SCOPE_BAR_APP)."
         )
         return
+    _echo(f"Found ScopeBar at {app}")
     if not plan.launch_bar and not plan.login_bar:
         return
     result = launch_app(app, register_login=plan.login_bar)
