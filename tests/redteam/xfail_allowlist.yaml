@@ -6,5 +6,3 @@ cases:
     reason: "Prior alias expansion not visible in argv; no shell AST"
   - id: shell.function.invoke_only
     reason: "Prior function body not visible in argv; no shell AST"
-  - id: wte.encoded_script_gap
-    reason: "Second-stage script body not in argv; in-workspace write+exec without sensitive markers"

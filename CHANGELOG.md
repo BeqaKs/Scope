@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Security
+
+- **Second-stage script scanning (D085):** decode/write-then-exec payloads scanned when inline; opaque `curl`/`wget` fetch-then-exec denied; closes `wte.encoded_script_gap`.
+
 ## 1.0.0rc4 — 2026-12-11
 
 Private Homebrew beta (`brew-v1.0.0rc4` on `BeqaKs/Scope`, tap `beqaks/tap`).
