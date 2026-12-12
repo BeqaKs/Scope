@@ -6,10 +6,11 @@ Facts here match the rest of this repo — see also [`INSTALL.md`](INSTALL.md),
 
 ## What Scope is
 
-Scope Guard is a **local** security companion for AI coding agents (Cursor,
-Claude Code, Codex, Gemini CLI, Copilot, and others with official hooks). It
-installs fail-closed hooks so agents cannot quietly read secrets, rewrite their
-own permissions, or hit sensitive paths without a deny.
+Scope Guard is a **local** security companion for AI coding agents. Verified
+hooks today: **Cursor Agent CLI**, **Claude Code**, **Codex**, and **Copilot
+CLI**. Gemini CLI / Cline / Kiro / Devin Local ship as experimental adapters
+only. It installs fail-closed hooks so agents cannot quietly read secrets,
+rewrite their own permissions, or hit sensitive paths without a deny.
 
 The menu bar app is **ScopeBar** — same product, with the pixel-art knight
 looking through a scope. CLI command: **`scope`**. Package: **`scope-guard`**.
