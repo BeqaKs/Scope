@@ -10,7 +10,7 @@ final class SeverityClassifierTests: XCTestCase {
         XCTAssertEqual(sev(#"{"rule_id":"fs.write_outside_workspace","permission":"deny"}"#), .medium)
         XCTAssertEqual(sev(#"{"rule_id":"shell.write_outside_workspace","permission":"deny"}"#), .medium)
         XCTAssertEqual(sev(#"{"rule_id":"shell.require_scope_run","permission":"deny"}"#), .medium)
-        XCTAssertEqual(sev(#"{"rule_id":"fs.protected","permission":"deny","path":"/Users/beqa/.ssh/id_rsa"}"#), .high)
+        XCTAssertEqual(sev(#"{"rule_id":"fs.protected","permission":"deny","path":"/Users/testuser/.ssh/id_rsa"}"#), .high)
         XCTAssertEqual(sev(#"{"rule_id":"shell.sensitive_path","permission":"deny"}"#), .high)
         XCTAssertEqual(sev(#"{"rule_id":"fs.env_outside_workspace","permission":"deny"}"#), .high)
         XCTAssertEqual(sev(#"{"rule_id":"net.default_deny","permission":"deny"}"#), .high)
@@ -84,6 +84,6 @@ final class SeverityClassifierTests: XCTestCase {
     func testRealWorldOldRuntimeLines() {
         XCTAssertEqual(sev(#"{"adapter":"codex","rule_id":"fs.write_outside_workspace","permission":"deny","blocked":true}"#), .medium)
         XCTAssertEqual(sev(#"{"adapter":"codex","rule_id":"shell.sensitive_path","permission":"deny"}"#), .high)
-        XCTAssertEqual(sev(#"{"adapter":"claude_code","rule_id":"fs.protected","permission":"deny","path":"/Users/beqa/.ssh/id_rsa"}"#), .high)
+        XCTAssertEqual(sev(#"{"adapter":"claude_code","rule_id":"fs.protected","permission":"deny","path":"/Users/testuser/.ssh/id_rsa"}"#), .high)
     }
 }

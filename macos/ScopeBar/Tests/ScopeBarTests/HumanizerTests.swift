@@ -52,9 +52,9 @@ final class HumanizerTests: XCTestCase {
     }
 
     func testPathAbbreviationAndTruncation() {
-        XCTAssertEqual(EventHumanizer.abbreviate(path: "/Users/beqa/.ssh/id_rsa", home: "/Users/beqa"), "~/.ssh/id_rsa")
-        XCTAssertEqual(EventHumanizer.abbreviate(path: "/Users/beqa", home: "/Users/beqa"), "~")
-        XCTAssertEqual(EventHumanizer.abbreviate(path: "/Users/beqa2/x", home: "/Users/beqa"), "/Users/beqa2/x")
+        XCTAssertEqual(EventHumanizer.abbreviate(path: "/Users/testuser/.ssh/id_rsa", home: "/Users/testuser"), "~/.ssh/id_rsa")
+        XCTAssertEqual(EventHumanizer.abbreviate(path: "/Users/testuser", home: "/Users/testuser"), "~")
+        XCTAssertEqual(EventHumanizer.abbreviate(path: "/Users/testuser2/x", home: "/Users/testuser"), "/Users/testuser2/x")
         let long = "~/.cursor/projects/Users-beqa-DEV-LiqGuard/agent-transcripts/419cfdf4/419cfdf4.jsonl"
         let t = EventHumanizer.middleTruncate(long, max: 40)
         XCTAssertEqual(t.count, 40)
