@@ -55,7 +55,6 @@ Kiro, Devin Local. Matcher lists differ per agent — see
 - Provider bugs that skip hooks entirely
 - MCP / web / notebook / alternate tools that **never invoke** a Scope hook
 - Full interactive shell semantics (alias/function bodies still not expanded)
-- Unicode homoglyph paths that do not match Latin markers
 - Cursor non-shell file edits that never hit a hooked tool (no pre-write hook)
 - Cloud SIEM, multi-tenant SOC, or “the model will not think bad thoughts”
 - Correctness of generated application code

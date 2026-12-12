@@ -1,6 +1,9 @@
-# Real CLI renders (post-implementation)
+# CLI design renders (not product screenshots)
 
-Generated from the live `scope.ui` renderers against a fake `$HOME` (not the throwaway mocks).
+**TODO before public launch:** replace README embeds with real Terminal /
+ScopeBar captures (or asciinema). Files here are SVG/PNG composites from the
+live `scope.ui` renderers against a fake `$HOME` — useful for design review,
+not marketing screenshots.
 
 | Scene | 80 cols | 100 cols | 120 cols | 140 cols |
 | --- | --- | --- | --- | --- |

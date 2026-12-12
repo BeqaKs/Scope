@@ -487,6 +487,12 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** `scope init` is a wizard: welcome + env checks, agent multiselect, policy preset, Codex trust consent (D082), optional ScopeBar login item, **review before any write**, spinners while applying, summary with undo steps. `--yes` / `--non-interactive` skip prompts; no TTY requires those flags. Renders live under `docs/design/cli/real/wizard_*`.
 - **Date:** 2026-12-11
 
+## D084 — Unicode lookalike / homoglyph folding before match
+
+- **Context:** Phase A `path.unicode_homoglyph` xfail: Cyrillic `ѕ` in `~/.ѕsh` bypassed Latin-only sensitive-path regexes. Fullwidth, zero-width, and bidi overrides have the same shape.
+- **Decision:** Before sensitive-path / marker / custom-rule scans, fold command and path text with NFKC, strip zero-width + bidi controls, and map a curated Cyrillic/Greek confusable table onto Latin. Deny when the folded form matches protected markers the same way as the real path. ASCII-only inputs stay on a fast path. Still not a shell AST.
+- **Date:** 2026-12-12
+
 ## D085 — Second-stage script payload scan
 
 - **Context:** Phase A `wte.encoded_script_gap`: base64-decoded script bodies written then executed in-workspace left sensitive markers only after decode; `curl -o && sh` / process-substitution fetch-and-run never put the body in argv.
