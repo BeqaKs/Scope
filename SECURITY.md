@@ -2,14 +2,20 @@
 
 ## Reporting a vulnerability
 
-Email the maintainer privately (GitHub profile for **BeqaKs**) with:
+Please report security issues **privately** — do not open a public GitHub issue
+for unfixed critical bypasses.
+
+1. **Preferred:** [GitHub private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
+   on this repository (Security → Advisories → Report a vulnerability), once
+   enabled for the repo.
+2. **Email (if needed):** [hello@taxone.ge](mailto:hello@taxone.ge)
+
+Include:
 
 - Scope Guard version (`scope --version`)
-- Agent(s) affected (Cursor / Claude Code / Codex / Gemini / Copilot / other)
+- Agent(s) affected (Cursor / Claude Code / Codex / Copilot / other)
 - Reproduction under a **fake HOME** when possible
 - Impact (secret read, hook bypass, privilege escalation, DoS)
-
-Please do **not** open a public issue for unfixed critical bypasses.
 
 ## Threat model (honest)
 
@@ -44,8 +50,9 @@ Complementary docs:
 | Cursor IDE buffer edits (no pre-write hook) | **Not guarded** when the edit never becomes a hooked tool call — see AGENTS_SUPPORT / COMPATIBILITY |
 | Copilot provider hook timeout | **Fail-open** at the Copilot layer; Scope deny-first timeout still applies when it answers first (doctor advisory) |
 
-Shipped hook adapters: Cursor, Claude Code, Codex, Gemini CLI, Copilot, Cline,
-Kiro, Devin Local. Matcher lists differ per agent — see
+**Verified** hook integrations: Cursor Agent CLI, Claude Code, Codex (when
+trusted), Copilot CLI. **Experimental / untested** adapters (Gemini CLI, Cline,
+Kiro, Devin Local) ship but are not live-verified — see
 [`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md).
 
 ## Explicitly out of scope

@@ -7,22 +7,23 @@
 #   bash macos/release.sh --sign-only  # same as default
 #   bash macos/release.sh --notarize   # sign + notarytool submit + staple (Beqa only)
 #
-# Env (optional):
-#   SCOPE_SIGN_IDENTITY      default: Developer ID Application: Beqa Ksovreli (G7ZW265P54)
-#   SCOPE_NOTARY_PROFILE     default: scope-notary
+# Env:
+#   SCOPE_SIGN_IDENTITY      required — Developer ID Application identity string
+#   SCOPE_NOTARY_PROFILE     required with --notarize — notarytool keychain profile
 #   SCOPE_BAR_DIST           default: macos/dist
 #   SCOPE_NOTARY_SUBMISSION  if set, skip build/sign/submit and wait/staple this id
 #   SCOPE_SKIP_BUILD         if 1, reuse existing dist/ScopeBar.app (re-sign only)
 #
 # Does not install to ~/Applications, tag, release, or push the tap.
+# Do not hardcode Apple Team IDs or keychain profile names in this script.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 DIST="${SCOPE_BAR_DIST:-$ROOT/dist}"
 APP="$DIST/ScopeBar.app"
 ENTITLEMENTS="$ROOT/ScopeBar.entitlements"
-IDENTITY="${SCOPE_SIGN_IDENTITY:-Developer ID Application: Beqa Ksovreli (G7ZW265P54)}"
-NOTARY_PROFILE="${SCOPE_NOTARY_PROFILE:-scope-notary}"
+IDENTITY="${SCOPE_SIGN_IDENTITY:-}"
+NOTARY_PROFILE="${SCOPE_NOTARY_PROFILE:-}"
 EXISTING_SUB="${SCOPE_NOTARY_SUBMISSION:-}"
 DO_NOTARIZE=0
 
@@ -42,6 +43,10 @@ for arg in "$@"; do
 done
 
 [[ -f "$ENTITLEMENTS" ]] || die "missing entitlements at $ENTITLEMENTS"
+[[ -n "$IDENTITY" ]] || die "set SCOPE_SIGN_IDENTITY to your Developer ID Application identity"
+if (( DO_NOTARIZE == 1 )) || [[ -n "$EXISTING_SUB" ]]; then
+  [[ -n "$NOTARY_PROFILE" ]] || die "set SCOPE_NOTARY_PROFILE to your notarytool keychain profile name"
+fi
 
 notary_status() {
   # Prints Accepted|Invalid|Rejected|In Progress|…  (empty on transport blips)
