@@ -5,20 +5,20 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 
 **Agents never publish.** No git tags, GitHub Releases, tap pushes, PyPI uploads, or Apple notary submits unless Beqa runs them explicitly.
 
-## CI policy (Actions minutes)
+## CI policy (public-safe runners)
 
-GitHub-hosted Actions minutes for this private repo are exhausted until 2027-01-01.
-Linux Test CI runs on Beqa’s **homelab self-hosted runner** (labels `self-hosted`,
-`linux`, `scope-ci`) — see D074. macOS jobs run on Beqa’s **Mac self-hosted runner**
-(labels `self-hosted`, `macOS`, `scope-ci-mac`) — see D075. Keep coverage lean
-(D073 + D074 + D075). **Fork PRs never run** on either self-hosted runner.
+**Never let `pull_request` (including forks) reach self-hosted runners.**
 
-| Event | What runs |
-| --- | --- |
-| `pull_request` → `main` (same repo only) | Always (serial, self-hosted Linux): `path filter` → `ruff` → `pytest`. Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. Packaging + macOS (`ScopeBar` swift build/test + pytest) only when heavy paths change (`src/**`, `macos/**`, `packaging/**`, `pyproject.toml`, `scripts/**`, `.github/workflows/**`). |
-| `push` → `main` | Same docs `paths-ignore`. Non-docs pushes run Linux Test jobs on the lab runner and macOS jobs on `mac`. Feature branches do **not** get `push` CI — only the PR event. |
-| `workflow_dispatch` | Linux on the lab + macOS on `mac` (input `run_macos` retained; default on). Never hosted macOS. |
-| `push` tags `v*` | `release.yml` only (untouched, tag-gated): build + TestPyPI (`rc` in tag) or PyPI (final). No new publish paths. |
+| Event | Runners | What runs |
+| --- | --- | --- |
+| `pull_request` → `main` (same-repo **and** forks) | **GitHub-hosted `ubuntu-latest` only** | `path filter` → `ruff` → `pytest`; packaging when heavy paths change. **No macOS / no self-hosted.** Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. |
+| `push` → `main` | Self-hosted Linux (`scope-ci`) + self-hosted Mac (`scope-ci-mac`) | Linux Test jobs; macOS ScopeBar build/test + pytest (D074 / D075). Feature branches do **not** get `push` CI — only the PR event. |
+| `workflow_dispatch` | Self-hosted Linux + Mac | Linux on the lab; macOS when `run_macos` or heavy (input retained; default on). Never hosted macOS. |
+| `push` tags `v*` | `ubuntu-latest` (`release.yml`) | Build + TestPyPI (`rc` in tag) or PyPI (final). Tag-gated only. |
+
+Private-repo note: hosted Actions minutes were previously exhausted until
+2027-01-01 for this account; after the repo is public, PR CI uses the free
+public allowance. Keep coverage lean (D073).
 
 Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref. Linux jobs use a fresh workspace venv (system `python3`) and drop it afterward. Mac jobs isolate `HOME` / `SCOPE_HOME` / `XDG_*` under `${{ runner.temp }}`.
 

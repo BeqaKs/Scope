@@ -30,7 +30,11 @@ ruff check src tests
 ruff format --check src tests
 ```
 
-CI: [`.github/workflows/test.yml`](.github/workflows/test.yml) — self-hosted Linux (`scope-ci`) ruff + pytest on every same-repo code PR; packaging when relevant paths change (or on `main` / `workflow_dispatch`). macOS ScopeBar build/test + pytest on `scope-ci-mac` when heavy paths change (D075). Docs-only changes skip CI. Fork PRs never run on self-hosted runners. Policy: [`docs/RELEASING.md`](docs/RELEASING.md) § CI policy (D073 / D074 / D075).
+CI: [`.github/workflows/test.yml`](.github/workflows/test.yml) — **all
+`pull_request` jobs (including forks) use `ubuntu-latest`**. Self-hosted Linux
+(`scope-ci`) and Mac (`scope-ci-mac`) run only on `push` to `main` or
+`workflow_dispatch`. Docs-only changes skip CI. Policy:
+[`docs/RELEASING.md`](docs/RELEASING.md) § CI policy.
 
 ## Scenarios
 
