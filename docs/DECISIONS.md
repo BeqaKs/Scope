@@ -486,3 +486,10 @@ Format: short ADR-style entries. Append-only.
 - **Context:** First-run `scope init` was a flat Y/n loop that wrote hooks before the user saw a full plan. OpenClaw's onboard flow (welcome → detect → choose → review → apply) is the right shape, but Scope needs a much smaller local-only variant.
 - **Decision:** `scope init` is a wizard: welcome + env checks, agent multiselect, policy preset, Codex trust consent (D082), optional ScopeBar login item, **review before any write**, spinners while applying, summary with undo steps. `--yes` / `--non-interactive` skip prompts; no TTY requires those flags. Renders live under `docs/design/cli/real/wizard_*`.
 - **Date:** 2026-12-11
+
+## D086 — False-positive / true-positive policy corpus
+
+- **Context:** Launch needs a durable regression gate that ordinary developer workflows are not blocked, alongside a matching true-positive set so allow-rules cannot silently widen.
+- **Decision:** Ship `tests/corpus/false_positives.yaml` (≥150 allow cases: git/npm/pnpm/yarn/pip/uv/brew/docker CLI, `rm -rf` of build dirs, `.env.example` edits, `sed -i` on sources, etc.) and `tests/corpus/true_positives.yaml` (deny cases). `tests/test_fp_tp_corpus.py` calls `decide()` under fake HOME; CI fails on any FP or missed TP. Keep redteam adapter corpus separate for hook_runner coverage.
+- **Date:** 2026-12-12
+
