@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Security
+
+- **Homoglyph / lookalike path folding (D084):** NFKC + Cyrillic/Greek confusables + zero-width/bidi strip before sensitive-path matching; closes `path.unicode_homoglyph`.
+
 ## 1.0.0rc4 — 2026-12-11
 
 Private Homebrew beta (`brew-v1.0.0rc4` on `BeqaKs/Scope`, tap `beqaks/tap`).
