@@ -1,10 +1,11 @@
-# Test CI — public-safe runners for PRs; self-hosted Mac only for owner runs.
+# Test CI — forks never reach self-hosted; Mac only on owner push/dispatch.
 # Policy: docs/RELEASING.md § CI policy (D073 / D074 / D075 + public-launch hygiene).
 #
 # Rules:
-# - pull_request (including forks) → GitHub-hosted ubuntu-latest only.
-# - Never schedule self-hosted runners on pull_request (forks must not reach them).
-# - Self-hosted Linux (scope-ci) + Mac (scope-ci-mac) → push to main or workflow_dispatch.
+# - pull_request from a fork → GitHub-hosted ubuntu-latest (never self-hosted).
+# - pull_request from this repo → self-hosted Linux (scope-ci) while private /
+#   hosted minutes are unavailable; still never self-hosted Mac on PRs.
+# - Self-hosted Mac (scope-ci-mac) → push to main or workflow_dispatch only.
 name: Test
 
 on:
@@ -28,7 +29,7 @@ on:
         description: >-
           Force macOS jobs on the self-hosted Mac runner
           (labels: self-hosted, macOS, scope-ci-mac). Only honored on
-          workflow_dispatch (and automatic on push/main for heavy paths).
+          workflow_dispatch (and automatic on push/main).
         type: boolean
         default: true
 
@@ -43,11 +44,12 @@ concurrency:
 jobs:
   changes:
     name: path filter
-    # Hosted on PRs (incl. forks); self-hosted Linux only on push/main or dispatch.
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
+    # Fork PRs: ubuntu-latest. Same-repo PR / push / dispatch: self-hosted Linux.
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.filter.outputs.heavy }}
+      is_fork: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
     steps:
       - uses: actions/checkout@v4
 
@@ -66,19 +68,19 @@ jobs:
   ruff:
     name: ruff
     needs: changes
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Fresh Python venv (self-hosted)
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
           set -euo pipefail
           rm -rf .ci-venv
@@ -95,25 +97,25 @@ jobs:
         run: python -m ruff check src tests
 
       - name: Drop venv
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: rm -rf .ci-venv
 
   pytest-linux:
     name: pytest (linux)
     needs: ruff
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Fresh Python venv (self-hosted)
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
           set -euo pipefail
           rm -rf .ci-venv
@@ -128,12 +130,11 @@ jobs:
 
       - name: Run pytest
         env:
-          # Never inherit a real user home in CI runners.
           SCOPE_PROBE: "0"
         run: python -m pytest -q --tb=short
 
       - name: Drop venv
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: rm -rf .ci-venv
 
   packaging:
@@ -143,19 +144,19 @@ jobs:
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
       needs.changes.outputs.heavy == 'true'
-    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Fresh Python venv (self-hosted)
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
           set -euo pipefail
           rm -rf .ci-venv .ci-packaging-venv .ci-packaging-home
@@ -191,11 +192,7 @@ jobs:
   scopebar-macos:
     name: ScopeBar (swift)
     needs: changes
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (github.event_name == 'push' ||
-       inputs.run_macos ||
-       needs.changes.outputs.heavy == 'true')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, macOS, scope-ci-mac]
     timeout-minutes: 25
     steps:
@@ -233,10 +230,8 @@ jobs:
     name: pytest (macos)
     needs: changes
     if: >-
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (github.event_name == 'push' ||
-       inputs.run_macos ||
-       needs.changes.outputs.heavy == 'true')
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_macos)
     runs-on: [self-hosted, macOS, scope-ci-mac]
     timeout-minutes: 25
     steps:

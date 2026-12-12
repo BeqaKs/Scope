@@ -30,10 +30,10 @@ ruff check src tests
 ruff format --check src tests
 ```
 
-CI: [`.github/workflows/test.yml`](.github/workflows/test.yml) — **all
-`pull_request` jobs (including forks) use `ubuntu-latest`**. Self-hosted Linux
-(`scope-ci`) and Mac (`scope-ci-mac`) run only on `push` to `main` or
-`workflow_dispatch`. Docs-only changes skip CI. Policy:
+CI: [`.github/workflows/test.yml`](.github/workflows/test.yml) — fork PRs use
+`ubuntu-latest`; same-repo PRs use self-hosted Linux (`scope-ci`). Self-hosted
+Mac (`scope-ci-mac`) runs only on `push` to `main` or `workflow_dispatch` —
+never on PRs. Docs-only changes skip CI. Policy:
 [`docs/RELEASING.md`](docs/RELEASING.md) § CI policy.
 
 ## Scenarios

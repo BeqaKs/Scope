@@ -7,18 +7,21 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 
 ## CI policy (public-safe runners)
 
-**Never let `pull_request` (including forks) reach self-hosted runners.**
+**Never let fork `pull_request` jobs reach self-hosted runners.**
+**Never run the self-hosted Mac on any `pull_request`.**
 
 | Event | Runners | What runs |
 | --- | --- | --- |
-| `pull_request` → `main` (same-repo **and** forks) | **GitHub-hosted `ubuntu-latest` only** | `path filter` → `ruff` → `pytest`; packaging when heavy paths change. **No macOS / no self-hosted.** Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. |
-| `push` → `main` | Self-hosted Linux (`scope-ci`) + self-hosted Mac (`scope-ci-mac`) | Linux Test jobs; macOS ScopeBar build/test + pytest (D074 / D075). Feature branches do **not** get `push` CI — only the PR event. |
-| `workflow_dispatch` | Self-hosted Linux + Mac | Linux on the lab; macOS when `run_macos` or heavy (input retained; default on). Never hosted macOS. |
-| `push` tags `v*` | `ubuntu-latest` (`release.yml`) | Build + TestPyPI (`rc` in tag) or PyPI (final). Tag-gated only. |
+| `pull_request` from a **fork** | **GitHub-hosted `ubuntu-latest` only** | `path filter` → `ruff` → `pytest`; packaging when heavy. No Mac. |
+| `pull_request` from **this repo** | Self-hosted Linux (`scope-ci`) | Same Linux jobs. **No Mac** (Mac stays off PRs). Docs-only paths skip the workflow. |
+| `push` → `main` | Self-hosted Linux + self-hosted Mac (`scope-ci-mac`) | Linux Test + ScopeBar / macOS pytest (D074 / D075). |
+| `workflow_dispatch` | Self-hosted Linux + Mac | Linux on the lab; macOS when `run_macos` (default on). Never hosted macOS. |
+| `push` tags `v*` | `ubuntu-latest` (`release.yml`) | Build + TestPyPI (`rc`) or PyPI (final). Tag-gated only. |
 
-Private-repo note: hosted Actions minutes were previously exhausted until
-2027-01-01 for this account; after the repo is public, PR CI uses the free
-public allowance. Keep coverage lean (D073).
+Private-repo note: GitHub-hosted jobs currently fail when the account billing /
+spending limit blocks Actions. Until the repo is public (free public minutes)
+or billing is fixed, fork PRs cannot get a green hosted run — same-repo PRs
+keep working on the lab runner. Keep coverage lean (D073).
 
 Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref. Linux jobs use a fresh workspace venv (system `python3`) and drop it afterward. Mac jobs isolate `HOME` / `SCOPE_HOME` / `XDG_*` under `${{ runner.temp }}`.
 
