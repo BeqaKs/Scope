@@ -40,7 +40,10 @@ def test_formula_and_install_scripts_exist() -> None:
     assert "pipx" in install and "uv tool" in install
     assert "beqaks/tap" in install
     assert "scope-guard" in install
+    assert "scope-bar" in install
+    assert "brew install --cask" in install
     assert "sudo " not in install and "\nsudo" not in install
+
     updater = (ROOT / "scripts" / "homebrew_update_formula.sh").read_text(encoding="utf-8")
     assert "scope-guard.rb" in updater
     assert "homebrew-tap" in updater
