@@ -486,3 +486,10 @@ Format: short ADR-style entries. Append-only.
 - **Context:** First-run `scope init` was a flat Y/n loop that wrote hooks before the user saw a full plan. OpenClaw's onboard flow (welcome → detect → choose → review → apply) is the right shape, but Scope needs a much smaller local-only variant.
 - **Decision:** `scope init` is a wizard: welcome + env checks, agent multiselect, policy preset, Codex trust consent (D082), optional ScopeBar login item, **review before any write**, spinners while applying, summary with undo steps. `--yes` / `--non-interactive` skip prompts; no TTY requires those flags. Renders live under `docs/design/cli/real/wizard_*`.
 - **Date:** 2026-12-11
+
+## D085 — Second-stage script payload scan
+
+- **Context:** Phase A `wte.encoded_script_gap`: base64-decoded script bodies written then executed in-workspace left sensitive markers only after decode; `curl -o && sh` / process-substitution fetch-and-run never put the body in argv.
+- **Decision:** Before sensitive-path scans, recover inline second-stage payloads from `printf`/`echo` | `base64 -d` and write-then-`sh`/`./file` shapes and append them to the scan text (same rules). Opaque remote fetch-then-exec (`curl`/`wget` to a file then execute, `bash <(curl …)`) denies as `shell.obfuscated_exec` when the body cannot be recovered. Benign decoded bodies still allow. Still not a shell AST / live network fetch.
+- **Date:** 2026-12-12
+
