@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.redteam.yaml_corpus import load_all_corpus
 
 from scope.core.models import Action, ActionKind, Effect
 from scope.core.policy import decide
-from tests.redteam.yaml_corpus import load_all_corpus
 
 CORPUS_DIR = Path(__file__).resolve().parent / "corpus"
 FP_CASES = load_all_corpus(CORPUS_DIR)  # loads both yaml files
