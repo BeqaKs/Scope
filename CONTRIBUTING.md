@@ -1,5 +1,9 @@
 # Contributing to Scope Guard
 
+Please read [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md). By participating, you
+agree to uphold it. Security issues go through [`SECURITY.md`](SECURITY.md) —
+never open a public issue for an unfixed critical bypass.
+
 ## Ground rules
 
 - Never touch real `~/.cursor`, `~/.claude`, `~/.codex`, or `~/.scope` when testing.
@@ -8,6 +12,8 @@
 - Do not force-push. Stage explicit paths (`git add path…`), never `git add -A`.
 - No Swift / ScopeBar builds on the Linux worker — note Mac follow-ups instead.
 - Record product decisions in [`docs/DECISIONS.md`](docs/DECISIONS.md) (`D###`).
+- Do not commit personal emails, phone numbers, absolute home paths, Apple Team
+  IDs, keychain profile names, or tokens.
 
 ## Setup
 

@@ -105,19 +105,22 @@ Beqa **has** an Apple Developer account. Public ScopeBar builds use **Developer 
 **Release command (Beqa’s Mac):**
 
 ```bash
-bash macos/release.sh
-# optional overrides:
-#   SCOPE_SIGN_IDENTITY='Developer ID Application: Beqa (TEAMID)'
-#   SCOPE_NOTARY_PROFILE=scope-notary
+export SCOPE_SIGN_IDENTITY='Developer ID Application: …'
+# notarize only:
+export SCOPE_NOTARY_PROFILE='…'   # local keychain profile name; do not commit
+bash macos/release.sh --notarize
 ```
 
-| Env var | Default | Purpose |
+| Env var | Required | Purpose |
 | --- | --- | --- |
-| `SCOPE_SIGN_IDENTITY` | `Developer ID Application: Beqa (TEAMID)` | codesign identity in the login keychain |
-| `SCOPE_NOTARY_PROFILE` | `scope-notary` | `notarytool` keychain profile name (team `TEAMID`) |
-| `SCOPE_BAR_DIST` | `macos/dist` | output directory for `.app` / zip |
-| `SCOPE_NOTARY_SUBMISSION` | _(unset)_ | Resume: wait/staple an existing notary submission id (skips build/sign/submit) |
-| `SCOPE_SKIP_BUILD` | `0` | If `1`, re-sign the existing `dist/ScopeBar.app` without rebuilding |
+| `SCOPE_SIGN_IDENTITY` | yes (sign) | codesign Developer ID Application identity (login keychain) |
+| `SCOPE_NOTARY_PROFILE` | yes (`--notarize`) | `notarytool` keychain profile name — keep local; never commit |
+| `SCOPE_BAR_DIST` | no (default `macos/dist`) | output directory for `.app` / zip |
+| `SCOPE_NOTARY_SUBMISSION` | no | Resume: wait/staple an existing notary submission id (skips build/sign/submit) |
+| `SCOPE_SKIP_BUILD` | no (`0`) | If `1`, re-sign the existing `dist/ScopeBar.app` without rebuilding |
+
+Apple Team IDs and keychain profile names stay on the signing Mac / in local
+env — not in this repository.
 
 Verify after `release.sh`: `codesign --verify --deep --strict --verbose=2`, `spctl -a -vvv -t exec` (expect **accepted**, source **Notarized Developer ID**), `xcrun stapler validate`.
 

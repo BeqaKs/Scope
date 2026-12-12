@@ -36,11 +36,14 @@ cd macos/ScopeBar && swift test
 bash macos/release.sh --sign-only
 # Full notarize + staple (Beqa only when publishing downloads)
 bash macos/release.sh --notarize
-# SCOPE_SIGN_IDENTITY='…' SCOPE_NOTARY_PROFILE=scope-notary bash macos/release.sh --notarize
+# SCOPE_SIGN_IDENTITY='…' SCOPE_NOTARY_PROFILE='…' bash macos/release.sh --notarize
 ```
 
 Requires: Xcode 15+ / CLT with **Swift 5.9+**, and `scope` on PATH (or `SCOPE_CLI`).
-Release signing needs the **Developer ID Application** identity. Notarization additionally needs a `notarytool` keychain profile (`SCOPE_NOTARY_PROFILE`, default `scope-notary`). Credentials stay in the keychain — never commit them. See [`docs/RELEASING.md`](../docs/RELEASING.md).
+Release signing requires `SCOPE_SIGN_IDENTITY` (Developer ID Application).
+Notarization additionally requires `SCOPE_NOTARY_PROFILE` (local `notarytool`
+keychain profile). Credentials, Team IDs, and profile names stay on the signing
+Mac — never commit them. See [`docs/RELEASING.md`](../docs/RELEASING.md).
 
 ## Behaviour
 

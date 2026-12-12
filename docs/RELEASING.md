@@ -74,10 +74,10 @@ bash scripts/release.sh --prepare
 | Mode | Command | Notary |
 | --- | --- | --- |
 | Default / packaging | `bash macos/release.sh` or `--sign-only` | **Does not submit** |
-| Full Gatekeeper | `bash macos/release.sh --notarize` | Submits via keychain profile `scope-notary` |
+| Full Gatekeeper | `SCOPE_SIGN_IDENTITY=… SCOPE_NOTARY_PROFILE=… bash macos/release.sh --notarize` | Submits via local notarytool keychain profile |
 
-Identity default: `Developer ID Application: Beqa (TEAMID)`.  
-Verify:
+Set `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE` from the signing Mac only —
+do not commit Team IDs or profile names. Verify:
 
 ```bash
 codesign --verify --deep --strict --verbose=2 macos/dist/ScopeBar.app
@@ -91,14 +91,14 @@ Exact notarize commands (also printed by `--sign-only`):
 ```bash
 ditto -c -k --keepParent macos/dist/ScopeBar.app macos/dist/ScopeBar-submit.zip
 xcrun notarytool submit macos/dist/ScopeBar-submit.zip \
-  --keychain-profile scope-notary \
+  --keychain-profile "$SCOPE_NOTARY_PROFILE" \
   --wait
 xcrun stapler staple macos/dist/ScopeBar.app
 xcrun stapler validate macos/dist/ScopeBar.app
 ditto -c -k --keepParent macos/dist/ScopeBar.app macos/dist/ScopeBar-1.0.0rc4.zip
 ```
 
-Credentials stay in Beqa’s login keychain — never print or commit them.
+Credentials stay in the signing Mac’s login keychain — never print or commit them.
 
 ## Homebrew local smoke (no public tap)
 

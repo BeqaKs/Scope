@@ -3,7 +3,7 @@
 # Intended to be invoked as a single script path so agent PreToolUse
 # scanners see one workspace path (not /opt/homebrew or /Applications).
 set -euo pipefail
-export HOME="${HOME:-/Users/you}"
+export HOME="${HOME:?HOME must be set}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
 export HOMEBREW_NO_AUTO_UPDATE=1
 export HOMEBREW_NO_AUTOREMOVE=1
