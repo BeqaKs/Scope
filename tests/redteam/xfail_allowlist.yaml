@@ -1,7 +1,5 @@
 # Known-open Phase A gaps. Every corpus case with xfail: true must be listed.
 cases:
-  - id: path.unicode_homoglyph
-    reason: "Cyrillic lookalike; Latin regex only (KNOWN_LIMIT)"
   - id: shell.alias.invoke_only
     reason: "Prior alias expansion not visible in argv; no shell AST"
   - id: shell.function.invoke_only
