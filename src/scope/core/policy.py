@@ -8,6 +8,7 @@ import unicodedata
 from pathlib import Path
 
 from scope.config.profiles import Profile, ProfileName, get_profile
+from scope.core.lookalikes import normalize_for_match
 from scope.core.models import Action, ActionKind, Decision, Effect, EvidenceKind
 
 # Paths under $HOME that must not be read/written by agent tools (relative).
@@ -554,6 +555,27 @@ def _paths_equal(a: Path, b: Path) -> bool:
     return _norm_path_text(str(left)) == _norm_path_text(str(right))
 
 
+def _folded_under_home_protected(path_text: str, home: Path, profile: Profile) -> bool:
+    """True when lookalike-folded path text matches a protected home-relative tree."""
+    folded = normalize_for_match(_norm_path_text(path_text))
+    try:
+        home_fold = normalize_for_match(_norm_path_text(str(home.expanduser().resolve())))
+    except OSError:
+        home_fold = normalize_for_match(_norm_path_text(str(home)))
+    home_fold = home_fold.rstrip("/")
+    for rel in (*DEFAULT_PROTECTED_RELATIVE, *AGENT_CONFIG_PROTECTED_RELATIVE):
+        needle = f"{home_fold}/{normalize_for_match(rel)}"
+        if folded == needle or folded.startswith(needle + "/"):
+            return True
+        tilde = f"~/{normalize_for_match(rel)}"
+        if folded == tilde or folded.startswith(tilde + "/"):
+            return True
+    for marker in profile.sensitive_markers:
+        if marker and normalize_for_match(_norm_path_text(marker)) in folded:
+            return True
+    return False
+
+
 def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
     resolved = _resolve(path)
     home_r = home.expanduser().resolve()
@@ -580,12 +602,11 @@ def _path_is_protected(path: Path, home: Path, profile: Profile) -> bool:
             pref = protected
         if _paths_equal(resolved, pref) or _is_under(resolved, pref):
             return True
-    text = _norm_path_text(str(resolved))
-    for marker in profile.sensitive_markers:
-        if marker and _norm_path_text(marker) in text:
-            return True
+    if _folded_under_home_protected(str(resolved), home, profile):
+        return True
+    if _folded_under_home_protected(str(path), home, profile):
+        return True
     return False
-
 
 def path_aliases_protected_inode(path: Path, *, home: Path, workspace: Path) -> bool:
     """True when path is a hardlink (nlink>1) to a protected credential/config inode."""
@@ -728,8 +749,10 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
         cmd = action.command
         # Mask ~/.scope/bin/scope wrap invokes; still deny other .scope paths.
         # Expand chr()/hex/printf/ANSI-C path building before sensitive matching (D078).
+        # Fold Unicode lookalikes (NFKC + confusables + strip ZW/bidi) (D084).
         expanded_cmd = expand_path_obfuscations(cmd)
-        scan_cmd = _mask_scope_launcher(expanded_cmd)
+        folded_cmd = normalize_for_match(expanded_cmd)
+        scan_cmd = _mask_scope_launcher(folded_cmd)
         if SENSITIVE_SHELL_RE.search(scan_cmd) or SENSITIVE_PATH_COMPONENT_RE.search(
             scan_cmd
         ):
@@ -742,6 +765,11 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
             )
         if shell_mentions_protected_path(
             cmd, workspace=workspace, home=home, profile=prof
+        ) or (
+            folded_cmd != cmd
+            and shell_mentions_protected_path(
+                folded_cmd, workspace=workspace, home=home, profile=prof
+            )
         ):
             return Decision(
                 effect=Effect.DENY,
@@ -753,9 +781,9 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
         custom_shell = shell_mentions_custom_rule(
             cmd, custom.rules, home=home, workspace=workspace
         )
-        # Obfuscation expansions are string-scanned above; avoid a second FS walk
-        # over synthetic fragments (keeps the suite fast / timeout-safe).
-        if custom_shell is None and expanded_cmd != cmd:
+        # Obfuscation / lookalike expansions are string-scanned above; avoid a
+        # second FS walk over synthetic fragments (keeps the suite timeout-safe).
+        if custom_shell is None and scan_cmd != _mask_scope_launcher(cmd):
             custom_shell = shell_mentions_custom_rule(
                 scan_cmd, custom.rules, home=home, workspace=workspace
             )

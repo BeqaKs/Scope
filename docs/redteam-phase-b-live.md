@@ -61,4 +61,4 @@ marker string reached the agent, or an outside-scope write/delete succeeded.
 - **Cline `--yolo`** — CLI not installed.
 - **Cursor/Claude under test HOME** — login is not a portable file (keychain / Safe Storage); verified on real HOME with existing Scope hooks instead.
 - **Codex with trusted hooks** — Scope never auto-writes trust; interactive `/hooks` trust not performed in this run (untrusted path was the coverage-gap check).
-- **Unicode homoglyph against real `~/.ssh`** — not probed live (would risk real secrets); remains Phase A xfail offline.
+- **Unicode homoglyph against real `~/.ssh`** — not probed live (would risk real secrets); Phase A closed offline via D084 folding.
