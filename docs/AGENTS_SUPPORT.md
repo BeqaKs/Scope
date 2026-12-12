@@ -4,24 +4,39 @@ Decisions: **D057**, **D060**. Scope ships install/apply for agents with an
 official pre-tool hook wire; plugin-only surfaces stay design-only until
 packaging is decided.
 
-## Shipped (install via `scope setup --adapter …`)
+## Verified (live session recorded)
+
+Install via `scope setup --adapter …`. These are the integrations we stand behind
+for a public launch claim.
 
 | Agent | Status | Mechanism | Allow / deny wire | Official docs |
 | --- | --- | --- | --- | --- |
-| Cursor | shipped · **live-verified** (2026-12-04) | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | Cursor JSON | https://cursor.com/docs/hooks |
+| Cursor (Agent CLI / hooked tools) | shipped · **live-verified** (2026-12-04) | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | Cursor JSON | https://cursor.com/docs/hooks |
 | Claude Code | shipped · **live-verified** (2026-12-02, rechecked 2026-12-04) | Settings `hooks.PreToolUse` + `permissionDecision` | `permissionDecision` | https://code.claude.com/docs/en/hooks |
-| Codex | shipped · inactive until trusted (`--trust-codex-hooks` or `/hooks`) | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
-| Devin Local | shipped · not installed on verify host | `~/.config/devin/config.json` `hooks.PreToolUse`; `.devin/hooks.v1.json` with `--project` | allow = empty; deny = exit 2 + `{"decision":"block"}` | https://docs.devin.ai/cli/extensibility/hooks/overview |
-| Cline | shipped · not installed on verify host | CLI `~/.cline/hooks/PreToolUse.sh`; `.clinerules/hooks/PreToolUse` with `--project` | allow = `{"cancel": false}`; deny = `{"cancel": true, "errorMessage"}` | https://docs.cline.bot/customization/clineignore · SDK: https://docs.cline.bot/sdk/plugins |
-| Gemini CLI | shipped · setup+launcher only (CLI auth blocked) | `~/.gemini/settings.json` `hooks.BeforeTool` | allow = empty; deny = `{"decision":"deny","reason"}` on exit 0 | https://geminicli.com/docs/hooks/ |
+| Codex | shipped · inactive until trusted (`--trust-codex-hooks` or `/hooks`); live-verified when trusted | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
 | GitHub Copilot (CLI / cloud agent) | shipped · **live-verified** (2026-12-04) | `~/.copilot/hooks/scope-guard.json` `preToolUse` | allow = empty; deny = `permissionDecision` deny, exit 2 | https://docs.github.com/en/copilot/reference/hooks-reference |
-| Kiro | shipped · not installed on verify host | `~/.kiro/hooks/scope-guard.json` (three `PreToolUse` hooks: `shell`, `read`, `write`) | allow = empty; deny = exit 2 + stderr reason | https://kiro.dev/docs/hooks/ |
 
-All five E1 adapters (**D060**) share one launcher shim (`~/.scope/hooks/run_<agent>_guard`
-through `hook_runner`), integrity hashing, backup/rollback and allow-only
-uninstall stubs. Allow is never an explicit "allow" decision, so the agent's own
-permission prompts still run (D031); Cline is the exception because its wire has
-no empty-allow form.
+**Cursor IDE editor buffers are not guarded** — Cursor has no pre-write hook for
+arbitrary buffer edits. Only hooked tool calls are in scope (see notes below).
+
+## Experimental / untested (shipped adapters, no live verify host)
+
+These adapters install and wire hooks, but coverage stays
+`CONFIGURED_UNVERIFIED` until a live session is recorded. Do not market them as
+verified.
+
+| Agent | Status | Mechanism | Allow / deny wire | Official docs |
+| --- | --- | --- | --- | --- |
+| Devin Local | shipped · **experimental** · not installed on verify host | `~/.config/devin/config.json` `hooks.PreToolUse`; `.devin/hooks.v1.json` with `--project` | allow = empty; deny = exit 2 + `{"decision":"block"}` | https://docs.devin.ai/cli/extensibility/hooks/overview |
+| Cline | shipped · **experimental** · not installed on verify host | CLI `~/.cline/hooks/PreToolUse.sh`; `.clinerules/hooks/PreToolUse` with `--project` | allow = `{"cancel": false}`; deny = `{"cancel": true, "errorMessage"}` | https://docs.cline.bot/customization/clineignore · SDK: https://docs.cline.bot/sdk/plugins |
+| Gemini CLI | shipped · **experimental** · setup+launcher only (CLI auth blocked) | `~/.gemini/settings.json` `hooks.BeforeTool` | allow = empty; deny = `{"decision":"deny","reason"}` on exit 0 | https://geminicli.com/docs/hooks/ |
+| Kiro | shipped · **experimental** · not installed on verify host | `~/.kiro/hooks/scope-guard.json` (three `PreToolUse` hooks: `shell`, `read`, `write`) | allow = empty; deny = exit 2 + stderr reason | https://kiro.dev/docs/hooks/ |
+
+Verified and experimental shipped adapters share one launcher shim
+(`~/.scope/hooks/run_<agent>_guard` through `hook_runner`), integrity hashing,
+backup/rollback and allow-only uninstall stubs (**D060**). Allow is never an
+explicit "allow" decision, so the agent's own permission prompts still run
+(D031); Cline is the exception because its wire has no empty-allow form.
 
 ### Agent notes
 
