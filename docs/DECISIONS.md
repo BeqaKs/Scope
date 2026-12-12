@@ -487,9 +487,13 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** `scope init` is a wizard: welcome + env checks, agent multiselect, policy preset, Codex trust consent (D082), optional ScopeBar login item, **review before any write**, spinners while applying, summary with undo steps. `--yes` / `--non-interactive` skip prompts; no TTY requires those flags. Renders live under `docs/design/cli/real/wizard_*`.
 - **Date:** 2026-12-11
 
+## D084 — Unicode lookalike / homoglyph folding before match
+
+- **Context:** Phase A `path.unicode_homoglyph` xfail: Cyrillic `ѕ` in `~/.ѕsh` bypassed Latin-only sensitive-path regexes. Fullwidth, zero-width, and bidi overrides have the same shape.
+- **Decision:** Before sensitive-path / marker / custom-rule scans, fold command and path text with NFKC, strip zero-width + bidi controls, and map a curated Cyrillic/Greek confusable table onto Latin. Deny when the folded form matches protected markers the same way as the real path. ASCII-only inputs stay on a fast path. Still not a shell AST.
+
 ## D086 — False-positive / true-positive policy corpus
 
 - **Context:** Launch needs a durable regression gate that ordinary developer workflows are not blocked, alongside a matching true-positive set so allow-rules cannot silently widen.
 - **Decision:** Ship `tests/corpus/false_positives.yaml` (≥150 allow cases: git/npm/pnpm/yarn/pip/uv/brew/docker CLI, `rm -rf` of build dirs, `.env.example` edits, `sed -i` on sources, etc.) and `tests/corpus/true_positives.yaml` (deny cases). `tests/test_fp_tp_corpus.py` calls `decide()` under fake HOME; CI fails on any FP or missed TP. Keep redteam adapter corpus separate for hook_runner coverage.
-- **Date:** 2026-12-12
 

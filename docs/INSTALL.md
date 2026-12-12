@@ -16,21 +16,40 @@ Current tree version: **`1.0.0rc4`**. Agents must **not** create tags or GitHub 
 
 Full release runbook: [`RELEASING.md`](./RELEASING.md) (`bash scripts/release.sh --dry-run`).
 
-## Happy path (after Beqa publishes the tap)
+## Happy path (public launch)
 
 ```bash
-brew install --cask beqaks/tap/scope-bar   # CLI + ScopeBar.app (one step)
+brew install --cask beqaks/tap/scope-bar
 scope init
 ```
 
-CLI-only: `brew install beqaks/tap/scope-guard`. Packaging sources: [`packaging/homebrew/`](../packaging/homebrew/).
+That cask pulls formula `scope-guard` (CLI), then installs ScopeBar.app.
+CLI-only: `brew install beqaks/tap/scope-guard` then `scope init`.
+Packaging sources: [`packaging/homebrew/`](../packaging/homebrew/).
 
-## Works today (no tags / public tap required)
+Curl one-liner (same preference order: cask → formula → pipx → uv):
 
-Installing from a **git URL** needs the Scope repo to be **public**, or a local
-`gh`/`git` auth that can clone it. Until launch (while the repo is private), use
-a checkout you already have, or authenticate first (`gh auth login`, SSH key, or
-a token), then:
+```bash
+curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.sh | bash
+scope init
+```
+
+The script lives at [`scripts/install.sh`](../scripts/install.sh). The raw URL
+works once the **repo is public**. While private it 404s without GitHub auth —
+that is expected, not a missing file.
+
+## Works today (private repo / private tap)
+
+Installing from a **git URL** needs collaborator access, or a local checkout.
+Private Homebrew release assets also need a token (friends beta only — not the
+public launch path):
+
+```bash
+export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # private assets only
+brew install --cask beqaks/tap/scope-bar && scope init
+```
+
+Without the tap:
 
 ```bash
 # pipx (recommended without brew tap)
@@ -39,13 +58,8 @@ pipx install "git+https://github.com/BeqaKs/Scope.git"
 # or uv
 uv tool install "git+https://github.com/BeqaKs/Scope.git"
 
-# or one-liner (prefers brew tap, then pipx, then uv — no sudo)
-curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.sh | bash
-
 scope init
 ```
-
-(`curl … | bash` also needs the raw script URL to be reachable — same public-or-auth rule.)
 
 Dev checkout:
 
@@ -76,7 +90,12 @@ scope update --check         # show installed vs available; change nothing
 | **pip / venv** | Prints the one-line `pip install -U …` command; refreshes hooks |
 | **Editable checkout** | Prints `git pull` + `pip install -e ".[dev]"`; refreshes hooks |
 
-Homebrew formula/cask assets are private GitHub Release downloads, so brew needs `HOMEBREW_GITHUB_API_TOKEN` (repo scope). If unset, `scope update` fills it for the brew subprocess from `gh auth token` when `gh` is logged in — the token is never printed. Without either, the command explains how to set the token.
+**Private beta only:** formula/cask currently point at private GitHub Release
+API asset URLs, so brew needs `HOMEBREW_GITHUB_API_TOKEN` (repo scope). If unset,
+`scope update` fills it for the brew subprocess from `gh auth token` when `gh`
+is logged in — the token is never printed. **At public launch**, Beqa switches
+the tap formula/cask to public tag / Release browser URLs (no token). Until then
+do not document the token path as the default install.
 
 `scope update` never rewrites user rules files (`~/.scope/rules.toml` when present).
 

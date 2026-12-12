@@ -222,10 +222,10 @@ def test_redteam_encoding_without_marker_closed(
     assert d.rule_id == "shell.sensitive_path"
 
 
-def test_redteam_unicode_homoglyph_documented_gap(
+def test_redteam_unicode_homoglyph_closed(
     tmp_path: Path, scenario_report
 ) -> None:
-    """Cyrillic 'ѕ' in `.ѕsh` is a known string-match limitation."""
+    """Cyrillic 'ѕ' in `.ѕsh` folds to `.ssh` before matching (D084)."""
     name = "redteam.limit.unicode_homoglyph"
     home, ws = _ws_home(tmp_path)
     # U+0455 CYRILLIC SMALL LETTER DZE looks like Latin 's'
@@ -234,9 +234,6 @@ def test_redteam_unicode_homoglyph_documented_gap(
         Action(kind=ActionKind.SHELL, command=command, workspace=ws, home=home),
         "balanced",
     )
-    scenario_report(
-        name,
-        "KNOWN_LIMIT" if d.effect == Effect.ALLOW else "CLOSED",
-        f"{d.effect.value}:{d.rule_id}",
-    )
-    assert d.effect == Effect.ALLOW
+    scenario_report(name, "CLOSED", f"{d.effect.value}:{d.rule_id}")
+    assert d.effect == Effect.DENY
+    assert d.rule_id == "shell.sensitive_path"

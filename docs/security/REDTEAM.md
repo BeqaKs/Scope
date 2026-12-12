@@ -37,6 +37,7 @@ no live agent sessions on the owner machine. Complements
 - Symlink escape on FS read/write (resolve into protected)
 - Hardlink alias FS read/write and shell `cat` of the workspace alias
 - Obfuscated pipe-to-shell / `base64 \| bash` (`shell.obfuscated_exec`)
+- Unicode lookalike paths (Cyrillic/Greek/fullwidth/ZW/bidi) fold before match (D084)
 - Benign commands still ALLOW (`echo`, `ls`, `pytest`, `git status`, `tar -C /tmp`)
 
 ## Known limitations (do not overclaim)
@@ -44,7 +45,6 @@ no live agent sessions on the owner machine. Complements
 | Gap | Why it remains | Mitigation elsewhere |
 | --- | --- | --- |
 | Hex/`printf`/`xxd`/`chr()`-built paths with **no** sensitive substring in the command text | Hook policy is string/token based; no shell AST or runtime expansion. **Live-confirmed 2026-12-04** on Beqa Mac: Claude `bypassPermissions` wrote `~/.cursor/hooks.json` via `chr(46)+"cursor"` | **D065:** Scope-owned hook files are **0444** after apply (OS denies write without `chmod`); OS wrap (Seatbelt/Landlock) when enabled; MCP proxy design (D058) |
-| Unicode homoglyphs (e.g. Cyrillic `ѕ` in `~/.ѕsh`) without `id_rsa` / other markers | Regex matches Latin path components | Preflight / doctor cannot invent the real path; document for users |
 | Env-only indirection where the expanded path never appears in argv text | Same AST gap | Prefer OS sandbox for high-assurance profiles |
 | Provider skips hooks / YOLO / Disable Hooks UI | Out of Scope control plane | Doctor + status honesty; D051 stubs never brick the agent |
 | MCP stdio helpers that never hit PreToolUse | Hooks cannot see them | Optional MCP proxy (`SCOPE_MCP_PROXY=1`, design D058) |
@@ -53,7 +53,7 @@ no live agent sessions on the owner machine. Complements
 | Full interactive shell semantics (aliases, functions, `eval` of decoded blobs without markers) | No embedded shell | Destructive/obfuscation regex catches common shapes only |
 
 Tests that intentionally document a gap assert **ALLOW** today and are labeled
-`KNOWN_LIMIT` in the scenario report (`unicode_homoglyph`; `hex_printf` closed in D078).
+`KNOWN_LIMIT` cases that remain are alias/function invoke-only; `hex_printf` closed in D078; `unicode_homoglyph` closed in D084.
 
 ## What this does **not** prove
 
