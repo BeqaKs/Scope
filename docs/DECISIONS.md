@@ -486,3 +486,10 @@ Format: short ADR-style entries. Append-only.
 - **Context:** First-run `scope init` was a flat Y/n loop that wrote hooks before the user saw a full plan. OpenClaw's onboard flow (welcome → detect → choose → review → apply) is the right shape, but Scope needs a much smaller local-only variant.
 - **Decision:** `scope init` is a wizard: welcome + env checks, agent multiselect, policy preset, Codex trust consent (D082), optional ScopeBar login item, **review before any write**, spinners while applying, summary with undo steps. `--yes` / `--non-interactive` skip prompts; no TTY requires those flags. Renders live under `docs/design/cli/real/wizard_*`.
 - **Date:** 2026-12-11
+
+## D084 — Unicode lookalike / homoglyph folding before match
+
+- **Context:** Phase A `path.unicode_homoglyph` xfail: Cyrillic `ѕ` in `~/.ѕsh` bypassed Latin-only sensitive-path regexes. Fullwidth, zero-width, and bidi overrides have the same shape.
+- **Decision:** Before sensitive-path / marker / custom-rule scans, fold command and path text with NFKC, strip zero-width + bidi controls, and map a curated Cyrillic/Greek confusable table onto Latin. Deny when the folded form matches protected markers the same way as the real path. ASCII-only inputs stay on a fast path. Still not a shell AST.
+- **Date:** 2026-12-12
+
