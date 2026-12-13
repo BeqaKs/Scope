@@ -96,19 +96,15 @@ Custom folders: [`docs/RULES.md`](docs/RULES.md) (`~/.scope/rules.toml` + repo `
 
 ## Screenshots
 
-**TODO — real Terminal / ScopeBar captures before public launch.**
+Live captures from a Mac install (`screencapture`, Dec 2026). Design renders
+under [`docs/design/cli/real/`](docs/design/cli/real/) remain mock composites —
+prefer these product PNGs.
 
-Until then, do not treat the design renders under
-[`docs/design/cli/real/`](docs/design/cli/real/) as product screenshots — they are
-SVG/PNG mock composites from the CLI renderers (fake `$HOME`), not Mac Terminal
-recordings. Watch placeholder:
-[`docs/images/scope-watch-placeholder.md`](docs/images/scope-watch-placeholder.md).
-
-Text-style CLI sample (headless, fake HOME):
+| ScopeBar menu | Blocked activity | Install wizard |
+| --- | --- | --- |
+| ![ScopeBar menu](docs/images/scopebar-menu.png) | ![scope activity --blocked](docs/images/scope-activity-blocked.png) | ![scope init](docs/images/scope-init-wizard.png) |
 
 ```text
-# TODO: replace with asciinema / script(1) capture of:
-#   scope status && scope doctor
 $ scope --version
 scope-guard 1.0.0rc4
 ```

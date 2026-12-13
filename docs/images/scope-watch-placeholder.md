@@ -1,10 +1,11 @@
-# TODO: `scope watch` screenshot
+# `scope watch` screenshot
 
-Replace this file with a real Terminal / iTerm capture (`scope-watch.png`) of
-`scope watch` at ~80×24 after review — do not invent a UI screenshot.
+Product screenshots for ScopeBar, `scope activity --blocked`, and `scope init`
+live next to this file:
 
-Until then, the design composites under
-[`docs/design/cli/real/`](../design/cli/real/) (`watch_*.png`) are **not**
-product screenshots.
+- [`scopebar-menu.png`](scopebar-menu.png) — ScopeBar menu-bar popover
+- [`scope-activity-blocked.png`](scope-activity-blocked.png) — Terminal WATCH LOG
+- [`scope-init-wizard.png`](scope-init-wizard.png) — install wizard welcome
 
-Optional later: `assets/knight/demo.gif` for the idle → shield → severe loop.
+A dedicated `scope watch` live capture is still optional; the activity feed
+above covers the same blocked-event surface.

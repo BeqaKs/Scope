@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Docs
+- **Real Mac screenshots:** README embeds live `screencapture` PNGs for the
+  ScopeBar menu, `scope activity --blocked`, and `scope init` wizard
+  (`docs/images/`).
+
 ### Fixed
 - **Coalesced block notifications (D088):** ScopeBar posts one replaceable
   high/severe alert with a running count (stable notification id + menu-bar
