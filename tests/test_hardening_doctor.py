@@ -25,6 +25,8 @@ def test_doctor_json_includes_hardening_checks(fake_home: Path) -> None:
     assert "tamper_integrity" in names
     assert "scope_permissions" in names
     assert "hook_python_missing" in names
+    assert "leftover_path_guard" in names
+    assert "launcher_not_noop" in names
     assert "scopebar" in names
     assert "running_agent_caveat" in names
     assert "ok" in payload

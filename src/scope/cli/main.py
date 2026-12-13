@@ -319,6 +319,10 @@ def setup_cmd(
 
     for result in results:
         _echo_apply_result(result, wrap_shell=wrap_shell, rebuild_runtime=rebuild_runtime)
+    from scope.hardening.leftover_guard import cleanup_leftovers_and_report
+
+    for note in cleanup_leftovers_and_report(paths):
+        typer.echo(f"  · {note}")
     typer.echo("Next: scope status && scope verify && scope doctor")
     typer.secho(
         "Note: hooks call the policy engine (fail-closed). "
@@ -613,6 +617,11 @@ def uninstall_cmd(
             "ScopeBar.app was not deleted "
             "(only brew uninstall --cask scope-bar removes a brew-managed app)."
         )
+
+    from scope.hardening.leftover_guard import cleanup_leftovers_and_report
+
+    for note in cleanup_leftovers_and_report(paths):
+        typer.echo(f"  · {note}")
 
     method = stamp.method if stamp else "unknown"
     for line in brew_uninstall_hints(method=method):
