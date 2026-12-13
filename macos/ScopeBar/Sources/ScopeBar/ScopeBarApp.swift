@@ -21,7 +21,7 @@ struct ScopeBarApp: App {
         MenuBarExtra {
             PopoverView(model: model)
         } label: {
-            KnightIconView(presentation: model.knight)
+            KnightIconView(presentation: model.knight, badgeCount: model.unacknowledgedBlocks)
                 .onAppear {
                     // Label appears at launch — start data loop even before popover opens.
                     AppBootstrap.shared.model = model

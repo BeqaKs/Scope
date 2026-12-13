@@ -175,6 +175,7 @@ public enum EventHumanizer {
         case "cursor": return "Cursor"
         case "claude", "claude_code", "claude-code": return "Claude Code"
         case "codex": return "Codex"
+        case "copilot", "github_copilot", "github-copilot": return "Copilot"
         case "": return "Unknown agent"
         default: return sentenceCase(adapter ?? "")
         }

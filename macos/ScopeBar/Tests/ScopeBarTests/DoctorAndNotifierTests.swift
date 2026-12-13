@@ -32,7 +32,7 @@ final class DoctorAndNotifierTests: XCTestCase {
         XCTAssertEqual(KnightStateMapper.baseMood(doctor: snap, cliMissing: false), .idle)
     }
 
-    // MARK: notifier fallback
+    // MARK: notifier coalescing / fallback
 
     private final class Recorder: @unchecked Sendable {
         private let lock = NSLock()
@@ -41,8 +41,20 @@ final class DoctorAndNotifierTests: XCTestCase {
         var all: [[String]] { lock.lock(); defer { lock.unlock() }; return calls }
     }
 
-    private func high(_ adapter: String = "codex") -> ActivityEvent {
-        ActivityEvent(adapter: adapter, severity: .high, ruleId: "fs.protected", reason: "id_rsa", permission: "deny", blocked: true)
+    private func high(
+        adapter: String = "codex",
+        rule: String = "fs.protected",
+        reason: String = "id_rsa"
+    ) -> ActivityEvent {
+        ActivityEvent(
+            adapter: adapter,
+            severity: .high,
+            ruleId: rule,
+            reason: reason,
+            path: reason,
+            permission: "deny",
+            blocked: true
+        )
     }
 
     func testFallbackPostsHighAndRespectsPause() {
@@ -54,11 +66,35 @@ final class DoctorAndNotifierTests: XCTestCase {
         notifier.setPaused(false)
         notifier.consider(high())
         XCTAssertEqual(rec.all.count, 1)
-        // Rate limit: same adapter+severity within 120s.
-        notifier.consider(high())
+        XCTAssertEqual(notifier.coalesceState.count, 1)
+    }
+
+    func testFallbackCoalescesRetriesAndSurfacesNewAgent() {
+        let rec = Recorder()
+        let notifier = AlertNotifier(forceFallback: true) { rec.add($0) }
+        let t0 = Date(timeIntervalSince1970: 5_000)
+        notifier.consider(high(reason: "id_rsa"), now: t0)
+        // Identical retry inside dedupe window — no second banner, count stays 1.
+        notifier.consider(high(reason: "id_rsa"), now: t0.addingTimeInterval(0.5))
         XCTAssertEqual(rec.all.count, 1)
-        // Different adapter is separate.
-        notifier.consider(high("claude_code"))
+        XCTAssertEqual(notifier.coalesceState.count, 1)
+
+        // New agent: count bumps and fallback posts immediately.
+        notifier.consider(high(adapter: "claude_code", reason: "id_rsa"), now: t0.addingTimeInterval(1))
+        XCTAssertEqual(rec.all.count, 2)
+        XCTAssertEqual(notifier.coalesceState.count, 2)
+        XCTAssertTrue(rec.all[1].joined(separator: " ").contains("Claude Code"))
+    }
+
+    func testAcknowledgeClearsCoalesceState() {
+        let rec = Recorder()
+        let notifier = AlertNotifier(forceFallback: true) { rec.add($0) }
+        notifier.consider(high())
+        XCTAssertEqual(notifier.coalesceState.count, 1)
+        notifier.acknowledge()
+        XCTAssertEqual(notifier.coalesceState.count, 0)
+        notifier.consider(high())
+        XCTAssertEqual(notifier.coalesceState.count, 1)
         XCTAssertEqual(rec.all.count, 2)
     }
 
@@ -75,8 +111,20 @@ final class DoctorAndNotifierTests: XCTestCase {
         XCTAssertEqual(args.suffix(2), ["B \\ \"x\"", "T \"q\""])
         XCTAssertTrue(args.joined(separator: " ").contains("sound name"))
         XCTAssertFalse(AlertNotifier.fallbackArguments(title: "t", body: "b", sound: false).joined().contains("sound name"))
-        let msg = AlertNotifier.message(for: ActivityEvent(adapter: "codex", severity: .severe, ruleId: "shell.destructive", reason: "rm -rf"))
+        let msg = AlertNotifier.message(for: ActivityEvent(
+            adapter: "codex",
+            severity: .severe,
+            ruleId: "shell.destructive",
+            reason: "rm -rf",
+            command: "rm -rf",
+            permission: "deny",
+            blocked: true
+        ))
         XCTAssertEqual(msg?.title, "Scope Guard — severe")
-        XCTAssertEqual(msg?.body, "codex: shell.destructive — rm -rf")
+        XCTAssertEqual(msg?.body, "Scope blocked 1 action; latest: rm -rf (Codex)")
+    }
+
+    func testUsesStableNotificationIdentifier() {
+        XCTAssertEqual(BlockAlertCoalescer.stableNotificationId, "com.beqaks.scope.guard.blocked")
     }
 }
