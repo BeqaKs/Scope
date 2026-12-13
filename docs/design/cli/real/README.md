@@ -1,9 +1,9 @@
 # CLI design renders (not product screenshots)
 
-**TODO before public launch:** replace README embeds with real Terminal /
-ScopeBar captures (or asciinema). Files here are SVG/PNG composites from the
-live `scope.ui` renderers against a fake `$HOME` — useful for design review,
-not marketing screenshots.
+Product screenshots for README live under [`docs/images/`](../../../images/)
+(`scopebar-menu.png`, `scope-activity-blocked.png`, `scope-init-wizard.png`).
+Files here are SVG/PNG composites from the live `scope.ui` renderers against a
+fake `$HOME` — useful for design review, not marketing screenshots.
 
 | Scene | 80 cols | 100 cols | 120 cols | 140 cols |
 | --- | --- | --- | --- | --- |
