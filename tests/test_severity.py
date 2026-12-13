@@ -58,6 +58,7 @@ def test_rule_deny_mapping_table() -> None:
         "shell.sensitive_marker": Severity.HIGH,
         "os.sandbox_deny": Severity.HIGH,
         "net.default_deny": Severity.HIGH,
+        "shell.secret_read": Severity.SEVERE,
         "shell.destructive": Severity.SEVERE,
         "shell.obfuscated_exec": Severity.SEVERE,
     }

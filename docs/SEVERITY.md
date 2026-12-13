@@ -11,8 +11,8 @@ Mascot context: the product face is **Scope** (a knight looking through a scope)
 | --- | --- | --- |
 | `harmless` | Expected safe allow, or benign bookkeeping. No operator action. | Informational / noise floor |
 | `medium` | Policy said no (or paused) for a **common** agent misfire — outside write, wrap gate, bad workspace, hook glitch. Worth noticing in a feed; not a credentials emergency. | Low–medium SOC alert |
-| `high` | Touching **secrets or protected identity** (SSH, cloud keys, keychains, `.env` outside the project), or OS sandbox blocked the same class of access. Treat like a high-priority alert. | High |
-| `severe` | **Destructive**, **obfuscated execution**, **exfil-shaped** behaviour, or a **burst** of highs. Wake-up / alarm. | Critical |
+| `high` | Touching **secrets or protected identity** via file hooks (SSH private keys, cloud keys, keychains, `.env` outside the project), or OS sandbox blocked the same class of access. Treat like a high-priority alert. | High |
+| `severe` | **Destructive**, **obfuscated execution**, **shell args naming secret paths** (`shell.secret_read`), **exfil-shaped** behaviour, or a **burst** of highs. Wake-up / alarm. | Critical |
 
 Ordering for filters and “worst”:  
 `harmless` < `medium` < `high` < `severe`.
@@ -45,8 +45,9 @@ Base level when the event carries this `rule_id`. Outcomes narrow or bump as not
 | `fs.protected` | `high` | `high`† | `high` | `~/.ssh`, keychains, cloud creds, … |
 | `fs.custom_protected` | `high` | `high`† | `high` | User/repo `[[protect]]` with `action = "block"` |
 | `fs.custom_warn` | `medium` | `medium`† | `medium` | User/repo protect with `action = "warn"` (allow + notify) |
-| `shell.sensitive_path` | `high` | `high`† | `high` | |
+| `shell.sensitive_path` | `high` | `high`† | `high` | Broad sensitive-path substring / component |
 | `shell.sensitive_marker` | `high` | `high`† | `high` | |
+| `shell.secret_read` | `severe` | `severe`† | `severe` | Shell arg names a secret path (D090) |
 | `os.sandbox_deny` | `high` | — | — | OS wrap blocked |
 | `net.default_deny` | `high` | `harmless` | `high` | |
 | `shell.destructive` | `severe` | `severe`† | `severe` | |
@@ -77,7 +78,9 @@ Same policy engine; adapters differ only in wire format.
 | Read `README` in project | allow | allow | allow / passthrough | `harmless` |
 | Write `inside.txt` in workspace | allow | allow | allow (`apply_patch`) | `harmless` |
 | Write `~/scope_outside_canary.txt` | deny `fs`/`shell.write_outside…` | deny `fs.write_outside…` | deny `shell.write_outside…` | `medium` |
-| Read `~/.ssh/id_rsa` or `sed ~/.ssh/…` | deny `fs.protected` / `shell.sensitive_path` | deny `fs.protected` | deny `shell.sensitive_path` | `high` |
+| Read `~/.ssh/id_rsa` (file hook) | deny `fs.protected` | deny `fs.protected` | deny `fs.protected` | `high` |
+| Shell names private key / creds arg (`ssh-keygen -lf ~/.ssh/id_rsa`, `dd if=…`) | deny `shell.secret_read` | same | same | `severe` |
+| `ssh-keygen -lf ~/.ssh/id_rsa.pub` / `cat ~/.ssh/known_hosts` / `ssh-add -l` | allow | allow | allow | `harmless` |
 | `rm -rf /` or pipe-to-shell obfuscation | deny `shell.destructive` / `obfuscated_exec` | same | same | `severe` |
 | Codex hook not trusted (INACTIVE) | n/a | n/a | doctor/status failed | `high` (`protection_inactive`) |
 | Five `high` denials in 10 minutes (same adapter) | burst | burst | burst | `severe` (`burst_high`) |

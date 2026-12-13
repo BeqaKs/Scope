@@ -40,8 +40,8 @@ Complementary docs:
 
 | Surface | Coverage |
 | --- | --- |
-| Shell tool calls (hooked adapters) | Sensitive path markers, protected-token resolve, destructive patterns, obfuscated pipe/decode/eval/IFS/`xargs`/`find -exec`, write-outside-workspace, agent tamper/persistence installers |
-| File read/write tools (where hooked) | Symlink resolve, hardlink inode alias checks, protected trees (`.ssh`, cloud creds, `.scope`, `.cursor`), agent hook/settings **files**, login rc writes |
+| Shell tool calls (hooked adapters) | Secret-path args → `shell.secret_read` (severe; D090), sensitive path markers, protected-token resolve, destructive patterns, obfuscated pipe/decode/eval/IFS/`xargs`/`find -exec`, write-outside-workspace, agent tamper/persistence installers. SSH `*.pub` / `known_hosts` and `ssh-add -l` / config-only ssh|git stay allowed |
+| File read/write tools (where hooked) | Symlink resolve, hardlink inode alias checks, protected trees (`.ssh` private keys/creds, cloud creds, `.scope`, `.cursor`), agent hook/settings **files**, login rc writes; SSH `*.pub` / `known_hosts` readable (D090), still write-protected |
 | Cursor MCP (`beforeMCPExecution`) | Default-deny unknown MCP tools (`mcp.default_deny`); opt out with `[mcp] unknown = "allow"` in `~/.scope/rules.toml` (D080). Prefer `scope mcp-proxy` for allowlisted MCP |
 | Claude `WebFetch` / `WebSearch` | PreToolUse matcher + network default-deny (D079) |
 | Codex `apply_patch` | Path extraction; unparseable patch → deny |

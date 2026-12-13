@@ -63,7 +63,9 @@ explicit "allow" decision, so the agent's own permission prompts still run
   wire (`permissionDecision=deny`, exit 2) and honored by the CLI. Unprotected
   `/tmp` junk `rm -rf` stays `default.allow` (destructive pattern is only
   `rm -rf /|~|$HOME`). PreToolUse status row is `ENFORCED_VERIFIED` when the
-  Scope hook is present (D066).
+  Scope hook is present (D066). **D090:** shell args naming secret paths
+  (e.g. `ssh-keygen -lf ~/.ssh/id_rsa`) deny as severe `shell.secret_read`
+  even when cwd is HOME; `*.pub` / `known_hosts` / `ssh-add -l` stay allowed.
 - **Cursor / Claude Code.** Live-verified (Cursor Agent CLI + Claude Code CLI
   allow/deny; Claude also exercised D065 OS 0444 against obfuscated writes).
 - **Cursor IDE buffer gap (D081/D087).** Cursor docs

@@ -32,6 +32,8 @@ no live agent sessions on the owner machine. Complements
 
 ## Covered (regression suite)
 
+- Shell args naming secret paths → `shell.secret_read` (severe; D090), including
+  `ssh-keygen`/`dd if=`/`< file`/encoders; SSH `*.pub` / `known_hosts` allowed
 - Credential trees: `.ssh`, `.aws`, `.gnupg`, cloud CLI configs, `.scope`, `.cursor`
 - Agent hook/settings files only (Claude/Codex + E1 adapters) via shell absolute paths
 - Symlink escape on FS read/write (resolve into protected)

@@ -191,6 +191,7 @@ def register(app: typer.Typer) -> None:
                 "fs.env_outside_workspace",
                 "shell.sensitive_path",
                 "shell.sensitive_marker",
+                "shell.secret_read",
             }:
                 console.print(
                     f"[bold]{path}[/bold] → built-in "

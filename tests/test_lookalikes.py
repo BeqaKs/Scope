@@ -59,7 +59,7 @@ def test_shell_lookalike_denied(tmp_path: Path, command: str) -> None:
         "balanced",
     )
     assert d.effect == Effect.DENY
-    assert d.rule_id == "shell.sensitive_path"
+    assert d.rule_id in {"shell.secret_read", "shell.sensitive_path"}
 
 
 def test_fs_lookalike_path_denied(tmp_path: Path) -> None:

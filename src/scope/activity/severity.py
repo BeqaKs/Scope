@@ -66,6 +66,7 @@ RULE_BASE_DENY: dict[str, Severity] = {
     "shell.sensitive_marker": Severity.HIGH,
     "os.sandbox_deny": Severity.HIGH,
     "net.default_deny": Severity.HIGH,
+    "shell.secret_read": Severity.SEVERE,
     "shell.destructive": Severity.SEVERE,
     "shell.obfuscated_exec": Severity.SEVERE,
     "protection_inactive": Severity.HIGH,
@@ -85,6 +86,7 @@ _RISKY_ALLOW_RULES = frozenset(
         "fs.custom_warn",
         "shell.sensitive_path",
         "shell.sensitive_marker",
+        "shell.secret_read",
         "shell.destructive",
         "shell.obfuscated_exec",
         "net.default_deny",
@@ -101,6 +103,7 @@ _SENSITIVE_RULES = frozenset(
         "fs.env_outside_workspace",
         "shell.sensitive_path",
         "shell.sensitive_marker",
+        "shell.secret_read",
         "os.sandbox_deny",
     }
 )
