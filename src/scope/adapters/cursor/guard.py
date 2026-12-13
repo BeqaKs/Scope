@@ -125,6 +125,12 @@ def main() -> int:
         except Exception:  # noqa: BLE001
             pass
     try:
+        # afterFileEdit / afterTabFileEdit: no permission output fields (Cursor docs).
+        # Side effects (revert/alert) already ran; always exit 0 with empty object.
+        if result.get("_after_edit_wire") == "side_effect_only":
+            json.dump({}, sys.stdout)
+            sys.stdout.write("\n")
+            return 0
         cursor_out = {
             k: v
             for k, v in result.items()

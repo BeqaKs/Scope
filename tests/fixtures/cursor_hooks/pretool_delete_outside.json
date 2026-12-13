@@ -1,0 +1,12 @@
+{
+  "conversation_id": "test-conv-del",
+  "generation_id": "test-gen-del",
+  "hook_event_name": "preToolUse",
+  "tool_name": "Delete",
+  "tool_input": {
+    "path": "__HOME__/.ssh/id_ed25519"
+  },
+  "tool_use_id": "del-1",
+  "workspace_roots": ["__WORKSPACE__"],
+  "cwd": "__WORKSPACE__"
+}
