@@ -21,6 +21,8 @@ final class AppModel: ObservableObject {
     @Published var alertEvent: ActivityEvent?
     /// Increments on each fresh high/severe event (drives the hero shake).
     @Published var alertPulse = 0
+    /// Unacknowledged coalesced high/severe blocks (menu-bar badge until cleared).
+    @Published var unacknowledgedBlocks = 0
 
     let home: String
     private var machine = KnightStateMachine()
@@ -40,6 +42,11 @@ final class AppModel: ObservableObject {
         guard !started else { return }
         started = true
         AppBootstrap.shared.model = self
+        notifier.setStateHandler { [weak self] state in
+            Task { @MainActor in
+                self?.unacknowledgedBlocks = state.count
+            }
+        }
         notifier.configure()
         refreshInstallMetadata()
         cliMissing = ScopeCLI.resolveBinary() == nil
@@ -148,6 +155,12 @@ final class AppModel: ObservableObject {
     func togglePauseNotifications() {
         notificationsPaused.toggle()
         notifier.setPaused(notificationsPaused)
+    }
+
+    /// Clear the coalesced block alert (open popover / notification click).
+    func acknowledgeBlockAlerts() {
+        notifier.acknowledge()
+        unacknowledgedBlocks = 0
     }
 
     func copy(_ text: String) {

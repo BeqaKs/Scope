@@ -507,3 +507,9 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** Ship `tests/corpus/false_positives.yaml` (≥150 allow cases: git/npm/pnpm/yarn/pip/uv/brew/docker CLI, `rm -rf` of build dirs, `.env.example` edits, `sed -i` on sources, etc.) and `tests/corpus/true_positives.yaml` (deny cases). `tests/test_fp_tp_corpus.py` calls `decide()` under fake HOME; CI fails on any FP or missed TP. Keep redteam adapter corpus separate for hook_runner coverage.
 - **Date:** 2026-12-12
 
+## D088 — Coalesce block notifications into one persistent alert
+
+- **Context:** One blocked action could produce 6–7 macOS banners. ScopeBar was the only poster (`AlertNotifier` via `UNUserNotificationCenter`, with `osascript display notification` fallback). Each high/severe `activity.jsonl` line called `consider` with a **new `UUID` notification id**, so banners stacked. Agent retries and multiple hook events (e.g. Cursor `beforeShellExecution` + related pre-tool) each append a log line; the old 120s rate limit keyed only by `adapter:severity` still allowed storms across severity upgrades and could not update a single alert with a running count. ActivityFollower offset-tail does **not** re-notify the same lines; the Python CLI does **not** post banners.
+- **Decision:** Coalesce high/severe blocks into **one** replaceable notification (`identifier = com.beqaks.scope.guard.blocked`) with copy like `Scope blocked N actions; latest: … (Agent)`. Dedupe identical adapter+rule+detail fingerprints within 3s (no count bump). Different rule or agent updates promptly. Menu-bar badge stays until the popover opens or the notification is clicked (`acknowledge`). osascript fallback cannot replace banners — throttle same-kind fallback posts to 30s; badge remains the persistent signal. Every block still appends to `activity.jsonl`. Pure logic lives in `scope.activity.block_notify` and Swift `BlockAlertCoalescer` (keep in sync).
+- **Date:** 2026-12-13
+
