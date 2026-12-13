@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from scope.core.lookalikes import normalize_for_match
 from scope.core.models import Action, ActionKind, Decision, Effect, EvidenceKind
 from scope.core.policy import (
     DESTRUCTIVE_RE,
@@ -25,7 +26,6 @@ from scope.core.policy import (
     TAMPER_SHELL_RE,
     decide,
 )
-from scope.core.lookalikes import normalize_for_match
 
 _PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"
