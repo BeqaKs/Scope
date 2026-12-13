@@ -89,6 +89,9 @@ def protection_snapshot(
 ) -> ProtectionSnapshot:
     checks = doctor(paths, workspace=workspace)
     by_name = _check_map(checks)
+    # Always emit every shipped adapter (registry order via FILE_HOOK_AGENT_KEYS)
+    # so ScopeBar / status --json cannot drift to a hardcoded three-agent subset.
+    # Missing integrity checks → status "missing" (not omitted).
     agents = [
         _agent_from_checks(
             "cursor",
@@ -110,14 +113,13 @@ def protection_snapshot(
         ),
     ]
     for adapter in FILE_HOOK_AGENT_KEYS:
-        if f"{adapter}_hooks_integrity" in by_name:
-            agents.append(
-                _agent_from_checks(
-                    adapter,
-                    integrity_name=f"{adapter}_hooks_integrity",
-                    trust_name=None,
-                    checks=by_name,
-                )
+        agents.append(
+            _agent_from_checks(
+                adapter,
+                integrity_name=f"{adapter}_hooks_integrity",
+                trust_name=None,
+                checks=by_name,
             )
+        )
     any_inactive = any(a.status in {"inactive", "failed"} for a in agents)
     return ProtectionSnapshot(agents=agents, any_inactive=any_inactive, checks=checks)

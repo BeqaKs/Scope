@@ -61,3 +61,28 @@ def test_doctor_payload_and_cli_json(fake_home: Path) -> None:
     if not parsed.get("ok"):
         assert parsed["failed_count"] == len(parsed["errors"])
         assert result.exit_code == 1
+
+
+def test_doctor_agents_list_every_shipped_adapter(fake_home: Path) -> None:
+    """ScopeBar reads doctor --json agents; omit nothing from the registry set."""
+    from scope.adapters.base import AdapterId
+    from scope.watch.protection import FILE_HOOK_AGENT_KEYS, protection_snapshot
+
+    paths = scope_paths()
+    paths.ensure()
+    snap = protection_snapshot(paths)
+    adapters = [a.adapter for a in snap.agents]
+    # Core trio + every file-hook adapter (even when missing / not installed).
+    expected = ["cursor", "claude", "codex", *FILE_HOOK_AGENT_KEYS]
+    assert adapters == expected
+    assert len(adapters) == 3 + len(FILE_HOOK_AGENT_KEYS)
+    # Registry ships the same set (claude_code ↔ doctor key "claude").
+    shipped = {a.value for a in AdapterId}
+    doctor_keys = set(adapters) - {"claude"} | {"claude_code"}
+    assert doctor_keys == shipped
+    # Uninstalled → missing, not dropped (prevents ScopeBar hardcoding a subset).
+    assert all(a.status in {"ok", "inactive", "missing", "failed"} for a in snap.agents)
+    assert any(a.status == "missing" for a in snap.agents)
+
+    payload = doctor_payload(paths)
+    assert [a["adapter"] for a in payload["agents"]] == expected

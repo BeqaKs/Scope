@@ -80,7 +80,11 @@ final class HumanizerTests: XCTestCase {
     func testAgentNamesAndFixNotes() {
         XCTAssertEqual(EventHumanizer.agentName("claude"), "Claude Code")
         XCTAssertEqual(EventHumanizer.agentName("claude_code"), "Claude Code")
+        XCTAssertEqual(EventHumanizer.agentName("copilot"), "GitHub Copilot")
+        XCTAssertEqual(EventHumanizer.agentName("gemini_cli"), "Gemini CLI")
+        XCTAssertEqual(EventHumanizer.agentName("devin"), "Devin Local")
         XCTAssertEqual(EventHumanizer.agentKey("claude"), "claude_code")
+        XCTAssertEqual(EventHumanizer.agentKey("gemini"), "gemini_cli")
         XCTAssertNil(EventHumanizer.fixNote(for: AgentStatus(adapter: "cursor", status: "ok")))
         XCTAssertEqual(EventHumanizer.fixNote(for: AgentStatus(adapter: "claude", status: "missing")),
                        "Claude Code has no hook. Run scope init")
@@ -89,6 +93,26 @@ final class HumanizerTests: XCTestCase {
                        "Claude Code has no hook. Run scope init")
         XCTAssertTrue(EventHumanizer.fixNote(for: AgentStatus(adapter: "codex", status: "inactive",
                                                               detail: "INACTIVE: untrusted"))!.contains("/hooks"))
+    }
+
+    func testAgentRowsFollowDoctorJSONNotHardcodedTrio() {
+        let doctor = DoctorSnapshot(ok: true, agents: [
+            AgentStatus(adapter: "cursor", status: "ok"),
+            AgentStatus(adapter: "claude", status: "ok"),
+            AgentStatus(adapter: "codex", status: "ok"),
+            AgentStatus(adapter: "devin", status: "ok"),
+            AgentStatus(adapter: "cline", status: "missing"),
+            AgentStatus(adapter: "gemini_cli", status: "ok"),
+            AgentStatus(adapter: "copilot", status: "ok"),
+            AgentStatus(adapter: "kiro", status: "failed", detail: "hook missing"),
+            // Duplicate canonical key (doctor "claude" + log-style "claude_code") collapses.
+            AgentStatus(adapter: "claude_code", status: "ok"),
+        ])
+        let rows = HeroStatus.agentRows(from: doctor)
+        XCTAssertEqual(rows.map(\.adapter), [
+            "cursor", "claude", "codex", "devin", "cline", "gemini_cli", "copilot", "kiro",
+        ])
+        XCTAssertEqual(rows.count, 8)
     }
 
     func testHeroStatusStates() {

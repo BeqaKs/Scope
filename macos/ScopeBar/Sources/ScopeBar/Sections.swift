@@ -79,9 +79,11 @@ struct SeverityTile: View {
 struct AgentPills: View {
     @ObservedObject var model: AppModel
 
+    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 8, alignment: .leading)]
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                 ForEach(model.agentRows, id: \.adapter) { agent in
                     HStack(spacing: 6) {
                         Rectangle().fill(color(agent.status)).frame(width: 6, height: 6)
@@ -91,12 +93,11 @@ struct AgentPills: View {
                             .lineLimit(1)
                     }
                     .padding(.horizontal, 10)
-                    .frame(height: 24)
+                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                     .background(Capsule().fill(Color.white.opacity(0.05)))
                     .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
                     .help(agent.detail.isEmpty ? agent.status : agent.detail)
                 }
-                Spacer(minLength: 0)
             }
             ForEach(model.agentNotes, id: \.adapter) { agent in
                 if let note = EventHumanizer.fixNote(for: agent) {

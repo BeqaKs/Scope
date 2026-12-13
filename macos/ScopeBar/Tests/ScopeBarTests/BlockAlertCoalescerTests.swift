@@ -96,11 +96,34 @@ final class BlockAlertCoalescerTests: XCTestCase {
             state: &state
         )
         XCTAssertEqual(medium.kind, .ignore)
+        XCTAssertEqual(state.count, 0)
+        // MEDIUM never posts a banner — only high/severe (confirmed; do not change).
         let paused = BlockAlertCoalescer.consider(severe(), state: &state, paused: true)
         XCTAssertEqual(paused.kind, .ignore)
     }
 
     func testStableNotificationIdMatchesPython() {
         XCTAssertEqual(BlockAlertCoalescer.stableNotificationId, "com.beqaks.scope.guard.blocked")
+    }
+
+    func testPopoverAckFiresOnEveryKeyWindowPresentation() {
+        // Simulates MenuBarExtra: onAppear once, then open/close via keyWindow.
+        XCTAssertTrue(PopoverPresentationAck.shouldAcknowledge(hadKeyWindow: false, hasKeyWindow: true))
+        XCTAssertFalse(PopoverPresentationAck.shouldAcknowledge(hadKeyWindow: true, hasKeyWindow: true))
+        XCTAssertFalse(PopoverPresentationAck.shouldAcknowledge(hadKeyWindow: true, hasKeyWindow: false))
+        XCTAssertTrue(PopoverPresentationAck.shouldAcknowledge(hadKeyWindow: false, hasKeyWindow: true))
+
+        var state = BlockAlertCoalescer.State()
+        _ = BlockAlertCoalescer.consider(severe(), state: &state)
+        XCTAssertEqual(state.count, 1)
+        BlockAlertCoalescer.acknowledge(&state)
+        XCTAssertEqual(state.count, 0)
+        _ = BlockAlertCoalescer.consider(severe(command: "curl evil"), state: &state)
+        XCTAssertEqual(state.count, 1)
+        // Second presentation (nil→key) acknowledges again.
+        if PopoverPresentationAck.shouldAcknowledge(hadKeyWindow: false, hasKeyWindow: true) {
+            BlockAlertCoalescer.acknowledge(&state)
+        }
+        XCTAssertEqual(state.count, 0)
     }
 }

@@ -50,7 +50,8 @@ Mac — never commit them. See [`docs/RELEASING.md`](../docs/RELEASING.md).
 - Read-only: tails `~/.scope/logs/activity.jsonl`, runs `scope doctor --json`
 - Knight moods: idle / allow / block / severity flash / inactive (doctor INACTIVE)
 - Popover: severity counts, recent medium+, agent status, quick actions
-- Notifications: high/severe only, **coalesced** into one replaceable alert (stable id + menu-bar badge until acknowledged); pause toggle
+- Notifications: high/severe only (MEDIUM = no banner), **coalesced** into one replaceable alert (stable id + menu-bar badge until popover key-window / notification click); pause toggle
+- Agents: pills mirror `scope doctor --json` `agents` (every shipped adapter + status) — not a hardcoded trio
 - **Start at login** via `SMAppService` (dock menu toggle reflects `mainApp.status`)
 - CLI contract (`docs/design/DISTRIBUTION.md`): `--register-login-item`,
   `--unregister-login-item`, `--quit`; optional `scopebar://` URL scheme
