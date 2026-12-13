@@ -111,13 +111,9 @@ final class AppModel: ObservableObject {
         return Array(EventCollapser.collapse(Array(visible)).prefix(40))
     }
 
-    /// Always Cursor, Claude Code, Codex in that order; missing doctor rows read as unknown.
+    /// Every agent reported by `scope doctor --json` (full adapter set from the CLI).
     var agentRows: [AgentStatus] {
-        HeroStatus.agentOrder.map { key in
-            doctor.agents.first { EventHumanizer.agentKey($0.adapter) == key }
-                ?? AgentStatus(adapter: key, status: doctor.unknown || cliMissing ? "unknown" : "missing",
-                               detail: doctor.unknown ? (doctor.hint ?? "") : "not reported by scope doctor")
-        }
+        HeroStatus.agentRows(from: doctor)
     }
 
     /// Fix notes under the pills: skip the one the hero already shows, and skip "unknown"

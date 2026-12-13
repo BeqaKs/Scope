@@ -175,7 +175,11 @@ public enum EventHumanizer {
         case "cursor": return "Cursor"
         case "claude", "claude_code", "claude-code": return "Claude Code"
         case "codex": return "Codex"
-        case "copilot", "github_copilot", "github-copilot": return "Copilot"
+        case "copilot", "github_copilot", "github-copilot": return "GitHub Copilot"
+        case "devin": return "Devin Local"
+        case "cline": return "Cline"
+        case "gemini", "gemini_cli", "gemini-cli": return "Gemini CLI"
+        case "kiro": return "Kiro"
         case "": return "Unknown agent"
         default: return sentenceCase(adapter ?? "")
         }
@@ -185,6 +189,8 @@ public enum EventHumanizer {
     public static func agentKey(_ adapter: String?) -> String {
         switch (adapter ?? "").lowercased() {
         case "claude", "claude_code", "claude-code": return "claude_code"
+        case "gemini", "gemini_cli", "gemini-cli": return "gemini_cli"
+        case "github_copilot", "github-copilot": return "copilot"
         default: return (adapter ?? "").lowercased()
         }
     }
@@ -257,7 +263,19 @@ public enum HeroStatus: Equatable, Sendable {
     case unknown(hint: String)
     case alert(severity: Severity)
 
-    public static let agentOrder = ["cursor", "claude_code", "codex"]
+    /// Agent pills: prefer `scope doctor --json` agents so ScopeBar cannot drift from the CLI.
+    /// Dedupes by canonical key (doctor may say `claude`, logs say `claude_code`).
+    public static func agentRows(from doctor: DoctorSnapshot) -> [AgentStatus] {
+        var seen = Set<String>()
+        var rows: [AgentStatus] = []
+        for agent in doctor.agents {
+            let key = EventHumanizer.agentKey(agent.adapter)
+            guard !key.isEmpty, !seen.contains(key) else { continue }
+            seen.insert(key)
+            rows.append(agent)
+        }
+        return rows
+    }
 
     public static func compute(
         presentation: KnightPresentation,
@@ -276,8 +294,8 @@ public enum HeroStatus: Equatable, Sendable {
         if doctor.unknown || baseMood == .unknown {
             return .unknown(hint: doctor.hint ?? DoctorSnapshot.cliTooOldHint)
         }
-        let agents = doctor.agents
-        let total = max(agents.count, agentOrder.count)
+        let agents = agentRows(from: doctor)
+        let total = agents.count
         let ok = agents.filter { $0.status == "ok" }.count
         if baseMood == .inactive || ok < agents.count {
             let firstBad = agents.first { $0.status != "ok" }
@@ -285,5 +303,13 @@ public enum HeroStatus: Equatable, Sendable {
             return .inactive(fix: fix, ok: ok, total: total)
         }
         return .protected(ok: ok, total: total)
+    }
+}
+
+/// When MenuBarExtra's window-style popover becomes key again, `onAppear` does not re-fire.
+/// Key-window nil→non-nil transitions are the reliable presentation signal (D088 badge clear).
+public enum PopoverPresentationAck {
+    public static func shouldAcknowledge(hadKeyWindow: Bool, hasKeyWindow: Bool) -> Bool {
+        !hadKeyWindow && hasKeyWindow
     }
 }

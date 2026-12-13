@@ -7,6 +7,7 @@ struct PopoverView: View {
     var height: CGFloat = Theme.height
     @Environment(\.snapshotMode) private var snapshotMode
     @State private var started = false
+    @StateObject private var presentationMonitor = PresentationMonitorBridge()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -26,11 +27,14 @@ struct PopoverView: View {
         .background(background)
         .environment(\.colorScheme, .dark)
         .onAppear {
-            if !snapshotMode {
-                // Opening the popover acknowledges the coalesced block alert (D088).
+            guard !snapshotMode else { return }
+            // onAppear alone only fires once while MenuBarExtra's window stays alive.
+            // Key-window nil→non-nil clears the badge on every subsequent open (D088).
+            // Keep the observer for the process lifetime — onDisappear is also unreliable here.
+            presentationMonitor.attach {
                 model.acknowledgeBlockAlerts()
             }
-            guard !snapshotMode, !started else { return }
+            guard !started else { return }
             started = true
             model.start()
         }
@@ -43,5 +47,19 @@ struct PopoverView: View {
         } else {
             VibrancyBackground()
         }
+    }
+}
+
+/// SwiftUI-owned wrapper around `PopoverPresentationMonitor` (key-window observe).
+@MainActor
+private final class PresentationMonitorBridge: ObservableObject {
+    private let monitor = PopoverPresentationMonitor()
+
+    func attach(onPresented: @escaping @MainActor () -> Void) {
+        monitor.start(onPresented: onPresented)
+    }
+
+    func detach() {
+        monitor.stop()
     }
 }
