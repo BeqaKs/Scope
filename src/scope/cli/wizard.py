@@ -562,6 +562,10 @@ def apply_plan(
                 fg=typer.colors.YELLOW,
             )
 
+    from scope.hardening.leftover_guard import cleanup_leftovers_and_report
+
+    for note in cleanup_leftovers_and_report(paths):
+        typer.echo(f"  · {note}")
     harden_scope_tree(paths)
     clear_python_missing_alert(paths)
     record_integrity(paths)
