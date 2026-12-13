@@ -716,6 +716,72 @@ def run_doctor(
             DoctorCheck("shell_wrap", CoverageLabel.UNSUPPORTED, "Cursor adapter not installed")
         )
 
+    # D089: leftover path-guard .pth / neutered launchers (Dec 2026 agent junk).
+    from scope.hardening.leftover_guard import (
+        find_leftover_path_guards,
+        find_neutered_launchers,
+    )
+
+    leftovers = find_leftover_path_guards()
+    if leftovers:
+        sample = ", ".join(str(h.path) for h in leftovers[:3])
+        more = f" (+{len(leftovers) - 3} more)" if len(leftovers) > 3 else ""
+        checks.append(
+            DoctorCheck(
+                "leftover_path_guard",
+                CoverageLabel.FAILED,
+                (
+                    "Rogue zz_scope_path_guard site-packages leftover(s) can "
+                    "neuter launchers on every Python start: "
+                    f"{sample}{more}. Fix: scope repair"
+                ),
+            )
+        )
+    else:
+        checks.append(
+            DoctorCheck(
+                "leftover_path_guard",
+                (
+                    CoverageLabel.CONFIGURED_UNVERIFIED
+                    if state and (state.adapters or state.backup_id)
+                    else CoverageLabel.UNSUPPORTED
+                ),
+                (
+                    "ok: no zz_scope_path_guard leftovers in site-packages"
+                    if state and (state.adapters or state.backup_id)
+                    else "not installed"
+                ),
+            )
+        )
+
+    if state and (state.adapters or state.backup_id):
+        neutered = find_neutered_launchers(paths)
+        if neutered:
+            sample = "; ".join(h.detail for h in neutered[:2])
+            checks.append(
+                DoctorCheck(
+                    "launcher_not_noop",
+                    CoverageLabel.FAILED,
+                    sample + ". Fix: scope repair",
+                )
+            )
+        else:
+            checks.append(
+                DoctorCheck(
+                    "launcher_not_noop",
+                    CoverageLabel.CONFIGURED_UNVERIFIED,
+                    "ok: installed launchers call hook_runner (not bare exit 0)",
+                )
+            )
+    else:
+        checks.append(
+            DoctorCheck(
+                "launcher_not_noop",
+                CoverageLabel.UNSUPPORTED,
+                "not installed",
+            )
+        )
+
     # D053 hardening checks
     from scope.hardening.alerts import python_missing_alert_active
     from scope.hardening.integrity import check_integrity

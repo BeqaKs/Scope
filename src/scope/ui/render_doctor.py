@@ -31,6 +31,8 @@ _CHECK_META: dict[str, tuple[str, str]] = {
     "side_manifest": ("Protection", "Managed side manifest"),
     "tamper_integrity": ("Protection", "Hook tamper hashes"),
     "hook_python_missing": ("Protection", "Hook Python available"),
+    "leftover_path_guard": ("Protection", "No rogue path-guard leftovers"),
+    "launcher_not_noop": ("Protection", "Launchers call the guard"),
     "scope_install": ("Runtime", "Scope install"),
     "profile_consistency": ("Runtime", "Profile loads"),
     "runtime_source": ("Runtime", "CLI and hook runtime match"),
@@ -65,9 +67,17 @@ def _fix_for(name: str, state: str, detail: str) -> str:
         return ""
     d = detail.lower()
     if (
-        name in {"tamper_integrity", "scope_permissions", "hook_python_missing"}
+        name
+        in {
+            "tamper_integrity",
+            "scope_permissions",
+            "hook_python_missing",
+            "leftover_path_guard",
+            "launcher_not_noop",
+        }
         or "repair" in d
         or "python missing" in d
+        or "neuter" in d
     ):
         return "Run scope repair"
     if name == "last_verify" or "verify" in d:
@@ -108,10 +118,24 @@ def _plain_detail(name: str, state: str, detail: str, *, home: str) -> str:
 
     if name == "cursor_hooks_integrity":
         if state == "ok":
-            return "shell, read, MCP"
+            return "shell, read, MCP, edit"
         if "missing" in low:
             return "hook missing"
         return "check hooks"
+
+    if name == "leftover_path_guard":
+        if state == "ok":
+            return "none found"
+        if state == "fail":
+            return "rogue .pth found"
+        return "n/a"
+
+    if name == "launcher_not_noop":
+        if state == "ok":
+            return "hook_runner intact"
+        if state == "fail":
+            return "neutered (exit 0)"
+        return "n/a"
 
     if name == "cursor_guard_script":
         if "match" in low:

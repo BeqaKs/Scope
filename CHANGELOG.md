@@ -7,6 +7,10 @@
   high/severe alert with a running count (stable notification id + menu-bar
   badge until acknowledged). Identical retries within 3s are deduped; every
   block remains in `activity.jsonl`.
+- **Rogue path-guard leftovers (D089):** `setup` / `repair` / `uninstall`
+  quarantine `zz_scope_path_guard*.pth/.py` from site-packages into
+  `~/.scope/backups/` (move, never chmod Cellar). Doctor fails on leftovers
+  and on neutered `exit 0` launchers that no longer call `hook_runner`.
 
 ### Security
 
@@ -18,6 +22,7 @@
 
 - **False-positive / true-positive policy corpus (D086):** ≥150 ordinary developer allow cases + matching deny set wired into pytest.
 - **Cursor hook payload fixtures (D087):** `tests/fixtures/cursor_hooks/` + `tests/test_cursor_edit_hooks.py`.
+- **Leftover path-guard / neutered launcher (D089):** `tests/test_leftover_guard.py`.
 
 ## 1.0.0rc4 — 2026-12-11
 

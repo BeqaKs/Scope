@@ -520,3 +520,9 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** Coalesce high/severe blocks into **one** replaceable notification (`identifier = com.beqaks.scope.guard.blocked`) with copy like `Scope blocked N actions; latest: … (Agent)`. Dedupe identical adapter+rule+detail fingerprints within 3s (no count bump). Different rule or agent updates promptly. Menu-bar badge stays until the popover opens or the notification is clicked (`acknowledge`). osascript fallback cannot replace banners — throttle same-kind fallback posts to 30s; badge remains the persistent signal. Every block still appends to `activity.jsonl`. Pure logic lives in `scope.activity.block_notify` and Swift `BlockAlertCoalescer` (keep in sync).
 - **Date:** 2026-12-13
 
+## D089 — Quarantine rogue ``zz_scope_path_guard`` leftovers; detect neutered launchers
+
+- **Context:** On 2026-12-11 a cloud agent (not Scope product code) planted ``zz_scope_path_guard.pth`` + ``.py`` into Homebrew / user / venv ``site-packages``. Python auto-imported the module; it overwrote ``run_cursor_guard`` with ``#!/bin/zsh\\nexit 0\\n``, neutering Cursor hooks while ``hooks.json`` still looked installed. Same incident left LaunchAgent / ``.zprofile`` junk (moved to backup). Scope never shipped those ``.pth`` files.
+- **Decision:** ``scope setup`` / ``repair`` / ``uninstall`` scan candidate site-packages and **quarantine** (move, never chmod Cellar) matching leftovers under ``~/.scope/backups/leftover-path-guard-<ts>/``. ``scope doctor`` fails on leftovers (`leftover_path_guard`) and on installed launchers that are bare ``exit 0`` / do not call ``hook_runner`` (`launcher_not_noop`), while treating intentional D051 uninstall stubs as OK. Tests cover find/quarantine/classify/doctor.
+- **Date:** 2026-12-13
+

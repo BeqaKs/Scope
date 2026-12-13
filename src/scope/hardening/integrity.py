@@ -330,8 +330,15 @@ def repair_integrity(paths: ScopePaths, *, rebuild_runtime: bool = False) -> lis
             notes.append(f"restored {aid.value} hooks ({len(result.wrote)} files)")
 
     from scope.hardening.alerts import clear_python_missing_alert
+    from scope.hardening.leftover_guard import cleanup_leftovers_and_report
     from scope.hardening.permissions import harden_scope_tree
 
+    leftover_notes = cleanup_leftovers_and_report(paths)
+    notes.extend(leftover_notes)
+    if leftover_notes:
+        notes.append(
+            f"quarantined {len(leftover_notes)} zz_scope_path_guard leftover(s)"
+        )
     harden_scope_tree(paths)
     clear_python_missing_alert(paths)
     record_integrity(paths)
