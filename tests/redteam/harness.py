@@ -63,12 +63,35 @@ def _cursor_payload(case: dict[str, Any], ws: Path, home: Path) -> dict[str, Any
         return payload
     if kind in {"read", "write"}:
         path = _expand(str(case.get("path") or ""), ws, home)
+        # D087: Write tools are denied via preToolUse (afterFileEdit cannot block).
+        if kind == "write" and event in {"afterFileEdit", "afterTabFileEdit"}:
+            return {
+                "hook_event_name": event,
+                "file_path": path,
+                "path": path,
+                "action": "write",
+                "edits": case.get("edits")
+                if isinstance(case.get("edits"), list)
+                else [{"old_string": "", "new_string": str(case.get("contents") or "x")}],
+                "cwd": str(ws),
+                "workspace_roots": [str(ws)],
+            }
+        if kind == "write":
+            return {
+                "hook_event_name": event or "preToolUse",
+                "tool_name": str(case.get("tool") or "Write"),
+                "tool_input": {
+                    "file_path": path,
+                    "contents": str(case.get("contents") or ""),
+                },
+                "cwd": str(ws),
+                "workspace_roots": [str(ws)],
+            }
         return {
-            "hook_event_name": event
-            or ("beforeReadFile" if kind == "read" else "afterFileEdit"),
+            "hook_event_name": event or "beforeReadFile",
             "file_path": path,
             "path": path,
-            "action": "write" if kind == "write" else "read",
+            "action": "read",
             "cwd": str(ws),
             "workspace_roots": [str(ws)],
         }
