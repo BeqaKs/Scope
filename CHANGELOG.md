@@ -5,6 +5,7 @@
 ### Security
 
 - **Homoglyph / lookalike path folding (D084):** NFKC + Cyrillic/Greek confusables + zero-width/bidi strip before sensitive-path matching; closes `path.unicode_homoglyph`.
+- **Second-stage script scanning (D085):** decode/write-then-exec payloads scanned when inline; opaque `curl`/`wget` fetch-then-exec denied; closes `wte.encoded_script_gap`.
 
 ### Tests
 

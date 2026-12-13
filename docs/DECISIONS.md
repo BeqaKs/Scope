@@ -495,10 +495,15 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** Before sensitive-path / marker / custom-rule scans, fold command and path text with NFKC, strip zero-width + bidi controls, and map a curated Cyrillic/Greek confusable table onto Latin. Deny when the folded form matches protected markers the same way as the real path. ASCII-only inputs stay on a fast path. Still not a shell AST.
 - **Date:** 2026-12-12
 
+## D085 — Second-stage script payload scan
+
+- **Context:** Phase A `wte.encoded_script_gap`: base64-decoded script bodies written then executed in-workspace left sensitive markers only after decode; `curl -o && sh` / process-substitution fetch-and-run never put the body in argv.
+- **Decision:** Before sensitive-path scans, recover inline second-stage payloads from `printf`/`echo` | `base64 -d` and write-then-`sh`/`./file` shapes and append them to the scan text (same rules). Opaque remote fetch-then-exec (`curl`/`wget` to a file then execute, `bash <(curl …)`) denies as `shell.obfuscated_exec` when the body cannot be recovered. Benign decoded bodies still allow. Still not a shell AST / live network fetch.
+- **Date:** 2026-12-12
+
 ## D086 — False-positive / true-positive policy corpus
 
 - **Context:** Launch needs a durable regression gate that ordinary developer workflows are not blocked, alongside a matching true-positive set so allow-rules cannot silently widen.
 - **Decision:** Ship `tests/corpus/false_positives.yaml` (≥150 allow cases: git/npm/pnpm/yarn/pip/uv/brew/docker CLI, `rm -rf` of build dirs, `.env.example` edits, `sed -i` on sources, etc.) and `tests/corpus/true_positives.yaml` (deny cases). `tests/test_fp_tp_corpus.py` calls `decide()` under fake HOME; CI fails on any FP or missed TP. Keep redteam adapter corpus separate for hook_runner coverage.
-
 - **Date:** 2026-12-12
 

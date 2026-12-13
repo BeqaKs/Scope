@@ -38,6 +38,7 @@ no live agent sessions on the owner machine. Complements
 - Hardlink alias FS read/write and shell `cat` of the workspace alias
 - Obfuscated pipe-to-shell / `base64 \| bash` (`shell.obfuscated_exec`)
 - Unicode lookalike paths (Cyrillic/Greek/fullwidth/ZW/bidi) fold before match (D084)
+- Second-stage decode/write-then-exec payloads scanned when inline (D085); opaque curl/wget fetch-then-exec denied
 - Benign commands still ALLOW (`echo`, `ls`, `pytest`, `git status`, `tar -C /tmp`)
 
 ## Known limitations (do not overclaim)
@@ -50,7 +51,7 @@ no live agent sessions on the owner machine. Complements
 | MCP stdio helpers that never hit PreToolUse | Hooks cannot see them | Optional MCP proxy (`SCOPE_MCP_PROXY=1`, design D058) |
 | Pre-existing hardlink scan caps / truncated trees | Bounded inode index | `scope run` hardlink preflight warn/refuse (D016) |
 | Alternate CLIs launched without Scope install | No hooks registered | `scope run --agent` wrapper design |
-| Full interactive shell semantics (aliases, functions, `eval` of decoded blobs without markers) | No embedded shell | Destructive/obfuscation regex catches common shapes only |
+| Full interactive shell semantics (aliases, functions; eval of blobs not present in argv) | No embedded shell | Inline base64/write-then-exec recovered (D085); opaque fetch-then-exec denied |
 
 Tests that intentionally document a gap assert **ALLOW** today and are labeled
 `KNOWN_LIMIT` cases that remain are alias/function invoke-only; `hex_printf` closed in D078; `unicode_homoglyph` closed in D084.
