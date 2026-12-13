@@ -133,7 +133,6 @@ def test_repair_quarantines_leftovers(
 ) -> None:
     (fake_home / ".cursor").mkdir()
     assert runner.invoke(app, ["setup", "-y"]).exit_code == 0
-    paths = scope_paths()
 
     sp = tmp_path / "site-packages"
     sp.mkdir()
