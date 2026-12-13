@@ -10,6 +10,7 @@ from pathlib import Path
 from scope.config.profiles import Profile, ProfileName, get_profile
 from scope.core.lookalikes import normalize_for_match
 from scope.core.models import Action, ActionKind, Decision, Effect, EvidenceKind
+from scope.core.second_stage import expand_second_stage_payloads, opaque_fetch_exec
 
 # Paths under $HOME that must not be read/written by agent tools (relative).
 # Full trees for credentials + Scope/Cursor. Claude/Codex: config files only
@@ -750,7 +751,8 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
         # Mask ~/.scope/bin/scope wrap invokes; still deny other .scope paths.
         # Expand chr()/hex/printf/ANSI-C path building before sensitive matching (D078).
         # Fold Unicode lookalikes (NFKC + confusables + strip ZW/bidi) (D084).
-        expanded_cmd = expand_path_obfuscations(cmd)
+        # Recover decode/write-then-exec payloads for the same scan (D085).
+        expanded_cmd = expand_second_stage_payloads(expand_path_obfuscations(cmd))
         folded_cmd = normalize_for_match(expanded_cmd)
         scan_cmd = _mask_scope_launcher(folded_cmd)
         if SENSITIVE_SHELL_RE.search(scan_cmd) or SENSITIVE_PATH_COMPONENT_RE.search(
@@ -809,7 +811,7 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                 evidence=EvidenceKind.INFERRED,
                 permission="deny",
             )
-        if OBFUSCATED_EXEC_RE.search(cmd):
+        if OBFUSCATED_EXEC_RE.search(cmd) or opaque_fetch_exec(cmd):
             return Decision(
                 effect=Effect.DENY,
                 reason="obfuscated remote/decode execution pattern",
