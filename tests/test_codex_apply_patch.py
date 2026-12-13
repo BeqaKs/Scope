@@ -61,12 +61,13 @@ def test_fixture_bash_exec_denies_sensitive_read(fake_home: Path) -> None:
     payload = json.loads((FIXTURES / "pretooluse_bash_exec.json").read_text(encoding="utf-8"))
     payload["cwd"] = str(ws)
     payload["workspace_roots"] = [str(ws)]
-    # Fixture command already uses ~/.ssh/known_hosts (SENSITIVE_SHELL_RE).
+    # Fixture command names a private key (D090 shell.secret_read).
     (fake_home / ".ssh").mkdir(parents=True)
-    (fake_home / ".ssh" / "known_hosts").write_text("host key\n", encoding="utf-8")
+    (fake_home / ".ssh" / "id_rsa").write_text("SECRET\n", encoding="utf-8")
 
     result = codex_evaluate(payload)
     assert result.get("permission") == "deny"
+    assert result.get("rule_id") == "shell.secret_read"
 
 
 def test_fixture_apply_patch_allows_in_workspace(fake_home: Path) -> None:
