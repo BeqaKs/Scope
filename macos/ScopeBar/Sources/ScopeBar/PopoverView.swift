@@ -26,6 +26,10 @@ struct PopoverView: View {
         .background(background)
         .environment(\.colorScheme, .dark)
         .onAppear {
+            if !snapshotMode {
+                // Opening the popover acknowledges the coalesced block alert (D088).
+                model.acknowledgeBlockAlerts()
+            }
             guard !snapshotMode, !started else { return }
             started = true
             model.start()

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+- **Coalesced block notifications (D088):** ScopeBar posts one replaceable
+  high/severe alert with a running count (stable notification id + menu-bar
+  badge until acknowledged). Identical retries within 3s are deduped; every
+  block remains in `activity.jsonl`.
+
 ### Security
 
 - **Homoglyph / lookalike path folding (D084):** NFKC + Cyrillic/Greek confusables + zero-width/bidi strip before sensitive-path matching; closes `path.unicode_homoglyph`.
