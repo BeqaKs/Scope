@@ -14,7 +14,7 @@ for a public launch claim.
 | Cursor (Agent CLI / hooked tools) | shipped · **live-verified** (2026-12-04) | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | Cursor JSON | https://cursor.com/docs/hooks |
 | Claude Code | shipped · **live-verified** (2026-12-02, rechecked 2026-12-04) | Settings `hooks.PreToolUse` + `permissionDecision` | `permissionDecision` | https://code.claude.com/docs/en/hooks |
 | Codex | shipped · inactive until trusted (`--trust-codex-hooks` or `/hooks`); live-verified when trusted | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
-| GitHub Copilot (CLI / cloud agent) | shipped · **live-verified** (2026-12-04) | `~/.copilot/hooks/scope-guard.json` `preToolUse` | allow = empty; deny = `permissionDecision` deny, exit 2 | https://docs.github.com/en/copilot/reference/hooks-reference |
+| GitHub Copilot (CLI / cloud agent) | shipped · **live-verified** (2026-12-04; rechecked 2026-12-13 on CLI 1.0.126-3) | `~/.copilot/hooks/scope-guard.json` `preToolUse` | allow = empty; deny = `permissionDecision` deny, exit 2 | https://docs.github.com/en/copilot/reference/hooks-reference |
 
 **Cursor IDE editor buffers are not guarded** — Cursor has no pre-write hook for
 arbitrary buffer edits. Only hooked tool calls are in scope (see notes below).
@@ -55,8 +55,12 @@ explicit "allow" decision, so the agent's own permission prompts still run
   failed with `IneligibleTierError` (individual tier / Antigravity migration) —
   status stays `CONFIGURED_UNVERIFIED` until a live session confirms.
 - **Copilot.** Live-verified on macOS 2026-12-04 (`copilot -p` allow + launcher
-  deny). PreToolUse status row is `ENFORCED_VERIFIED` when the Scope hook is
-  present (D066).
+  deny) and rechecked 2026-12-13 on CLI **1.0.126-3**: custom-protect +
+  Copilot’s rewritten `if [ -d …]; then rm -rf -- …; fi` shape is denied on the
+  wire (`permissionDecision=deny`, exit 2) and honored by the CLI. Unprotected
+  `/tmp` junk `rm -rf` stays `default.allow` (destructive pattern is only
+  `rm -rf /|~|$HOME`). PreToolUse status row is `ENFORCED_VERIFIED` when the
+  Scope hook is present (D066).
 - **Cursor / Claude Code.** Live-verified (Cursor Agent CLI + Claude Code CLI
   allow/deny; Claude also exercised D065 OS 0444 against obfuscated writes).
 - **Cursor has no pre-write hook.** Scope sees `beforeShellExecution`,
