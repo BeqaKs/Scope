@@ -47,7 +47,7 @@ Complementary docs:
 | Codex `apply_patch` | Path extraction; unparseable patch → deny |
 | Guard crash / timeout / bad payload / unknown event | **Deny** (fail closed) |
 | Optional OS wrap (`scope run`) | Seatbelt (macOS) / Landlock (Linux) inheritance — deeper FS/network boundary when used |
-| Cursor IDE buffer edits (no pre-write hook) | **Not guarded** when the edit never becomes a hooked tool call — see AGENTS_SUPPORT / COMPATIBILITY |
+| Cursor IDE buffer edits (no pre-write for unsaved buffers) | Agent `Write`/`Delete` denied via `preToolUse`; `afterFileEdit` inspect+revert when hooks fire. **Not guarded** when the edit never becomes a hooked tool call — see AGENTS_SUPPORT / COMPATIBILITY |
 | Copilot provider hook timeout | **Fail-open** at the Copilot layer; Scope deny-first timeout still applies when it answers first (doctor advisory) |
 
 **Verified** hook integrations: Cursor Agent CLI, Claude Code, Codex (when
@@ -62,7 +62,7 @@ Kiro, Devin Local) ship but are not live-verified — see
 - Provider bugs that skip hooks entirely
 - MCP / web / notebook / alternate tools that **never invoke** a Scope hook
 - Full interactive shell semantics (alias/function bodies still not expanded)
-- Cursor non-shell file edits that never hit a hooked tool (no pre-write hook)
+- Cursor unsaved buffer edits that never fire `preToolUse` / `afterFileEdit` (no pre-write hook for arbitrary buffers; D087)
 - Cloud SIEM, multi-tenant SOC, or “the model will not think bad thoughts”
 - Correctness of generated application code
 

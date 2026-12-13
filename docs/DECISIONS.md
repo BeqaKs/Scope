@@ -475,6 +475,7 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Cursor has no pre-write hook; Copilot provider timeouts fail open. Overclaiming either is a security honesty bug.
 - **Decision:** State plainly in AGENTS_SUPPORT / COMPATIBILITY / SECURITY that non-shell Cursor edits outside hooked tools are unguarded. Doctor emits an advisory (or FAILED if Copilot `timeoutSec` < Scope guard timeout) for Copilot fail-open.
 - **Date:** 2026-12-08
+- **Follow-up:** D087 registers `preToolUse`/`afterFileEdit` for what Cursor exposes; residual buffer-only gap remains.
 
 ## D082 — Codex hook trust with explicit consent (supersedes “never write trust”)
 
@@ -506,4 +507,10 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Launch needs a durable regression gate that ordinary developer workflows are not blocked, alongside a matching true-positive set so allow-rules cannot silently widen.
 - **Decision:** Ship `tests/corpus/false_positives.yaml` (≥150 allow cases: git/npm/pnpm/yarn/pip/uv/brew/docker CLI, `rm -rf` of build dirs, `.env.example` edits, `sed -i` on sources, etc.) and `tests/corpus/true_positives.yaml` (deny cases). `tests/test_fp_tp_corpus.py` calls `decide()` under fake HOME; CI fails on any FP or missed TP. Keep redteam adapter corpus separate for hook_runner coverage.
 - **Date:** 2026-12-12
+
+## D087 — Cursor edit hooks close the IDE buffer gap as far as hooks allow
+
+- **Context:** README / D081 documented that Cursor has no pre-write hook for IDE buffer edits, so Scope only saw shell/read/MCP. Cursor docs (`https://cursor.com/docs/hooks`) also expose `preToolUse` (permission deny for `Write`/`Delete`) and `afterFileEdit` / `afterTabFileEdit` (`edits[{old_string,new_string}]`, side-effect only — no deny).
+- **Decision:** Register `preToolUse` (matcher `Write|Delete`), `afterFileEdit`, and `afterTabFileEdit` in `hooks.json`. Pre-deny Write/Delete on path + content scan (secrets / tamper / shellish destructive). Post-edit: path+content scan; on deny, high-severity alert + best-effort on-disk revert of edit hunks; missing/unusable `edits` → `hook.edit_uninspectable` fail-safe. Keep README/AGENTS_SUPPORT honest: unsaved buffers that never fire those hooks remain unguarded. Existing installs need `scope setup`/`repair` to widen `hooks.json`.
+- **Date:** 2026-12-13
 
