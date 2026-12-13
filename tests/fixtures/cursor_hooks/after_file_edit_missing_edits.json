@@ -1,0 +1,8 @@
+{
+  "conversation_id": "test-conv-missing",
+  "generation_id": "test-gen-missing",
+  "hook_event_name": "afterFileEdit",
+  "file_path": "__WORKSPACE__/src/app.py",
+  "workspace_roots": ["__WORKSPACE__"],
+  "cwd": "__WORKSPACE__"
+}
