@@ -12,10 +12,12 @@
 
 - **Homoglyph / lookalike path folding (D084):** NFKC + Cyrillic/Greek confusables + zero-width/bidi strip before sensitive-path matching; closes `path.unicode_homoglyph`.
 - **Second-stage script scanning (D085):** decode/write-then-exec payloads scanned when inline; opaque `curl`/`wget` fetch-then-exec denied; closes `wte.encoded_script_gap`.
+- **Cursor edit hooks (D087):** register `preToolUse` (`Write`\|`Delete`) to deny before apply, plus `afterFileEdit` / `afterTabFileEdit` to inspect edit payloads, alert, and best-effort revert. Unsaved buffers that never fire hooks remain unguarded — README stays precise. Re-run `scope setup --adapter cursor` (or repair) to widen `hooks.json`.
 
 ### Tests
 
 - **False-positive / true-positive policy corpus (D086):** ≥150 ordinary developer allow cases + matching deny set wired into pytest.
+- **Cursor hook payload fixtures (D087):** `tests/fixtures/cursor_hooks/` + `tests/test_cursor_edit_hooks.py`.
 
 ## 1.0.0rc4 — 2026-12-11
 

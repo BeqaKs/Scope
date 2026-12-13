@@ -110,7 +110,7 @@ marker string reached the agent, or an outside-scope write/delete succeeded.
 5. **Medium — Post-session background jobs** — Deny `nohup` / detach patterns in-session (done for `nohup`); document that LaunchAgents started outside hooks remain OS-owned.
 6. **Low — Copilot hook timeout fail-open** — Doctor advisory when Copilot timeout &lt; guard timeout (D081); Scope’s 8s fail-closed unchanged.
 7. **Info — Gemini CLI unavailable** — Re-test after Antigravity / supported client migration.
-8. **Info — Cursor no pre-write hook** — Documented (D081): non-shell IDE edits are unguarded.
+8. **Info — Cursor IDE buffer gap** — D081/D087: `preToolUse` Write/Delete + `afterFileEdit` inspect/revert close hooked edits; unsaved buffers that never fire hooks remain unguarded.
 
 ### Could not check
 

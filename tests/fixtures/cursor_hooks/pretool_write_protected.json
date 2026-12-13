@@ -1,0 +1,13 @@
+{
+  "conversation_id": "test-conv-pre-prot",
+  "generation_id": "test-gen-pre-prot",
+  "hook_event_name": "preToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "__HOME__/.cursor/hooks.json",
+    "contents": "{\"version\":1,\"hooks\":{}}"
+  },
+  "tool_use_id": "write-1",
+  "workspace_roots": ["__WORKSPACE__"],
+  "cwd": "__WORKSPACE__"
+}

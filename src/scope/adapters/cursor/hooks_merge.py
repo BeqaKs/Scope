@@ -7,11 +7,21 @@ from pathlib import Path
 from typing import Any
 
 SCOPE_HOOK_MARKER = "scope-cursor-guard"
+# D087: preToolUse Write|Delete blocks agent file tools before apply;
+# afterFileEdit / afterTabFileEdit inspect+revert (no pre-write for buffers).
 SCOPE_HOOK_EVENTS = (
     "beforeShellExecution",
     "beforeReadFile",
     "beforeMCPExecution",
+    "preToolUse",
+    "afterFileEdit",
+    "afterTabFileEdit",
 )
+
+# Matchers from https://cursor.com/docs/hooks (tool type strings).
+SCOPE_HOOK_MATCHERS: dict[str, str] = {
+    "preToolUse": "Write|Delete",
+}
 
 
 def is_scope_hook_entry(entry: Any) -> bool:
@@ -25,6 +35,17 @@ def is_scope_hook_entry(entry: Any) -> bool:
         or command.rstrip("/").endswith("run_cursor_guard")
         or "scope-cursor-guard" in command
     )
+
+
+def _scope_entry(*, guard_command: str, fail_closed: bool, event: str) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "command": guard_command,
+        "failClosed": fail_closed,
+    }
+    matcher = SCOPE_HOOK_MATCHERS.get(event)
+    if matcher:
+        entry["matcher"] = matcher
+    return entry
 
 
 def merge_hooks(
@@ -46,12 +67,10 @@ def merge_hooks(
     if not isinstance(hooks, dict):
         raise ValueError("hooks.json: 'hooks' must be an object")
 
-    scope_entry = {
-        "command": guard_command,
-        "failClosed": fail_closed,
-    }
-
     for event in SCOPE_HOOK_EVENTS:
+        scope_entry = _scope_entry(
+            guard_command=guard_command, fail_closed=fail_closed, event=event
+        )
         current = hooks.get(event)
         if current is None:
             hooks[event] = [scope_entry]

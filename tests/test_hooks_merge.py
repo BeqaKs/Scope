@@ -1,4 +1,9 @@
-from scope.adapters.cursor.hooks_merge import is_scope_hook_entry, merge_hooks, strip_scope_hooks
+from scope.adapters.cursor.hooks_merge import (
+    SCOPE_HOOK_EVENTS,
+    is_scope_hook_entry,
+    merge_hooks,
+    strip_scope_hooks,
+)
 
 
 def test_merge_preserves_existing_hooks() -> None:
@@ -14,6 +19,9 @@ def test_merge_preserves_existing_hooks() -> None:
     assert any(e.get("command") == "./mine.sh" for e in shell)
     assert any(is_scope_hook_entry(e) for e in shell)
     assert merged["hooks"]["sessionStart"][0]["command"] == "./start.sh"
+    for event in SCOPE_HOOK_EVENTS:
+        assert event in merged["hooks"]
+    assert merged["hooks"]["preToolUse"][-1].get("matcher") == "Write|Delete"
 
 
 def test_merge_idempotent() -> None:

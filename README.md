@@ -59,10 +59,20 @@ as experimental until `scope verify` / a live session says otherwise.
 
 ### Known limitation — Cursor IDE editor buffers
 
-Cursor has **no pre-write hook** for arbitrary IDE / editor-buffer edits. Scope
-sees hooked events (`beforeShellExecution`, `beforeReadFile`,
-`beforeMCPExecution`, …). Non-shell file edits that never become a hooked tool
-call are **not guarded**. Prefer agent tools that fire hooks, or `scope run`.
+Cursor still has **no pre-write hook for arbitrary unsaved IDE / editor-buffer
+edits** that never become a hooked tool call. Scope closes what the hooks API
+exposes:
+
+| Hook | What Scope does |
+| --- | --- |
+| `preToolUse` (`Write`/`Delete`) | **Deny before apply** (path + content scan) |
+| `afterFileEdit` / `afterTabFileEdit` | Inspect `edits[{old_string,new_string}]`; **alert + best-effort on-disk revert** when policy would deny (Cursor cannot block these post-edit hooks) |
+| `beforeShellExecution` / `beforeReadFile` / `beforeMCPExecution` | Unchanged allow/deny gates |
+
+Remaining gap: buffer-only edits that never fire `preToolUse` / `afterFileEdit`
+are still **not guarded**. Prefer agent Write tools (hooked) or `scope run`.
+Re-run `scope setup --adapter cursor` (or repair) so `hooks.json` gains the new
+events.
 
 Threat model: [`SECURITY.md`](SECURITY.md) ·
 [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md) ·

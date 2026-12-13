@@ -1,0 +1,14 @@
+{
+  "conversation_id": "test-conv-safe",
+  "generation_id": "test-gen-safe",
+  "hook_event_name": "afterFileEdit",
+  "file_path": "__WORKSPACE__/src/app.py",
+  "edits": [
+    {
+      "old_string": "x = 1",
+      "new_string": "x = 2"
+    }
+  ],
+  "workspace_roots": ["__WORKSPACE__"],
+  "cwd": "__WORKSPACE__"
+}
