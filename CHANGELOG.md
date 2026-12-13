@@ -6,6 +6,10 @@
 
 - **Homoglyph / lookalike path folding (D084):** NFKC + Cyrillic/Greek confusables + zero-width/bidi strip before sensitive-path matching; closes `path.unicode_homoglyph`.
 
+### Tests
+
+- **False-positive / true-positive policy corpus (D086):** ≥150 ordinary developer allow cases + matching deny set wired into pytest.
+
 ## 1.0.0rc4 — 2026-12-11
 
 Private Homebrew beta (`brew-v1.0.0rc4` on `BeqaKs/Scope`, tap `beqaks/tap`).
