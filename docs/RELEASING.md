@@ -5,20 +5,23 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 
 **Agents never publish.** No git tags, GitHub Releases, tap pushes, PyPI uploads, or Apple notary submits unless Beqa runs them explicitly.
 
-## CI policy (Actions minutes)
+## CI policy (public-safe runners)
 
-GitHub-hosted Actions minutes for this private repo are exhausted until 2027-01-01.
-Linux Test CI runs on Beqa’s **homelab self-hosted runner** (labels `self-hosted`,
-`linux`, `scope-ci`) — see D074. macOS jobs run on Beqa’s **Mac self-hosted runner**
-(labels `self-hosted`, `macOS`, `scope-ci-mac`) — see D075. Keep coverage lean
-(D073 + D074 + D075). **Fork PRs never run** on either self-hosted runner.
+**Never let fork `pull_request` jobs reach self-hosted runners.**
+**Never run the self-hosted Mac on any `pull_request`.**
 
-| Event | What runs |
-| --- | --- |
-| `pull_request` → `main` (same repo only) | Always (serial, self-hosted Linux): `path filter` → `ruff` → `pytest`. Docs-only PRs (`docs/**`, `**/*.md`, `LICENSE`, `artifacts/**`) skip the workflow. Packaging + macOS (`ScopeBar` swift build/test + pytest) only when heavy paths change (`src/**`, `macos/**`, `packaging/**`, `pyproject.toml`, `scripts/**`, `.github/workflows/**`). |
-| `push` → `main` | Same docs `paths-ignore`. Non-docs pushes run Linux Test jobs on the lab runner and macOS jobs on `mac`. Feature branches do **not** get `push` CI — only the PR event. |
-| `workflow_dispatch` | Linux on the lab + macOS on `mac` (input `run_macos` retained; default on). Never hosted macOS. |
-| `push` tags `v*` | `release.yml` only (untouched, tag-gated): build + TestPyPI (`rc` in tag) or PyPI (final). No new publish paths. |
+| Event | Runners | What runs |
+| --- | --- | --- |
+| `pull_request` from a **fork** | **GitHub-hosted `ubuntu-latest` only** | `path filter` → `ruff` → `pytest`; packaging when heavy. No Mac. |
+| `pull_request` from **this repo** | Self-hosted Linux (`scope-ci`) | Same Linux jobs. **No Mac** (Mac stays off PRs). Docs-only paths skip the workflow. |
+| `push` → `main` | Self-hosted Linux + self-hosted Mac (`scope-ci-mac`) | Linux Test + ScopeBar / macOS pytest (D074 / D075). |
+| `workflow_dispatch` | Self-hosted Linux + Mac | Linux on the lab; macOS when `run_macos` (default on). Never hosted macOS. |
+| `push` tags `v*` | `ubuntu-latest` (`release.yml`) | Build + TestPyPI (`rc`) or PyPI (final). Tag-gated only. |
+
+Private-repo note: GitHub-hosted jobs currently fail when the account billing /
+spending limit blocks Actions. Until the repo is public (free public minutes)
+or billing is fixed, fork PRs cannot get a green hosted run — same-repo PRs
+keep working on the lab runner. Keep coverage lean (D073).
 
 Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref. Linux jobs use a fresh workspace venv (system `python3`) and drop it afterward. Mac jobs isolate `HOME` / `SCOPE_HOME` / `XDG_*` under `${{ runner.temp }}`.
 
@@ -71,10 +74,10 @@ bash scripts/release.sh --prepare
 | Mode | Command | Notary |
 | --- | --- | --- |
 | Default / packaging | `bash macos/release.sh` or `--sign-only` | **Does not submit** |
-| Full Gatekeeper | `bash macos/release.sh --notarize` | Submits via keychain profile `scope-notary` |
+| Full Gatekeeper | `SCOPE_SIGN_IDENTITY=… SCOPE_NOTARY_PROFILE=… bash macos/release.sh --notarize` | Submits via local notarytool keychain profile |
 
-Identity default: `Developer ID Application: Beqa Ksovreli (G7ZW265P54)`.  
-Verify:
+Set `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE` from the signing Mac only —
+do not commit Team IDs or profile names. Verify:
 
 ```bash
 codesign --verify --deep --strict --verbose=2 macos/dist/ScopeBar.app
@@ -88,14 +91,14 @@ Exact notarize commands (also printed by `--sign-only`):
 ```bash
 ditto -c -k --keepParent macos/dist/ScopeBar.app macos/dist/ScopeBar-submit.zip
 xcrun notarytool submit macos/dist/ScopeBar-submit.zip \
-  --keychain-profile scope-notary \
+  --keychain-profile "$SCOPE_NOTARY_PROFILE" \
   --wait
 xcrun stapler staple macos/dist/ScopeBar.app
 xcrun stapler validate macos/dist/ScopeBar.app
 ditto -c -k --keepParent macos/dist/ScopeBar.app macos/dist/ScopeBar-1.0.0rc4.zip
 ```
 
-Credentials stay in Beqa’s login keychain — never print or commit them.
+Credentials stay in the signing Mac’s login keychain — never print or commit them.
 
 ## Homebrew local smoke (no public tap)
 

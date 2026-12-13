@@ -97,7 +97,7 @@ Observed / inferred from Beqa Mac Cursor **3.30.14** Agents Window (real `~/.cur
 | Date | Host | Result |
 | --- | --- | --- |
 | 2026-12-01 | Cursor **3.30.14** IDE Agents Window (Beqa Mac); `scope setup --wrap-shell`; probe wrote `~/scope-canary.txt` | Hook fired (`default.allow` + rewrite message); **no** `os_run`; canary **written**; `updatedCommand` **not honored** → D023 |
-| 2026-12-01 | Same host; wrap mode at `cff6ec0` | Unwrapped → `shell.require_scope_run` + hint; agent re-ran hint; **`os_run` rc 0**. **Bug:** `-w` was **HOME** (`/Users/beqa`); `inside.txt` landed in HOME; `ps` → Operation not permitted. Hardlink preflight “scan truncated” on HOME (expected once HOME is not a workspace). → D027 |
+| 2026-12-01 | Same host; wrap mode at `cff6ec0` | Unwrapped → `shell.require_scope_run` + hint; agent re-ran hint; **`os_run` rc 0**. **Bug:** `-w` was **HOME** (`$HOME`); `inside.txt` landed in HOME; `ps` → Operation not permitted. Hardlink preflight “scan truncated” on HOME (expected once HOME is not a workspace). → D027 |
 
 ## Phase 4 — Multi-adapter matrix
 
