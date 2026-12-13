@@ -13,7 +13,7 @@
 # See docs/RELEASING.md.
 set -euo pipefail
 
-export HOME="${HOME:-/Users/you}"
+export HOME="${HOME:?HOME must be set}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

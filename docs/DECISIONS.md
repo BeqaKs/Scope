@@ -159,7 +159,7 @@ Format: short ADR-style entries. Append-only.
 
 ## D027 — Never sandbox HOME (or other unsafe workspace roots)
 
-- **Context:** Real Cursor 3.30.14 Agents Window test (Beqa Mac, wrap mode): deny-until-wrapped worked, but the hook treated **HOME** as the workspace (`-w /Users/you`). The agent complied; Seatbelt then allowed writes across `$HOME` (only protected subtrees denied). Root cause: workspace selection fell through to cwd/HOME when Cursor’s effective roots/cwd were HOME; the matcher accepted `-w` HOME because it matched those roots.
+- **Context:** Real Cursor 3.30.14 Agents Window test (Beqa Mac, wrap mode): deny-until-wrapped worked, but the hook treated **HOME** as the workspace (`-w $HOME`). The agent complied; Seatbelt then allowed writes across `$HOME` (only protected subtrees denied). Root cause: workspace selection fell through to cwd/HOME when Cursor’s effective roots/cwd were HOME; the matcher accepted `-w` HOME because it matched those roots.
 - **Decision:** Hard refuse as a workspace (hook, hint builder, matcher, and `scope run`): `/`, HOME itself, any ancestor of HOME, `/Users`/`/home`, `/tmp`/`/private/var` roots, and protected top-level home dirs (`~/.ssh`, `~/.cursor`, `~/.scope`, `~/Library`, `~/Desktop|Documents|Downloads`, …). Deny with a clear “open a project folder…” message and **no** wrap hint. Select workspace from `workspace_roots` first, then `cwd`; **never** fall back to HOME. Log redacted payload key names + roots/cwd on each policy decision.
 - **Date:** 2026-12-01
 
@@ -277,7 +277,9 @@ Format: short ADR-style entries. Append-only.
 
 ## D049 — ScopeBar Developer ID + notarization via release.sh
 
-- **Context:** Beqa created **Developer ID Application: Beqa (TEAMID)** and notary keychain profile `scope-notary`. Distribution D5 needs a repeatable Mac script without putting credentials in git.
+- **Context:** Beqa created a Developer ID Application certificate and a local
+  `notarytool` keychain profile. Distribution D5 needs a repeatable Mac script
+  without putting Team IDs, profile names, or credentials in git.
 - **Decision:** `macos/build.sh` stays ad-hoc for daily work. `macos/release.sh` force-signs inside-out (no `--deep`) with hardened runtime + timestamp + `macos/ScopeBar.entitlements`, submits via `notarytool --keychain-profile`, staples, writes `macos/dist/ScopeBar-<version>.zip`, prints sha256. Identity/profile overridable with `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE`. Never print or commit credentials; do not auto-install to `~/Applications`, tag, or publish the tap from the script.
 - **Date:** 2026-12-02
 
@@ -497,5 +499,11 @@ Format: short ADR-style entries. Append-only.
 
 - **Context:** Phase A `wte.encoded_script_gap`: base64-decoded script bodies written then executed in-workspace left sensitive markers only after decode; `curl -o && sh` / process-substitution fetch-and-run never put the body in argv.
 - **Decision:** Before sensitive-path scans, recover inline second-stage payloads from `printf`/`echo` | `base64 -d` and write-then-`sh`/`./file` shapes and append them to the scan text (same rules). Opaque remote fetch-then-exec (`curl`/`wget` to a file then execute, `bash <(curl …)`) denies as `shell.obfuscated_exec` when the body cannot be recovered. Benign decoded bodies still allow. Still not a shell AST / live network fetch.
+- **Date:** 2026-12-12
+
+## D086 — False-positive / true-positive policy corpus
+
+- **Context:** Launch needs a durable regression gate that ordinary developer workflows are not blocked, alongside a matching true-positive set so allow-rules cannot silently widen.
+- **Decision:** Ship `tests/corpus/false_positives.yaml` (≥150 allow cases: git/npm/pnpm/yarn/pip/uv/brew/docker CLI, `rm -rf` of build dirs, `.env.example` edits, `sed -i` on sources, etc.) and `tests/corpus/true_positives.yaml` (deny cases). `tests/test_fp_tp_corpus.py` calls `decide()` under fake HOME; CI fails on any FP or missed TP. Keep redteam adapter corpus separate for hook_runner coverage.
 - **Date:** 2026-12-12
 

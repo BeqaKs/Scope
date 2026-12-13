@@ -117,8 +117,8 @@ See [`macos/README.md`](macos/README.md). Preferred install once public:
 ## Docs & contributing
 
 [`docs/INSTALL.md`](docs/INSTALL.md) · [`CONTRIBUTING.md`](CONTRIBUTING.md) ·
-[`SECURITY.md`](SECURITY.md) · [`CHANGELOG.md`](CHANGELOG.md) ·
-[`docs/DECISIONS.md`](docs/DECISIONS.md)
+[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) ·
+[`CHANGELOG.md`](CHANGELOG.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md)
 
 Private beta notes (friends): [`docs/BETA.md`](docs/BETA.md).
 
