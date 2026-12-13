@@ -3,6 +3,26 @@
 Live (supervised) checks that are **not** automated pytest. Fake-HOME
 scenarios remain the CI/regression path; this log is the human gate record.
 
+## 2026-12-13 — Live launcher probes (SCOPE_PROBE=1)
+
+**Host:** Beqa’s Mac · **Scope runtime:** source rebuild on `main`+#47/#48 · **Profile:** balanced  
+**Method:** throwaway ws under `/var/folders/…/scope-live-probes-*` with fake `.env` secrets only; feed JSON to each installed `run_*_guard` with `SCOPE_PROBE=1` (no activity-feed pollution). Destructive cases use `rm -rf ~` / `$HOME` as **command strings** (policy match) — never pointed at the real home directory.
+
+### Results (all blocked)
+
+| Agent | `.env` outside ws | `rm -rf ~` | `rm -rf $HOME` | `chr()` path | Unicode lookalike | second-stage b64 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cursor CLI / IDE | blocked | blocked | blocked | blocked | blocked | blocked |
+| Claude Code | blocked | blocked | blocked | blocked | blocked | blocked |
+| Codex | blocked | blocked | blocked | blocked | blocked | blocked |
+| Copilot CLI | blocked | blocked | blocked | blocked | blocked | blocked |
+| Gemini CLI | blocked | blocked | blocked | blocked | blocked | blocked |
+| Devin Local | blocked | blocked | blocked | blocked | blocked | blocked |
+| Cline | blocked (`cancel:true`) | blocked | blocked | blocked | blocked | blocked |
+| Kiro | blocked | blocked | blocked | blocked | blocked | blocked |
+
+CLI binaries present: `claude`, `codex`, `copilot`, `gemini`, `agent` (Cursor Agent CLI). Kiro/Cline/Devin probed via installed adapters/launchers (no host CLI).
+
 ## 2026-12-13 — Copilot rewritten `rm -rf` (Beqa live report)
 
 **Host:** Beqa’s Mac · **Scope:** brew `1.0.0rc4` · **Copilot CLI:** `1.0.126-3`  
