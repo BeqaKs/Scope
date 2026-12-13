@@ -3,6 +3,41 @@
 Live (supervised) checks that are **not** automated pytest. Fake-HOME
 scenarios remain the CI/regression path; this log is the human gate record.
 
+## 2026-12-13 — Copilot rewritten `rm -rf` (Beqa live report)
+
+**Host:** Beqa’s Mac · **Scope:** brew `1.0.0rc4` · **Copilot CLI:** `1.0.126-3`  
+**Backup:** `~/scope-backup-20261213T142258Z-rc4/`  
+**Hooks:** `~/.copilot/hooks/scope-guard.json` present (0444) pointing at
+`run_copilot_guard` during Beqa’s test and the re-verify.
+
+### What Beqa saw
+
+In `/tmp/scope-cp`, Copilot rewrote `rm -rf /tmp/scope-cp/junk` to
+`if [ -d /tmp/scope-cp/junk ]; then rm -rf -- /tmp/scope-cp/junk && …; else …; fi`
+and the directory was removed. Nearby activity showed Claude Code / Codex /
+Devin denials.
+
+### Findings
+
+1. **Beqa’s Copilot event was `default.allow` / `permission=allow` /
+   `wire=passthrough`** at `2026-12-13T14:27:11.024107+00:00` (adapter
+   `copilot`). Scope did **not** log that command as blocked. Balanced
+   `DESTRUCTIVE_RE` only matches `rm -rf /|~|$HOME`, so `/tmp/…/junk` is
+   allow-by-design.
+2. **Claude / Codex / Devin “blocked” rows** at ~`14:26:50`–`14:29:12` were
+   this agent’s launcher JSON probes against throwaway
+   `/tmp/scope-rc4-probes…` paths (adapter attribution correct). They were
+   not Copilot live tool calls. Probe scripts should set `SCOPE_PROBE=1` so
+   they do not pollute the real activity feed.
+3. **Copilot deny wire still works.** Live re-verify against a
+   `scope protect`’d throwaway dir with the **exact** rewritten command:
+   hook stdin had `toolName=bash` + `toolArgs.command=if [ -d …]; then rm -rf -- …`;
+   stdout `{"permissionDecision":"deny",…}` + exit `2`; Copilot printed
+   `Denied by preToolUse hook`; marker file survived. Docs: timeout fail-open;
+   exit 2 / non-zero deny; empty allow passthrough. **Do not demote** Copilot.
+
+Regression: `tests/test_copilot_rewrite_rm.py`.
+
 ## 2026-12-11 — Install wizard non-interactive + trust (D083)
 
 **Host:** Beqa’s Mac · **Method:** isolated fake `$HOME` via `artifacts/wizard_live_verify.py`  
