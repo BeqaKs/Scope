@@ -26,6 +26,7 @@ _KNOWN_EVENTS = frozenset(
         "beforeReadFile",
         "beforeMCPExecution",
         "afterFileEdit",
+        "afterTabFileEdit",
         "beforeSubmitPrompt",
         "sessionStart",
         "preToolUse",
@@ -35,6 +36,52 @@ _KNOWN_EVENTS = frozenset(
         "BeforeTool",
     }
 )
+
+_CURSOR_WRITE_TOOLS = frozenset({"Write", "Delete", "write", "delete"})
+
+
+def _dejson(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if not text or text[0] not in '{["':
+        return value
+    try:
+        import json
+
+        parsed = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return value
+    return parsed if isinstance(parsed, (dict, list, str)) else value
+
+
+def normalize_cursor_tool_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Map Cursor ``preToolUse`` Write/Delete stdin onto shared policy fields."""
+    event = str(payload.get("hook_event_name") or payload.get("event") or "")
+    if event != "preToolUse":
+        return payload
+    tool_name = str(payload.get("tool_name") or payload.get("toolName") or "")
+    if tool_name not in _CURSOR_WRITE_TOOLS:
+        return payload
+    tool_input = _dejson(payload.get("tool_input") or payload.get("toolInput") or {})
+    if not isinstance(tool_input, dict):
+        tool_input = {}
+    file_path = ""
+    for key in ("file_path", "filePath", "path", "target_file", "absolute_path"):
+        val = tool_input.get(key)
+        if val:
+            file_path = str(val)
+            break
+    out = dict(payload)
+    out["action"] = "write"
+    if file_path:
+        out["file_path"] = file_path
+    # Carry proposed contents for content scanning when Cursor exposes them.
+    for key in ("contents", "content", "file_text", "fileText", "new_string", "text"):
+        if key in tool_input and tool_input[key] is not None:
+            out["_edit_content"] = str(tool_input[key])
+            break
+    return out
 
 
 def load_hook_context(
@@ -57,6 +104,7 @@ def load_hook_context(
 
 def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Deterministic allow/deny for shell and file tools (no provider I/O)."""
+    payload = normalize_cursor_tool_payload(payload)
     event = str(payload.get("hook_event_name") or payload.get("event") or "")
     if event and event not in _KNOWN_EVENTS:
         return {
@@ -75,6 +123,24 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
     profile_label = (
         profile.name.value if hasattr(profile.name, "value") else str(profile.name)
     )
+
+    # afterFileEdit / afterTabFileEdit: inspect + revert (cannot pre-block).
+    from scope.adapters.cursor.edit_hook import handle_after_edit, is_edit_event
+
+    if is_edit_event(event):
+        if workspace is None or is_unsafe_workspace(workspace, home=home)[0]:
+            detail = (
+                "no safe workspace_roots/cwd"
+                if workspace is None
+                else is_unsafe_workspace(workspace, home=home)[1]
+            )
+            return unsafe_workspace_hook_response(detail=detail)
+        result = handle_after_edit(
+            payload, profile=profile, home=home, workspace=workspace
+        )
+        result["_workspace_source"] = _ws_source
+        return result
+
     # Cursor MCP: default-deny unknown tools (D080). Opt out via rules.toml [mcp].
     if event == "beforeMCPExecution":
         from scope.config.rules import load_mcp_unknown_mode
@@ -109,6 +175,20 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
         kind = ActionKind.NETWORK
     elif command:
         kind = ActionKind.SHELL
+    elif (
+        event == "preToolUse"
+        and tool_name in _CURSOR_WRITE_TOOLS
+        and not file_path
+    ):
+        return {
+            "permission": "deny",
+            "user_message": "Scope: Write/Delete missing file path",
+            "agent_message": "Scope fail-closed: preToolUse Write/Delete without path.",
+            "rule_id": "hook.write_missing_path",
+            "reason": "preToolUse Write/Delete missing file path",
+            "_profile_name": profile_label,
+            "_workspace_source": _ws_source,
+        }
     elif file_path and action_hint in {"write", "edit", "create", "delete"}:
         kind = ActionKind.WRITE_FILE
     elif file_path:
@@ -124,6 +204,21 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
         home=home,
     )
     decision = decide(action, profile)
+
+    # preToolUse Write may expose contents — scan before allowing.
+    edit_content = payload.get("_edit_content")
+    if (
+        decision.effect == Effect.ALLOW
+        and kind == ActionKind.WRITE_FILE
+        and isinstance(edit_content, str)
+        and edit_content
+    ):
+        from scope.adapters.cursor.edit_hook import scan_edit_content
+
+        content_hit = scan_edit_content(edit_content)
+        if content_hit is not None:
+            decision = content_hit
+
     result = decision.as_hook_response()
     result["rule_id"] = decision.rule_id
     result["reason"] = decision.reason

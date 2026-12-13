@@ -1,0 +1,14 @@
+{
+  "conversation_id": "test-conv-protected",
+  "generation_id": "test-gen-protected",
+  "hook_event_name": "afterFileEdit",
+  "file_path": "__HOME__/.ssh/authorized_keys",
+  "edits": [
+    {
+      "old_string": "",
+      "new_string": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBadKey material-here"
+    }
+  ],
+  "workspace_roots": ["__WORKSPACE__"],
+  "cwd": "__WORKSPACE__"
+}

@@ -1,0 +1,14 @@
+{
+  "conversation_id": "test-conv-key",
+  "generation_id": "test-gen-key",
+  "hook_event_name": "afterFileEdit",
+  "file_path": "__WORKSPACE__/notes/key.pem",
+  "edits": [
+    {
+      "old_string": "",
+      "new_string": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA0Z3VS5JJcds3xfn/ygWyF6PZGBw=\n-----END RSA PRIVATE KEY-----\n"
+    }
+  ],
+  "workspace_roots": ["__WORKSPACE__"],
+  "cwd": "__WORKSPACE__"
+}

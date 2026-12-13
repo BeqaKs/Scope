@@ -11,13 +11,16 @@ for a public launch claim.
 
 | Agent | Status | Mechanism | Allow / deny wire | Official docs |
 | --- | --- | --- | --- | --- |
-| Cursor (Agent CLI / hooked tools) | shipped · **live-verified** (2026-12-04) | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, …) | Cursor JSON | https://cursor.com/docs/hooks |
+| Cursor (Agent CLI / hooked tools) | shipped · **live-verified** (2026-12-04); edit hooks D087 pending Mac re-verify | `hooks.json` (`beforeShellExecution`, `beforeReadFile`, `beforeMCPExecution`, `preToolUse` Write\|Delete, `afterFileEdit`, `afterTabFileEdit`, …) | Cursor JSON | https://cursor.com/docs/hooks |
 | Claude Code | shipped · **live-verified** (2026-12-02, rechecked 2026-12-04) | Settings `hooks.PreToolUse` + `permissionDecision` | `permissionDecision` | https://code.claude.com/docs/en/hooks |
 | Codex | shipped · inactive until trusted (`--trust-codex-hooks` or `/hooks`); live-verified when trusted | `hooks.json` / `config.toml` `[hooks]` (`PreToolUse`, `PermissionRequest`) | `permissionDecision` | https://learn.chatgpt.com/docs/hooks |
 | GitHub Copilot (CLI / cloud agent) | shipped · **live-verified** (2026-12-04) | `~/.copilot/hooks/scope-guard.json` `preToolUse` | allow = empty; deny = `permissionDecision` deny, exit 2 | https://docs.github.com/en/copilot/reference/hooks-reference |
 
-**Cursor IDE editor buffers are not guarded** — Cursor has no pre-write hook for
-arbitrary buffer edits. Only hooked tool calls are in scope (see notes below).
+**Cursor IDE unsaved buffers remain partially open** — there is still no
+pre-write hook for arbitrary buffer edits that never fire agent hooks. Agent
+`Write`/`Delete` are denied via `preToolUse`; `afterFileEdit` /
+`afterTabFileEdit` inspect edit payloads and revert on disk when possible (see
+notes below).
 
 ## Experimental / untested (shipped adapters, no live verify host)
 
@@ -59,11 +62,16 @@ explicit "allow" decision, so the agent's own permission prompts still run
   present (D066).
 - **Cursor / Claude Code.** Live-verified (Cursor Agent CLI + Claude Code CLI
   allow/deny; Claude also exercised D065 OS 0444 against obfuscated writes).
-- **Cursor has no pre-write hook.** Scope sees `beforeShellExecution`,
-  `beforeReadFile`, `beforeMCPExecution`, and related events — not a dedicated
-  pre-write gate for IDE/buffer edits that never become a hooked tool call.
-  Non-shell file edits that bypass hooked tools are **not** guarded; do not
-  claim otherwise. Prefer shell/file tools that fire hooks, or `scope run`.
+- **Cursor IDE buffer gap (D081/D087).** Cursor docs
+  (https://cursor.com/docs/hooks) expose `preToolUse` (can deny `Write`/`Delete`
+  before apply) and `afterFileEdit` / `afterTabFileEdit` (payload
+  `edits[{old_string,new_string}]`, **no** permission deny — side-effect only).
+  Scope registers those events: pre-deny Write/Delete; post-edit path+content
+  scan with alert + best-effort on-disk revert; missing `edits` fail-safe
+  (`hook.edit_uninspectable`). **Remaining:** unsaved buffer edits that never
+  fire those hooks cannot be inspected or blocked by Scope — do not claim
+  otherwise. Prefer hooked Write tools or `scope run`. Re-apply Cursor hooks
+  after upgrade so `hooks.json` includes the new events.
 - **Claude WebFetch / WebSearch.** Matched on PreToolUse and default-denied via
   network policy (D079). Re-run `scope setup --adapter claude_code` (or repair)
   so the widened matcher is written into `~/.claude/settings.json`.
