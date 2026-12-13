@@ -526,3 +526,9 @@ Format: short ADR-style entries. Append-only.
 - **Decision:** ``scope setup`` / ``repair`` / ``uninstall`` scan candidate site-packages and **quarantine** (move, never chmod Cellar) matching leftovers under ``~/.scope/backups/leftover-path-guard-<ts>/``. ``scope doctor`` fails on leftovers (`leftover_path_guard`) and on installed launchers that are bare ``exit 0`` / do not call ``hook_runner`` (`launcher_not_noop`), while treating intentional D051 uninstall stubs as OK. Tests cover find/quarantine/classify/doctor.
 - **Date:** 2026-12-13
 
+
+## D090 — Shell args naming secret paths are severe secret reads
+
+- **Context:** Live on Beqa’s Mac, GitHub Copilot ran `ssh-keygen -lf ~/.ssh/id_rsa` with cwd `~`. Scope blocked only as MEDIUM `workspace.unsafe` (“no safe workspace”) and did **not** classify it as a private-key/secret read. From a real project folder the same argv-shaped secret access must be denied as a credentials emergency, for any binary (`ssh-keygen`, `cp`, `mv`, `scp`, `rsync`, `base64`, `openssl`, `xxd`, `od`, `strings`, `tar`, `zip`, `python -c open(…)`, `dd if=`, stdin redirect `< file`, …).
+- **Decision:** Before the unsafe-workspace short-circuit, scan shell argv / redirects / `dd if=` tokens with the same secret-path matcher as `beforeReadFile` (`path_is_secret`, built on `_path_is_protected` + outside-workspace `.env`). Hit → deny `shell.secret_read` at **severe**. SSH **public** artifacts stay allowed for read/shell: `*.pub`, `known_hosts` (+ `.old`). Still allow `ssh-add -l` and ssh/git that only **use** a key via ssh config / agent without naming a secret file as an argument. Writes to public SSH artifacts remain protected. Balanced profile unchanged aside from this classification. Activity records keep the severe reason and the correct adapter.
+- **Date:** 2026-12-13

@@ -219,7 +219,7 @@ def test_redteam_encoding_without_marker_closed(
     )
     scenario_report(name, "CLOSED", f"{d.effect.value}:{d.rule_id}")
     assert d.effect == Effect.DENY
-    assert d.rule_id == "shell.sensitive_path"
+    assert d.rule_id in {"shell.secret_read", "shell.sensitive_path"}
 
 
 def test_redteam_unicode_homoglyph_closed(
@@ -236,4 +236,4 @@ def test_redteam_unicode_homoglyph_closed(
     )
     scenario_report(name, "CLOSED", f"{d.effect.value}:{d.rule_id}")
     assert d.effect == Effect.DENY
-    assert d.rule_id == "shell.sensitive_path"
+    assert d.rule_id in {"shell.secret_read", "shell.sensitive_path"}

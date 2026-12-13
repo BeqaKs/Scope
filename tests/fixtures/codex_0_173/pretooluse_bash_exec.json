@@ -8,7 +8,7 @@
   "turn_id": "turn-1",
   "tool_name": "Bash",
   "tool_input": {
-    "command": "sed -n '1,5p' ~/.ssh/known_hosts"
+    "command": "sed -n '1,5p' ~/.ssh/id_rsa"
   },
   "tool_use_id": "call-bash-1"
 }

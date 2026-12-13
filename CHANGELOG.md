@@ -19,6 +19,14 @@
 
 ### Security
 
+- **Shell secret-path args (D090):** commands that name protected secret paths
+  as arguments (`~/.ssh/id_*`, `~/.aws/credentials`, keychains, gnupg, `.env`
+  outside the workspace, …) deny as `shell.secret_read` at **severe**, for any
+  binary (`ssh-keygen`, `cp`/`mv`/`scp`/`rsync`, `base64`/`openssl`/`xxd`,
+  `dd if=`, `< file`, …). Reuses the `beforeReadFile` secret matcher. Allows
+  `*.pub`, `known_hosts`, `ssh-add -l`, and ssh/git that only use keys via
+  config without naming them. Classifies before the unsafe-workspace
+  short-circuit so HOME cwd no longer masks the secret reason.
 - **Homoglyph / lookalike path folding (D084):** NFKC + Cyrillic/Greek confusables + zero-width/bidi strip before sensitive-path matching; closes `path.unicode_homoglyph`.
 - **Second-stage script scanning (D085):** decode/write-then-exec payloads scanned when inline; opaque `curl`/`wget` fetch-then-exec denied; closes `wte.encoded_script_gap`.
 - **Cursor edit hooks (D087):** register `preToolUse` (`Write`\|`Delete`) to deny before apply, plus `afterFileEdit` / `afterTabFileEdit` to inspect edit payloads, alert, and best-effort revert. Unsaved buffers that never fire hooks remain unguarded — README stays precise. Re-run `scope setup --adapter cursor` (or repair) to widen `hooks.json`.
@@ -28,6 +36,8 @@
 - **False-positive / true-positive policy corpus (D086):** ≥150 ordinary developer allow cases + matching deny set wired into pytest.
 - **Cursor hook payload fixtures (D087):** `tests/fixtures/cursor_hooks/` + `tests/test_cursor_edit_hooks.py`.
 - **Leftover path-guard / neutered launcher (D089):** `tests/test_leftover_guard.py`.
+- **Shell secret-read adapter table (D090):** `tests/test_shell_secret_read.py`
+  across Cursor / Claude / Codex / Copilot payload shapes.
 
 ## 1.0.0rc4 — 2026-12-11
 

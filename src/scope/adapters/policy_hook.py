@@ -163,6 +163,54 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
                 "_profile_name": profile_label,
             }
 
+    # Secret paths (D090): classify before the unsafe-workspace short-circuit
+    # so HOME cwd still surfaces shell.secret_read / fs.protected as severe/high.
+    probe_ws = workspace if workspace is not None else home
+    if probe_ws is not None and command:
+        from scope.core.policy import shell_secret_path_hit
+
+        hit = shell_secret_path_hit(
+            command, workspace=probe_ws, home=home, profile=profile
+        )
+        if hit is not None:
+            action = Action(
+                kind=ActionKind.SHELL,
+                command=command,
+                workspace=probe_ws,
+                home=home,
+            )
+            decision = decide(action, profile)
+            if decision.rule_id == "shell.secret_read":
+                result = decision.as_hook_response()
+                result["rule_id"] = decision.rule_id
+                result["reason"] = decision.reason
+                result["_profile_name"] = profile_label
+                result["_workspace_source"] = _ws_source
+                return result
+    if probe_ws is not None and file_path and action_hint not in {
+        "write",
+        "edit",
+        "create",
+        "delete",
+    }:
+        from scope.core.policy import path_is_secret
+
+        if path_is_secret(file_path, home, profile, workspace=probe_ws):
+            action = Action(
+                kind=ActionKind.READ_FILE,
+                path=file_path,
+                workspace=probe_ws,
+                home=home,
+            )
+            decision = decide(action, profile)
+            if decision.effect == Effect.DENY:
+                result = decision.as_hook_response()
+                result["rule_id"] = decision.rule_id
+                result["reason"] = decision.reason
+                result["_profile_name"] = profile_label
+                result["_workspace_source"] = _ws_source
+                return result
+
     if workspace is None or is_unsafe_workspace(workspace, home=home)[0]:
         detail = (
             "no safe workspace_roots/cwd"

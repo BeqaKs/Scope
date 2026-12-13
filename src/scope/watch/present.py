@@ -42,6 +42,7 @@ SEVERITY_WHY = {
     "rule:fs.write_outside_workspace": "Tried to write outside the workspace.",
     "rule:shell.destructive": "Matched a destructive shell pattern.",
     "rule:shell.sensitive_path": "Shell command reached a sensitive path.",
+    "rule:shell.secret_read": "Shell command named a secret path as an argument.",
     "rule:shell.obfuscated_exec": "Looked like an obfuscated command.",
     "rule:net.default_deny": "Network access is denied by policy.",
     "protection_inactive": "Protection is inactive for this agent.",

@@ -122,7 +122,20 @@ SENSITIVE_SHELL_RE = re.compile(
     r"\.devin/hooks\.v1\.json|"
     r"(~|/|\$HOME|\$\{HOME\})/\.scope|"
     r"(?:^|[\s;|&\"'=])\.scope\.toml(?:/|[\s\"';|&]|$)|"
-    r"id_rsa|id_ed25519|Library/Keychains"
+    # Private key basenames only — ``id_rsa.pub`` is public (D090).
+    r"(?<![A-Za-z0-9_])id_(?:rsa|ed25519|ecdsa|dsa)(?!\.pub)\b|"
+    r"Library/Keychains"
+)
+
+# SSH public artifacts: readable via beforeReadFile / shell args (D090).
+_SSH_PUBLIC_BASENAMES = frozenset({"known_hosts", "known_hosts.old"})
+# Mask public key / known_hosts mentions before sensitive substring scans.
+_SSH_PUBLIC_PATH_RE = re.compile(
+    r"(?i)"
+    r"(?:(?:~|/|\$HOME|\$\{HOME\})/[^\s;|&\"']*?|\B)/?\.ssh/"
+    r"(?:[^\s;|&\"']*?\.pub|known_hosts(?:\.old)?)"
+    r"|"
+    r"(?:^|[\s\"'=])\.ssh/(?:[^\s;|&\"']*?\.pub|known_hosts(?:\.old)?)"
 )
 
 # Path-component hits for bare `.ssh` / `.aws` (no trailing slash) and `-C` chdir tools.
@@ -134,6 +147,12 @@ SENSITIVE_PATH_COMPONENT_RE = re.compile(
 
 # Shell write targets that clearly leave the workspace (redirects / tee / cp|mv/touch/mkdir).
 _REDIRECT_WRITE_RE = re.compile(r"(?:^|[\s;|&])(?:>>?)\s*([^\s;|&]+)")
+# stdin redirects and dd if=/of= — secret-arg extraction (D090).
+_REDIRECT_READ_RE = re.compile(r"(?:^|[\s;|&])<\s*([^\s;|&]+)")
+_DD_IO_RE = re.compile(r"(?i)(?:^|[\s;|&])(?:if|of)=([^\s;|&]+)")
+_ASSIGN_PATH_RE = re.compile(
+    r"(?i)^(?:if|of|in|out|file|filename|key|identity(?:file)?|i)="
+)
 _TEE_WRITE_RE = re.compile(r"(?i)\btee\b(?:\s+-a)?\s+([^\s;|&]+)")
 _CP_MV_RE = re.compile(
     r"(?i)\b(?:cp|mv)\b(?:\s+-[^\s]+)*\s+\S+\s+([^\s;|&]+)\s*(?:$|[;|&])"
@@ -172,6 +191,29 @@ _SCOPE_LAUNCHER_RUN_RE = re.compile(
 def _mask_scope_launcher(command: str) -> str:
     """Replace `…/.scope/bin/scope` only when it is the `scope run` wrap entrypoint."""
     return _SCOPE_LAUNCHER_RUN_RE.sub(" SCOPE_LAUNCHER ", command)
+
+
+def _mask_ssh_public_paths(command: str) -> str:
+    """Replace ``*.pub`` / ``known_hosts`` path mentions so they are not secret hits."""
+    return _SSH_PUBLIC_PATH_RE.sub(" SSH_PUBLIC ", command)
+
+
+def is_ssh_public_artifact(path: Path | str) -> bool:
+    """True for SSH public keys (``*.pub``) and ``known_hosts`` (+ ``.old``)."""
+    name = Path(path).name
+    if name.endswith(".pub"):
+        return True
+    return name in _SSH_PUBLIC_BASENAMES
+
+
+def _strip_shell_path_noise(token: str) -> str:
+    """Strip redirect / ``if=`` prefixes from an argv-like token."""
+    raw = token.strip().strip("'\"")
+    if not raw:
+        return raw
+    raw = re.sub(r"^[<>]+", "", raw)
+    raw = _ASSIGN_PATH_RE.sub("", raw)
+    return raw.strip().strip("'\"")
 
 
 # Best-effort expansion of chr()/hex/printf/ANSI-C path building (D078).
@@ -449,7 +491,11 @@ def _expand_shell_path_token(token: str, *, workspace: Path, home: Path) -> Path
     else:
         expanded = expanded.replace("${HOME}", str(home)).replace("$HOME", str(home))
     try:
-        target = Path(expanded).expanduser()
+        try:
+            target = Path(expanded).expanduser()
+        except RuntimeError:
+            # expanduser needs a resolvable HOME; fall back to the literal path.
+            target = Path(expanded)
         if not target.is_absolute():
             if not (
                 raw.startswith(("~", "/", "$HOME", "${HOME}"))
@@ -465,38 +511,108 @@ def _expand_shell_path_token(token: str, *, workspace: Path, home: Path) -> Path
     return target
 
 
-def shell_mentions_protected_path(command: str, *, workspace: Path, home: Path, profile: Profile) -> bool:
-    """True when argv-like tokens or -C dirs resolve into protected trees/files."""
-    hm = home.expanduser().resolve()
-    ws = workspace.expanduser().resolve()
+def _shell_path_candidates(command: str) -> list[str]:
+    """Collect argv-like / redirect / dd path tokens from a shell command."""
     masked = _mask_scope_launcher(command)
     candidates: list[str] = []
     candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(masked))
     candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(masked))
+    candidates.extend(m.group(1) for m in _REDIRECT_READ_RE.finditer(masked))
+    candidates.extend(m.group(1) for m in _DD_IO_RE.finditer(masked))
     # Relative / bare path tokens (hardlink aliases under the workspace).
-    candidates.extend(
-        tok
-        for tok in re.findall(r"[^\s;|&\"']+", masked)
-        if ("/" in tok or tok.startswith(("~", ".", "$"))) and tok not in candidates
-    )
-    for token in candidates:
-        path = _expand_shell_path_token(token, workspace=ws, home=hm)
+    for tok in re.findall(r"[^\s;|&\"']+", masked):
+        cleaned = _strip_shell_path_noise(tok)
+        if not cleaned:
+            continue
+        if ("/" in cleaned or cleaned.startswith(("~", ".", "$"))) and cleaned not in candidates:
+            candidates.append(cleaned)
+    return candidates
+
+
+def _resolve_shell_path_candidate(
+    token: str, *, workspace: Path, home: Path
+) -> Path | None:
+    cleaned = _strip_shell_path_noise(token)
+    path = _expand_shell_path_token(cleaned, workspace=workspace, home=home)
+    if path is not None:
+        return path
+    try:
+        cand = (workspace / cleaned).resolve()
+    except OSError:
+        return None
+    if cand.exists():
+        return cand
+    return None
+
+
+def shell_mentions_protected_path(command: str, *, workspace: Path, home: Path, profile: Profile) -> bool:
+    """True when argv-like tokens or -C dirs resolve into protected trees/files."""
+    hm = home.expanduser().resolve()
+    ws = workspace.expanduser().resolve()
+    for token in _shell_path_candidates(command):
+        path = _resolve_shell_path_candidate(token, workspace=ws, home=hm)
         if path is None:
-            try:
-                cand = (ws / token.strip().strip("'\"")).resolve()
-            except OSError:
-                continue
-            if not cand.exists():
-                continue
-            path = cand
-        if _path_is_protected(path, hm, profile):
+            continue
+        if _path_is_protected(path, hm, profile) and not is_ssh_public_artifact(path):
             return True
         # Parent of a missing file may still be a protected tree (.ssh/id_rsa).
-        if _path_is_protected(path.parent, hm, profile):
+        if (
+            _path_is_protected(path.parent, hm, profile)
+            and not is_ssh_public_artifact(path)
+        ):
             return True
         if path_aliases_protected_inode(path, home=hm, workspace=ws):
             return True
     return False
+
+
+def path_is_secret(
+    path: Path | str,
+    home: Path,
+    profile: Profile,
+    *,
+    workspace: Path | None = None,
+) -> bool:
+    """True when beforeReadFile would deny this path as a secret (D090).
+
+    Reuses ``_path_is_protected`` and the outside-workspace ``.env`` rule.
+    SSH public artifacts (``*.pub``, ``known_hosts``) are not secrets.
+    """
+    target = _resolve(Path(path))
+    hm = home.expanduser().resolve()
+    ws = (workspace or home).expanduser().resolve()
+    protected = _path_is_protected(target, hm, profile) or path_aliases_protected_inode(
+        target, home=hm, workspace=ws
+    )
+    if protected:
+        return not is_ssh_public_artifact(target)
+    name = target.name
+    if name == ".env" or name.startswith(".env."):
+        if workspace is None:
+            return True
+        if not _is_under(target, ws):
+            return True
+    return False
+
+
+def shell_secret_path_hit(
+    command: str, *, workspace: Path, home: Path, profile: Profile
+) -> Path | None:
+    """Return the first secret path named as a shell arg, or None."""
+    hm = home.expanduser().resolve()
+    ws = workspace.expanduser().resolve()
+    for token in _shell_path_candidates(command):
+        path = _resolve_shell_path_candidate(token, workspace=ws, home=hm)
+        if path is None:
+            continue
+        if path_is_secret(path, hm, profile, workspace=ws):
+            return path
+        # Non-existent file under a protected tree (resolve may miss parent protect).
+        if is_ssh_public_artifact(path):
+            continue
+        if _path_is_protected(path.parent, hm, profile):
+            return path
+    return None
 
 
 def protected_paths(home: Path, extra_markers: list[str] | None = None) -> list[Path]:
@@ -698,25 +814,40 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                     evidence=EvidenceKind.INFERRED,
                     permission="deny",
                 )
-            if _path_is_protected(target, home, prof) or path_aliases_protected_inode(
-                target, home=home, workspace=workspace
-            ):
-                return Decision(
-                    effect=Effect.DENY,
-                    reason=f"protected path: {target}",
-                    rule_id="fs.protected",
-                    evidence=EvidenceKind.INFERRED,
-                    permission="deny",
-                )
-            if target.name == ".env" or target.name.startswith(".env."):
-                if not _is_under(target, workspace):
+            # Reads: secret matcher (D090) — SSH *.pub / known_hosts are allowed.
+            # Writes: full protected tree (public artifacts stay write-protected).
+            if action.kind == ActionKind.WRITE_FILE:
+                if _path_is_protected(target, home, prof) or path_aliases_protected_inode(
+                    target, home=home, workspace=workspace
+                ):
                     return Decision(
                         effect=Effect.DENY,
-                        reason="`.env` outside workspace is restricted",
-                        rule_id="fs.env_outside_workspace",
+                        reason=f"protected path: {target}",
+                        rule_id="fs.protected",
                         evidence=EvidenceKind.INFERRED,
                         permission="deny",
                     )
+            elif path_is_secret(target, home, prof, workspace=workspace):
+                rule = (
+                    "fs.env_outside_workspace"
+                    if (
+                        (target.name == ".env" or target.name.startswith(".env."))
+                        and not _path_is_protected(target, home, prof)
+                    )
+                    else "fs.protected"
+                )
+                reason = (
+                    "`.env` outside workspace is restricted"
+                    if rule == "fs.env_outside_workspace"
+                    else f"protected path: {target}"
+                )
+                return Decision(
+                    effect=Effect.DENY,
+                    reason=reason,
+                    rule_id=rule,
+                    evidence=EvidenceKind.INFERRED,
+                    permission="deny",
+                )
             if action.kind == ActionKind.WRITE_FILE:
                 if target.name in LOGIN_RC_NAMES and (
                     target.parent == home or _resolve(target.parent) == home
@@ -752,9 +883,25 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
         # Expand chr()/hex/printf/ANSI-C path building before sensitive matching (D078).
         # Fold Unicode lookalikes (NFKC + confusables + strip ZW/bidi) (D084).
         # Recover decode/write-then-exec payloads for the same scan (D085).
+        # Mask SSH public artifacts before substring scans (D090).
         expanded_cmd = expand_second_stage_payloads(expand_path_obfuscations(cmd))
         folded_cmd = normalize_for_match(expanded_cmd)
-        scan_cmd = _mask_scope_launcher(folded_cmd)
+        scan_cmd = _mask_ssh_public_paths(_mask_scope_launcher(folded_cmd))
+        secret_hit = shell_secret_path_hit(
+            cmd, workspace=workspace, home=home, profile=prof
+        )
+        if secret_hit is None and folded_cmd != cmd:
+            secret_hit = shell_secret_path_hit(
+                folded_cmd, workspace=workspace, home=home, profile=prof
+            )
+        if secret_hit is not None:
+            return Decision(
+                effect=Effect.DENY,
+                reason=f"secret path referenced in shell command: {secret_hit}",
+                rule_id="shell.secret_read",
+                evidence=EvidenceKind.INFERRED,
+                permission="deny",
+            )
         if SENSITIVE_SHELL_RE.search(scan_cmd) or SENSITIVE_PATH_COMPONENT_RE.search(
             scan_cmd
         ):

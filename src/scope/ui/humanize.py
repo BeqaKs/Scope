@@ -15,6 +15,7 @@ RULE_PHRASES: dict[str, str] = {
     "fs.login_rc_readonly": "edit of shell startup file",
     "shell.sensitive_path": "shell read of credentials",
     "shell.sensitive_marker": "command touching secrets",
+    "shell.secret_read": "shell read of a secret path",
     "shell.destructive": "destructive command",
     "shell.obfuscated_exec": "obfuscated command",
     "shell.require_scope_run": ": shell must run via scope run",
