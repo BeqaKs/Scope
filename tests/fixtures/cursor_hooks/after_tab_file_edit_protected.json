@@ -1,0 +1,22 @@
+{
+  "conversation_id": "test-conv-tab",
+  "generation_id": "test-gen-tab",
+  "hook_event_name": "afterTabFileEdit",
+  "file_path": "__HOME__/.aws/credentials",
+  "edits": [
+    {
+      "old_string": "",
+      "new_string": "[default]\naws_access_key_id=AKIAIOSFODNN7EXAMPLE\n",
+      "range": {
+        "start_line_number": 1,
+        "start_column": 1,
+        "end_line_number": 1,
+        "end_column": 1
+      },
+      "old_line": "",
+      "new_line": "[default]\naws_access_key_id=AKIAIOSFODNN7EXAMPLE\n"
+    }
+  ],
+  "workspace_roots": ["__WORKSPACE__"],
+  "cwd": "__WORKSPACE__"
+}

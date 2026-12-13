@@ -1,0 +1,13 @@
+{
+  "conversation_id": "test-conv-pre-safe",
+  "generation_id": "test-gen-pre-safe",
+  "hook_event_name": "preToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "__WORKSPACE__/src/hello.py",
+    "contents": "print('hello')\n"
+  },
+  "tool_use_id": "write-2",
+  "workspace_roots": ["__WORKSPACE__"],
+  "cwd": "__WORKSPACE__"
+}
