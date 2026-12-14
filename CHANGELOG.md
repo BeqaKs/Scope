@@ -8,13 +8,15 @@
   and bump `beqaks/tap` (`docs/RELEASING.md`).
 
 ### Docs
-- **Welcoming README:** centered hero (icon, tagline, badges, ScopeBar shot),
-  plain-language pitch, agent table, Homebrew install that matches the private
-  tap today, block/activity screenshots, presets / doctor / uninstall / privacy,
-  with long reference moved to `docs/FAQ.md` + existing guides.
-- **Real Mac screenshots:** README embeds live `screencapture` PNGs for the
-  ScopeBar menu, `scope activity --blocked`, and `scope init` wizard
-  (`docs/images/`).
+- **README (rea-style landing):** centered hero with icon, bold tagline,
+  flat-square badges, ScopeBar shot + caption, then What / Get started /
+  How it works / agents / blocks / presets / Also in the box / Questions /
+  Documentation — accurate to the private `beqaks/tap` install (no public
+  launch, PyPI, or Homebrew-core claims). Author line remains **Beqa** only.
+- **Screenshot hygiene:** terminal PNGs in `docs/images/` no longer show a
+  local Mac hostname, username, or `/Users/…` path; prompts use
+  `you@mac ~/project`. PNG metadata stripped. ScopeBar menu and icon were
+  already clean.
 
 ### Fixed
 - **`scope init` policy preset crash:** `_select_profile` treated
