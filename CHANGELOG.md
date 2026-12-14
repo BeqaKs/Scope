@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+- **Automatic private Homebrew releases:** merges to `main` (after Test) and
+  `workflow_dispatch` build/sign/notarize, publish `brew-v1.0.0rcN` prereleases,
+  and bump `beqaks/tap` (`docs/RELEASING.md`).
+
 ### Docs
 - **Real Mac screenshots:** README embeds live `screencapture` PNGs for the
   ScopeBar menu, `scope activity --blocked`, and `scope init` wizard

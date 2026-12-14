@@ -1,0 +1,356 @@
+# Private Homebrew prerelease: build, Developer ID sign + notarize ScopeBar,
+# publish brew-v* GitHub prerelease assets, bump BeqaKs/homebrew-tap.
+#
+# Triggers:
+#   - After Test succeeds on push to main (skips docs-only via Test paths-ignore)
+#   - workflow_dispatch (manual)
+#
+# Never publishes to PyPI/TestPyPI (those stay on release.yml + v* tags).
+# Tag prefix is brew-v* so release.yml does not run.
+#
+# Runners: lab Linux (scope-ci) for Python + publish/tap; Mac (scope-ci-mac)
+# for ScopeBar sign/notarize via login keychain. No cert secrets in GitHub.
+
+name: Private Homebrew Release
+
+on:
+  workflow_run:
+    workflows: ["Test"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_version:
+        description: >-
+          Optional explicit version (e.g. 1.0.0rc5). Leave empty to auto-increment
+          the next 1.0.0rcN from existing brew-v* tags.
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: private-homebrew-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    name: plan version
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: [self-hosted, linux, scope-ci]
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+      sha: ${{ steps.ver.outputs.sha }}
+    steps:
+      - name: Resolve source SHA
+        id: src
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.src.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Skip bot follow-up commits
+        id: skip
+        run: |
+          set -euo pipefail
+          msg="$(git log -1 --pretty=%B)"
+          if [[ "$msg" == *"[brew-release]"* ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Commit is a [brew-release] follow-up; not releasing again."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Next brew version
+        id: ver
+        if: steps.skip.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          FORCE="${{ github.event.inputs.force_version || '' }}"
+          if [[ -n "$FORCE" ]]; then
+            VERSION="$FORCE"
+          else
+            VERSION="$(bash scripts/next_brew_version.sh)"
+          fi
+          TAG="brew-v${VERSION}"
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "error: tag ${TAG} already exists locally" >&2
+            exit 1
+          fi
+          if git ls-remote --tags origin "refs/tags/${TAG}" | grep -q .; then
+            echo "error: tag ${TAG} already exists on origin" >&2
+            exit 1
+          fi
+          {
+            echo "version=${VERSION}"
+            echo "tag=${TAG}"
+            echo "sha=${{ steps.src.outputs.sha }}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Will release ${TAG} from ${{ steps.src.outputs.sha }}"
+
+  build-python:
+    name: build sdist/wheel
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: [self-hosted, linux, scope-ci]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Fresh packaging venv
+        run: |
+          set -euo pipefail
+          rm -rf .ci-packaging-venv .ci-packaging-home
+          python3 -m venv .ci-packaging-venv
+          echo "${GITHUB_WORKSPACE}/.ci-packaging-venv/bin" >> "${GITHUB_PATH}"
+          echo "PIP_CACHE_DIR=${GITHUB_WORKSPACE}/.pip-cache" >> "${GITHUB_ENV}"
+
+      - name: Set release version
+        run: bash scripts/set_project_version.sh "${{ needs.plan.outputs.version }}"
+
+      - name: Build + twine + smoke
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip build twine
+          rm -rf dist build
+          python -m build
+          python -m twine check dist/*
+          python3 -m venv .ci-smoke-venv
+          .ci-smoke-venv/bin/pip install --upgrade pip
+          .ci-smoke-venv/bin/pip install dist/*.whl
+          .ci-smoke-venv/bin/scope --help
+          .ci-smoke-venv/bin/scope --version | tee /dev/stderr \
+            | grep -qx "${{ needs.plan.outputs.version }}"
+          HOME="${GITHUB_WORKSPACE}/.ci-packaging-home" \
+            .ci-smoke-venv/bin/scope doctor >/dev/null
+
+      - name: Upload Python dists
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dists
+          path: |
+            dist/*.tar.gz
+            dist/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Drop venvs
+        if: always()
+        run: rm -rf .ci-packaging-venv .ci-smoke-venv .ci-packaging-home
+
+  build-scopebar:
+    name: ScopeBar sign + notarize
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: [self-hosted, macOS, scope-ci-mac]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+
+      - name: Set release version
+        run: bash scripts/set_project_version.sh "${{ needs.plan.outputs.version }}"
+
+      - name: Resolve signing identity + notary profile
+        # Names only — credentials stay in the login keychain. Do not isolate
+        # HOME: codesign/notarytool need the user keychain.
+        run: |
+          set -euo pipefail
+          IDENTITY="${{ vars.SCOPE_SIGN_IDENTITY }}"
+          PROFILE="${{ vars.SCOPE_NOTARY_PROFILE }}"
+          if [[ -z "$IDENTITY" ]]; then
+            IDENTITY="$(
+              security find-identity -v -p codesigning 2>/dev/null \
+                | awk -F'"' '/Developer ID Application/{print $2; exit}'
+            )"
+          fi
+          if [[ -z "$IDENTITY" ]]; then
+            echo "error: no Developer ID Application identity found" >&2
+            echo "Set repo variable SCOPE_SIGN_IDENTITY or install the cert on this Mac." >&2
+            exit 1
+          fi
+          if [[ -z "$PROFILE" ]]; then
+            PROFILE="scope-notary"
+          fi
+          {
+            echo "SCOPE_SIGN_IDENTITY=${IDENTITY}"
+            echo "SCOPE_NOTARY_PROFILE=${PROFILE}"
+          } >> "${GITHUB_ENV}"
+          echo "Using Developer ID identity (name only): ${IDENTITY}"
+          echo "Using notary keychain profile: ${PROFILE}"
+
+      - name: Sign, notarize, staple, package
+        run: bash macos/release.sh --notarize
+
+      - name: Verify Gatekeeper acceptance
+        run: |
+          set -euo pipefail
+          APP="macos/dist/ScopeBar.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          xcrun stapler validate "$APP"
+          spctl -a -vvv -t exec "$APP"
+
+      - name: Upload ScopeBar artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: scopebar-dists
+          path: |
+            macos/dist/ScopeBar-${{ needs.plan.outputs.version }}.zip
+            macos/dist/ScopeBar-${{ needs.plan.outputs.version }}.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish release + bump tap
+    needs: [plan, build-python, build-scopebar]
+    if: needs.plan.outputs.version != ''
+    runs-on: [self-hosted, linux, scope-ci]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: _release_artifacts
+
+      - name: Stage release files
+        id: stage
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.plan.outputs.version }}"
+          TAG="${{ needs.plan.outputs.tag }}"
+          mkdir -p _stage
+          cp _release_artifacts/python-dists/scope_guard-"${VERSION}".tar.gz _stage/
+          cp _release_artifacts/python-dists/scope_guard-"${VERSION}"-*.whl _stage/
+          cp _release_artifacts/scopebar-dists/ScopeBar-"${VERSION}".zip _stage/
+          cp _release_artifacts/scopebar-dists/ScopeBar-"${VERSION}".dmg _stage/
+          SDIST_SHA="$(sha256sum _stage/scope_guard-${VERSION}.tar.gz | awk '{print $1}')"
+          ZIP_SHA="$(sha256sum _stage/ScopeBar-${VERSION}.zip | awk '{print $1}')"
+          {
+            echo "sdist_sha=${SDIST_SHA}"
+            echo "zip_sha=${ZIP_SHA}"
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+          } >> "$GITHUB_OUTPUT"
+          ls -la _stage
+          echo "sdist sha256=${SDIST_SHA}"
+          echo "zip sha256=${ZIP_SHA}"
+
+      - name: Create prerelease + upload assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.plan.outputs.version }}"
+          TAG="${{ needs.plan.outputs.tag }}"
+          SHA="${{ needs.plan.outputs.sha }}"
+          NOTES="$(cat <<EOF
+          Private Homebrew beta **${VERSION}** for tap \`beqaks/tap\`.
+
+          Automated build from \`${SHA}\` (includes main at release time).
+          Developer ID–signed + notarized ScopeBar. Repo and tap stay private.
+          No PyPI / public tap / public launch.
+
+          Install / upgrade:
+          \`\`\`bash
+          export HOMEBREW_GITHUB_API_TOKEN="\$(gh auth token)"
+          brew update
+          brew upgrade beqaks/tap/scope-guard || brew reinstall beqaks/tap/scope-guard
+          brew upgrade --cask beqaks/tap/scope-bar || brew reinstall --cask beqaks/tap/scope-bar
+          \`\`\`
+          EOF
+          )"
+          gh release create "$TAG" \
+            --repo "${{ github.repository }}" \
+            --target "$SHA" \
+            --title "${TAG} (private Homebrew)" \
+            --notes "$NOTES" \
+            --prerelease \
+            _stage/*
+
+      - name: Resolve asset IDs + update formula/cask
+        id: assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.plan.outputs.version }}"
+          TAG="${{ needs.plan.outputs.tag }}"
+          SDIST_ID="$(
+            gh api "repos/${{ github.repository }}/releases/tags/${TAG}" \
+              --jq ".assets[] | select(.name==\"scope_guard-${VERSION}.tar.gz\") | .id"
+          )"
+          ZIP_ID="$(
+            gh api "repos/${{ github.repository }}/releases/tags/${TAG}" \
+              --jq ".assets[] | select(.name==\"ScopeBar-${VERSION}.zip\") | .id"
+          )"
+          [[ -n "$SDIST_ID" && -n "$ZIP_ID" ]] || {
+            echo "error: missing asset ids (sdist=${SDIST_ID:-empty} zip=${ZIP_ID:-empty})" >&2
+            exit 1
+          }
+          bash scripts/set_project_version.sh "$VERSION"
+          bash scripts/homebrew_set_private_assets.sh \
+            "$VERSION" \
+            "$SDIST_ID" "${{ steps.stage.outputs.sdist_sha }}" \
+            "$ZIP_ID" "${{ steps.stage.outputs.zip_sha }}"
+          {
+            echo "sdist_id=${SDIST_ID}"
+            echo "zip_id=${ZIP_ID}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Bump private Homebrew tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GIT_AUTHOR_NAME: Beqa
+          GIT_AUTHOR_EMAIL: 91750923+BeqaKs@users.noreply.github.com
+          GIT_COMMITTER_NAME: Beqa
+          GIT_COMMITTER_EMAIL: 91750923+BeqaKs@users.noreply.github.com
+        run: bash scripts/bump_private_tap.sh
+
+      - name: Commit version + packaging mirrors on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.plan.outputs.version }}"
+          git config user.name "Beqa"
+          git config user.email "91750923+BeqaKs@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          bash scripts/set_project_version.sh "$VERSION"
+          bash scripts/homebrew_set_private_assets.sh \
+            "$VERSION" \
+            "${{ steps.assets.outputs.sdist_id }}" "${{ steps.stage.outputs.sdist_sha }}" \
+            "${{ steps.assets.outputs.zip_id }}" "${{ steps.stage.outputs.zip_sha }}"
+          git add pyproject.toml \
+            packaging/homebrew/Formula/scope-guard.rb \
+            packaging/homebrew/Casks/scope-bar.rb
+          if git diff --cached --quiet; then
+            echo "main already mirrors ${VERSION}"
+          else
+            git commit -m "chore: brew ${VERSION} [brew-release]"
+            git push origin main
+          fi
