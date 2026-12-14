@@ -265,6 +265,8 @@ if ! xcrun notarytool submit "$ZIP_SUBMIT" \
 then
   echo "error: notarytool submit failed" >&2
   grep -E 'status|message|id|error|Error' "$SUBMIT_JSON" >&2 || cat "$SUBMIT_JSON" >&2
+  echo "If the keychain profile is missing, restore it with:" >&2
+  echo "  xcrun notarytool store-credentials scope-notary --apple-id <Apple ID> --team-id <team>" >&2
   exit 1
 fi
 

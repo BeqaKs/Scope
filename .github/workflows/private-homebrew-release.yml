@@ -4,6 +4,8 @@
 # Triggers:
 #   - After Test succeeds on push to main (skips docs-only via Test paths-ignore)
 #   - workflow_dispatch (manual)
+# Skips when the triggering Test head or workflow_run HEAD (github.sha) commit
+# message contains [brew-release] — brew bumps must never start another rc.
 #
 # Never publishes to PyPI/TestPyPI (those stay on release.yml + v* tags).
 # Tag prefix is brew-v* so release.yml does not run.
@@ -66,15 +68,40 @@ jobs:
 
       - name: Skip bot follow-up commits
         id: skip
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_SHA: ${{ steps.src.outputs.sha }}
+          WORKFLOW_HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          msg="$(git log -1 --pretty=%B)"
-          if [[ "$msg" == *"[brew-release]"* ]]; then
+          # [brew-release] bumps are pushed with GITHUB_TOKEN (no Test), but a
+          # concurrent workflow_run can still show that bump as github.sha while
+          # workflow_run.head_sha is an older Test commit. Skip either way.
+          msg_has_brew_release() {
+            local sha="$1"
+            local msg
+            if ! git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+              git fetch --depth=1 origin "$sha" 2>/dev/null \
+                || git fetch origin "$sha" 2>/dev/null \
+                || true
+            fi
+            msg="$(git log -1 --pretty=%B "$sha" 2>/dev/null || true)"
+            [[ "$msg" == *"[brew-release]"* ]]
+          }
+
+          if msg_has_brew_release "$SOURCE_SHA"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Commit is a [brew-release] follow-up; not releasing again."
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: source ${SOURCE_SHA} is a [brew-release] follow-up."
+            exit 0
           fi
+          if [[ "$EVENT_NAME" == "workflow_run" ]] \
+            && [[ "$WORKFLOW_HEAD_SHA" != "$SOURCE_SHA" ]] \
+            && msg_has_brew_release "$WORKFLOW_HEAD_SHA"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping: workflow HEAD ${WORKFLOW_HEAD_SHA} is a [brew-release] follow-up (triggering Test was ${SOURCE_SHA})."
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
 
       - name: Next brew version
         id: ver
@@ -189,6 +216,15 @@ jobs:
           fi
           if [[ -z "$PROFILE" ]]; then
             PROFILE="scope-notary"
+          fi
+          # Fail fast if the keychain profile is missing (do not touch keychain).
+          if ! hist_err="$(xcrun notarytool history --keychain-profile "$PROFILE" 2>&1 >/dev/null)"; then
+            if [[ "$hist_err" == *"No Keychain password item found"* ]]; then
+              echo "error: notarytool keychain profile '${PROFILE}' not found." >&2
+              echo "Restore it on this Mac with:" >&2
+              echo "  xcrun notarytool store-credentials scope-notary --apple-id <Apple ID> --team-id <team>" >&2
+              exit 1
+            fi
           fi
           {
             echo "SCOPE_SIGN_IDENTITY=${IDENTITY}"
