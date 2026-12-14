@@ -11,7 +11,7 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
-from scope.adapters.base import ADAPTER_DISPLAY_NAMES, ApplyResult
+from scope.adapters.base import ADAPTER_DISPLAY_NAMES, ADAPTER_NAME_COL, ApplyResult
 from scope.ui.console import console_width, get_console, use_color
 from scope.ui.headline import render_headline
 from scope.ui.knight import KNIGHT_MIN_WIDTH, render_knight
@@ -30,7 +30,9 @@ def render_init_success(
     con = console or get_console(width=width)
     w = width or console_width(con)
     n = len(results)
-    total = 3
+    # Denominator is the selected/installed set (not a hardcoded trio).
+    total = max(n, 1)
+    name_col = max(ADAPTER_NAME_COL, 14) + 1
     headline = "ON GUARD"
     accent = OK
     show_knight = colored and w >= KNIGHT_MIN_WIDTH
@@ -72,7 +74,10 @@ def render_init_success(
         mark = Text("✓ ", style=Style(bold=True, color=OK) if colored else Style(bold=True))
         line = Text()
         line.append_text(mark)
-        line.append(f"{name:<14}", style=Style(bold=True, color=FG) if colored else Style(bold=True))
+        line.append(
+            f"{name:<{name_col}}",
+            style=Style(bold=True, color=FG) if colored else Style(bold=True),
+        )
         line.append(detail, style=Style(color=FG2))
         con.print(line)
     con.print()

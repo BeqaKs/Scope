@@ -47,6 +47,7 @@ _GUARD_MODULES = {
     "devin": "scope.adapters.devin.guard",
     "cline": "scope.adapters.cline.guard",
     "gemini_cli": "scope.adapters.gemini_cli.guard",
+    "antigravity": "scope.adapters.antigravity.guard",
     "copilot": "scope.adapters.copilot.guard",
     "kiro": "scope.adapters.kiro.guard",
 }

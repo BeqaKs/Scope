@@ -11,7 +11,7 @@ from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
-from scope.adapters.base import ADAPTER_DISPLAY_NAMES, AdapterId, ApplyResult
+from scope.adapters.base import ADAPTER_DISPLAY_NAMES, ADAPTER_NAME_COL, AdapterId, ApplyResult
 from scope.ui.console import console_width, get_console, use_color
 from scope.ui.theme import FG, FG2, FG3, HAIR, OK, WARN
 from scope.ui.widgets import cmd_chip, print_section
@@ -127,11 +127,15 @@ def render_wizard_summary(
 
     con.print()
     print_section(con, "Summary", w)
+    name_col = max(ADAPTER_NAME_COL, 14) + 1
     for result in results:
         name = ADAPTER_DISPLAY_NAMES.get(result.adapter, result.adapter.value)
         line = Text()
         line.append("  ✓ ", style=Style(bold=True, color=OK) if colored else Style(bold=True))
-        line.append(f"{name:<14}", style=Style(bold=True, color=FG) if colored else Style(bold=True))
+        line.append(
+            f"{name:<{name_col}}",
+            style=Style(bold=True, color=FG) if colored else Style(bold=True),
+        )
         detail = f"profile={result.profile.value} · backup={result.backup_id}"
         line.append(detail, style=Style(color=FG2))
         con.print(line)

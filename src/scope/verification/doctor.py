@@ -568,6 +568,18 @@ def run_doctor(
                             ),
                         )
                     )
+            if aid.value == "antigravity" and hook_ok:
+                checks.append(
+                    DoctorCheck(
+                        "antigravity_hooks_fail_open",
+                        CoverageLabel.ADVISORY,
+                        (
+                            "Antigravity user/workspace PreToolUse hooks fail open on "
+                            "crash/timeout; Scope's launcher still fails closed with "
+                            '{"decision":"deny"} on exit 0'
+                        ),
+                    )
+                )
 
     manifest = load_manifest(paths)
     hashes = load_last_applied_hashes(paths)
@@ -935,11 +947,32 @@ def run_doctor(
         DoctorCheck(
             "running_agent_caveat",
             CoverageLabel.ADVISORY,
-            "If Cursor/Claude/Codex is already open, restart it after scope init, "
-            "scope repair, or scope uninstall so hooks reload. Uninstall leaves "
-            "allow-only stubs so sessions are not bricked (D051).",
+            "If Cursor/Claude/Codex/Antigravity is already open, restart it after "
+            "scope init, scope repair, or scope uninstall so hooks reload. Uninstall "
+            "leaves allow-only stubs so sessions are not bricked (D051).",
         )
     )
+
+    from scope.adapters.candidates import detect_unprotected_agents
+
+    unprotected = detect_unprotected_agents(paths)
+    if unprotected:
+        for agent in unprotected:
+            checks.append(
+                DoctorCheck(
+                    f"unprotected_agent_{agent.id}",
+                    CoverageLabel.ADVISORY,
+                    f"{agent.display_name}: {agent.detail}",
+                )
+            )
+    else:
+        checks.append(
+            DoctorCheck(
+                "unprotected_agents",
+                CoverageLabel.CONFIGURED_UNVERIFIED,
+                "ok: no known unprotected agent CLIs detected",
+            )
+        )
 
     return checks
 

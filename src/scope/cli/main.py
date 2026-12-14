@@ -189,6 +189,12 @@ def init_cmd(
         help="Record Codex hooks.state trust for the Scope guard (explicit consent; "
         "required for non-interactive trust). Shows command+hash interactively.",
     ),
+    verbose: bool = typer.Option(
+        False,
+        "--verbose",
+        "-v",
+        help="Print per-adapter apply dump (Adapter/Backup/Wrote/Note) after the wizard.",
+    ),
 ) -> None:
     """First-run wizard: welcome, detect, presets, consent, review, apply, summary."""
     from scope.cli.init_flow import run_init
@@ -208,8 +214,33 @@ def init_cmd(
     except (RuntimeError, FileNotFoundError, ValueError) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
-    for result in results:
-        _echo_apply_result(result, wrap_shell=wrap_shell, rebuild_runtime=rebuild_runtime)
+    if not results:
+        return
+    # Wizard already prints Installed / Summary / Undo. Keep the per-adapter dump
+    # behind --verbose; otherwise write a short log path for support.
+    if verbose:
+        for result in results:
+            _echo_apply_result(result, wrap_shell=wrap_shell, rebuild_runtime=rebuild_runtime)
+        return
+    try:
+        paths.ensure()
+        log_path = paths.logs_dir / "last-init.txt"
+        text_parts: list[str] = []
+        for r in results:
+            text_parts.extend(
+                [
+                    f"Adapter:         {r.adapter.value}",
+                    f"Applied profile: {r.profile.value}",
+                    f"Backup id:       {r.backup_id}",
+                    *(f"Wrote:           {p}" for p in r.wrote),
+                    *(f"Note: {n}" for n in r.notes),
+                    "",
+                ]
+            )
+        log_path.write_text("\n".join(text_parts), encoding="utf-8")
+        typer.echo(f"Apply details: {log_path}  (or re-run with --verbose)")
+    except OSError:
+        pass
 
 
 @app.command("setup")
@@ -225,7 +256,8 @@ def setup_cmd(
         "--adapter",
         "-a",
         help="Agent adapter: cursor | claude-code | codex | devin | cline | gemini | "
-        "copilot | kiro | all (default: cursor). Only the named adapter is modified unless `all`.",
+        "antigravity | copilot | kiro | all (default: cursor). Only the named adapter "
+        "is modified unless `all`.",
     ),
     project: Path | None = typer.Option(
         None,

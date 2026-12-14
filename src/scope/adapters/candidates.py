@@ -61,6 +61,15 @@ FILE_HOOK_CANDIDATES: tuple[CandidateSpec, ...] = (
         home_markers=(".gemini",),
     ),
     CandidateSpec(
+        id="antigravity",
+        display_name="Antigravity CLI",
+        doc_url="https://antigravity.google/docs/hooks/",
+        status=SupportStatus.SHIPPED,
+        mechanism="~/.gemini/config/hooks.json named PreToolUse (decision deny, exit 0)",
+        home_markers=(".gemini/antigravity-cli",),
+        notes="Binary is agy; app data ~/.gemini/antigravity-cli; hooks not in settings.json.",
+    ),
+    CandidateSpec(
         id="copilot",
         display_name="GitHub Copilot (CLI / cloud agent)",
         doc_url="https://docs.github.com/en/copilot/reference/hooks-reference",
@@ -80,6 +89,7 @@ FILE_HOOK_CANDIDATES: tuple[CandidateSpec, ...] = (
 )
 
 # In-process plugin APIs — need a different packaging model than shell hooks.
+# When detected, doctor/wizard warn "found, NOT protected (no hook support)".
 PLUGIN_ONLY_CANDIDATES: tuple[CandidateSpec, ...] = (
     CandidateSpec(
         id="openclaw",
@@ -87,7 +97,8 @@ PLUGIN_ONLY_CANDIDATES: tuple[CandidateSpec, ...] = (
         doc_url="https://docs.openclaw.ai/plugins/hooks/tool-policy",
         status=SupportStatus.DESIGN_ONLY_PLUGIN,
         mechanism='api.on("before_tool_call") plugin hook',
-        home_markers=(),
+        home_markers=(".openclaw",),
+        notes="In-process plugin only — Scope cannot install a PreToolUse gate.",
     ),
     CandidateSpec(
         id="opencode",
@@ -96,6 +107,7 @@ PLUGIN_ONLY_CANDIDATES: tuple[CandidateSpec, ...] = (
         status=SupportStatus.DESIGN_ONLY_PLUGIN,
         mechanism='ctx.tool.hook("execute.before")',
         home_markers=(".opencode",),
+        notes="In-process plugin only — Scope cannot install a PreToolUse gate.",
     ),
     CandidateSpec(
         id="amp",
@@ -103,7 +115,8 @@ PLUGIN_ONLY_CANDIDATES: tuple[CandidateSpec, ...] = (
         doc_url="https://ampcode.com/docs/customize/plugins",
         status=SupportStatus.DESIGN_ONLY_PLUGIN,
         mechanism='amp.on("tool.call") allow/reject/modify/synthesize',
-        home_markers=(),
+        home_markers=(".amp",),
+        notes="In-process plugin only — Scope cannot install a PreToolUse gate.",
     ),
 )
 
@@ -130,3 +143,56 @@ def detect_candidate(paths: ScopePaths, spec: CandidateSpec) -> bool:
 
 def detect_file_hook_candidates(paths: ScopePaths) -> list[tuple[CandidateSpec, bool]]:
     return [(spec, detect_candidate(paths, spec)) for spec in FILE_HOOK_CANDIDATES]
+
+
+# PATH binaries for agents Scope knows about but cannot guard (plugin/no hooks).
+UNPROTECTED_CLI_NAMES: tuple[tuple[str, str], ...] = (
+    ("opencode", "OpenCode"),
+    ("openclaw", "OpenClaw"),
+    ("amp", "Amp"),
+)
+
+
+@dataclass(frozen=True)
+class UnprotectedAgent:
+    id: str
+    display_name: str
+    detail: str
+    doc_url: str = ""
+
+
+def detect_unprotected_agents(paths: ScopePaths) -> list[UnprotectedAgent]:
+    """Known agent CLIs / homes Scope finds but cannot install hooks for."""
+    import shutil
+
+    found: list[UnprotectedAgent] = []
+    seen: set[str] = set()
+    for spec in PLUGIN_ONLY_CANDIDATES + UNSUPPORTED:
+        if not detect_candidate(paths, spec):
+            continue
+        seen.add(spec.id)
+        found.append(
+            UnprotectedAgent(
+                id=spec.id,
+                display_name=spec.display_name,
+                detail=(
+                    f"found ({', '.join(spec.home_markers) or 'home marker'}); "
+                    "NOT protected (no Scope hook support)"
+                ),
+                doc_url=spec.doc_url,
+            )
+        )
+    for cli, display in UNPROTECTED_CLI_NAMES:
+        if cli in seen:
+            continue
+        which = shutil.which(cli)
+        if which is None:
+            continue
+        found.append(
+            UnprotectedAgent(
+                id=cli,
+                display_name=display,
+                detail=f"found on PATH ({which}); NOT protected (no Scope hook support)",
+            )
+        )
+    return found

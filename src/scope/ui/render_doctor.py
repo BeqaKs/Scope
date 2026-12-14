@@ -11,7 +11,7 @@ from rich.text import Text
 from scope.config.paths import ScopePaths
 from scope.core.labels import CoverageLabel
 from scope.ui.console import console_width, get_console, use_color
-from scope.ui.humanize import abbreviate_path, fix_note
+from scope.ui.humanize import abbreviate_path, agent_name, fix_note
 from scope.ui.theme import DANGER, FG, FG2, FG3, NEUTRAL, OK, WARN
 from scope.ui.widgets import agent_pills, cmd_chip, print_section
 from scope.verification.doctor import DoctorCheck, format_doctor
@@ -255,7 +255,11 @@ def render_doctor(
     line = Text()
     line.append("● ", style=Style(color=head[1]) if colored else Style())
     line.append(head[0], style=Style(bold=True, color=FG) if colored else Style(bold=True))
-    line.append(f"  ·  {ok_agents} of {max(len(snap.agents), 3)} agents ok", style=Style(color=FG2))
+    agent_total = len(snap.agents)
+    line.append(
+        f"  ·  {ok_agents} of {agent_total} agents ok",
+        style=Style(color=FG2),
+    )
     con.print(line)
     con.print()
 
@@ -265,6 +269,10 @@ def render_doctor(
     for key, label in (("cursor", "Cursor"), ("claude", "Claude Code"), ("codex", "Codex")):
         a = by.get(key)
         ordered.append((label, a.status if a else "missing"))
+    core_keys = {"cursor", "claude", "claude_code", "codex"}
+    ordered.extend(
+        (agent_name(a.adapter), a.status) for a in snap.agents if a.adapter not in core_keys
+    )
     con.print(agent_pills(ordered, use_color=colored))
     for a in snap.agents:
         note = fix_note(a.adapter, a.status, a.detail)

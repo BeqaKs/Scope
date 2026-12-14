@@ -1,4 +1,4 @@
-"""Shared install / rollback / uninstall for file-hook agents (Devin, Cline, Gemini CLI, Copilot, Kiro).
+"""Shared install / rollback / uninstall for file-hook agents (Devin, Cline, Gemini CLI, Antigravity, Copilot, Kiro).
 
 Each agent supplies a ``FileHookSpec`` (how to render and strip its config) and
 a list of ``HookTarget`` files. Backup, launcher, live probe, state, integrity

@@ -49,7 +49,7 @@ def _hero_state(snap) -> tuple[str, str, str, str, str, bool]:
     SHIELD DOWN — only inactive/failed (or nothing installed) do.
     """
     agents = snap.agents
-    total = max(len(agents), 3)
+    total = len(agents) if agents else 0
     ok = sum(1 for a in agents if a.status == "ok")
     active_gap = [a for a in agents if a.status in {"inactive", "failed"}]
     if not agents or all(a.status == "missing" for a in agents):

@@ -1,7 +1,8 @@
 """Map PreToolUse payloads from file-hook agents onto the shared policy payload.
 
 Covers Devin Local, Cline (CLI ``tool_call`` and extension ``preToolUse``
-shapes), Gemini CLI, GitHub Copilot and Kiro. A tool call may expand to several
+shapes), Gemini CLI, Antigravity CLI (``toolCall`` / ``CommandLine`` / ``Path``),
+GitHub Copilot and Kiro. A tool call may expand to several
 policy payloads (one per command or path); unparseable calls to tools that can
 write or run code are rejected fail-closed.
 """
@@ -73,6 +74,7 @@ _PATH_KEYS = (
     "file_path",
     "filePath",
     "path",
+    "Path",  # Antigravity camelCase / protojson
     "notebook_path",
     "absolute_path",
     "filename",
@@ -81,7 +83,7 @@ _PATH_KEYS = (
     "dir_path",
 )
 _PATH_LIST_KEYS = ("paths", "files", "file_paths", "operations")
-_COMMAND_KEYS = ("command", "cmd", "commands", "script")
+_COMMAND_KEYS = ("command", "CommandLine", "cmd", "commands", "script")
 _PATCH_KEYS = ("input", "patch", "patch_text", "command", "diff", "content")
 _INPUT_KEYS = (
     "tool_input",
@@ -91,6 +93,7 @@ _INPUT_KEYS = (
     "arguments",
     "parameters",
     "input",
+    "args",  # Antigravity toolCall.args
 )
 
 
@@ -126,9 +129,13 @@ def _dejson(value: Any) -> Any:
 
 
 def _envelope(raw: dict[str, Any]) -> tuple[str, Any]:
-    tool_call = raw.get("tool_call")
+    # Antigravity uses camelCase toolCall; Devin/Cline use tool_call.
+    tool_call = raw.get("toolCall") if isinstance(raw.get("toolCall"), dict) else raw.get("tool_call")
     if isinstance(tool_call, dict):
-        return str(tool_call.get("name") or ""), _dejson(tool_call.get("input"))
+        inner = tool_call.get("args")
+        if inner is None:
+            inner = tool_call.get("input")
+        return str(tool_call.get("name") or ""), _dejson(inner)
     pre = raw.get("preToolUse")
     if isinstance(pre, dict):
         params = pre.get("parameters")
@@ -244,7 +251,11 @@ def _base_payload(raw: dict[str, Any], tool_name: str) -> dict[str, Any]:
         "action": "",
         "cwd": raw.get("cwd") or raw.get("CWD"),
     }
-    roots = raw.get("workspace_roots") or raw.get("workspaceRoots")
+    roots = (
+        raw.get("workspace_roots")
+        or raw.get("workspaceRoots")
+        or raw.get("workspacePaths")  # Antigravity
+    )
     if roots is not None:
         out["workspace_roots"] = roots
     else:

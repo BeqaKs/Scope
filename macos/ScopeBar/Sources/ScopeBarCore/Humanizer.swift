@@ -179,6 +179,7 @@ public enum EventHumanizer {
         case "devin": return "Devin Local"
         case "cline": return "Cline"
         case "gemini", "gemini_cli", "gemini-cli": return "Gemini CLI"
+        case "antigravity", "agy", "antigravity_cli", "antigravity-cli": return "Antigravity CLI"
         case "kiro": return "Kiro"
         case "": return "Unknown agent"
         default: return sentenceCase(adapter ?? "")
@@ -190,6 +191,7 @@ public enum EventHumanizer {
         switch (adapter ?? "").lowercased() {
         case "claude", "claude_code", "claude-code": return "claude_code"
         case "gemini", "gemini_cli", "gemini-cli": return "gemini_cli"
+        case "agy", "antigravity_cli", "antigravity-cli": return "antigravity"
         case "github_copilot", "github-copilot": return "copilot"
         default: return (adapter ?? "").lowercased()
         }

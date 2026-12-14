@@ -71,6 +71,19 @@ def _gemini_payload(command: str, ws: Path) -> dict[str, Any]:
     }
 
 
+def _antigravity_payload(command: str, ws: Path) -> dict[str, Any]:
+    return {
+        "hookEventName": "PreToolUse",
+        "toolCall": {
+            "id": "t1",
+            "name": "run_command",
+            "args": {"CommandLine": command, "WaitMsBeforeAsync": 1000},
+        },
+        "cwd": str(ws),
+        "workspacePaths": [str(ws)],
+    }
+
+
 def _copilot_payload(command: str, ws: Path) -> dict[str, Any]:
     return {
         "sessionId": "s1",
@@ -120,6 +133,10 @@ def _seed_gemini(home: Path) -> None:
     (home / ".gemini").mkdir()
 
 
+def _seed_antigravity(home: Path) -> None:
+    (home / ".gemini" / "antigravity-cli").mkdir(parents=True)
+
+
 def _seed_copilot(home: Path) -> None:
     (home / ".copilot").mkdir()
 
@@ -166,6 +183,26 @@ AGENTS = (
         foreign_config=json.dumps({"theme": "Default", "hooks": {"AfterTool": []}}),
     ),
     Agent(
+        cli="antigravity",
+        key="antigravity",
+        launcher="run_antigravity_guard",
+        seed=_seed_antigravity,
+        config=lambda h: h / ".gemini" / "config" / "hooks.json",
+        payload=_antigravity_payload,
+        deny_code=0,
+        check_deny=lambda p: p.returncode == 0 and _json_out(p).get("decision") == "deny",
+        check_allow=lambda p: p.returncode == 0 and not (p.stdout or "").strip(),
+        foreign_config=json.dumps(
+            {
+                "other-hook": {
+                    "PostToolUse": [
+                        {"matcher": "write_file", "hooks": [{"command": "/bin/true"}]}
+                    ]
+                }
+            }
+        ),
+    ),
+    Agent(
         cli="copilot",
         key="copilot",
         launcher="run_copilot_guard",
@@ -207,7 +244,14 @@ AGENTS = (
     ),
 )
 IDS = [a.cli for a in AGENTS]
-EXPECTED_COMMANDS = {"devin": 2, "cline": 2, "gemini_cli": 1, "copilot": 1, "kiro": 3}
+EXPECTED_COMMANDS = {
+    "devin": 2,
+    "cline": 2,
+    "gemini_cli": 1,
+    "antigravity": 1,
+    "copilot": 1,
+    "kiro": 3,
+}
 
 
 def _setup(agent: Agent, ws: Path, *extra: str) -> Any:
@@ -609,7 +653,8 @@ def test_malformed_config_refuses_without_modifying(
 def test_uninstall_one_adapter_keeps_other_launchers(fake_home: Path, ws: Path) -> None:
     (fake_home / ".cursor").mkdir()
     assert runner.invoke(app, ["setup", "--project", str(ws)]).exit_code == 0
-    devin, kiro = AGENTS[0], AGENTS[4]
+    by_key = {a.key: a for a in AGENTS}
+    devin, kiro = by_key["devin"], by_key["kiro"]
     assert _setup(devin, ws).exit_code == 0
     assert _setup(kiro, ws).exit_code == 0
     paths = scope_paths()
@@ -678,9 +723,11 @@ def test_empty_machine_init_does_not_create_file_hook_dirs(
 def test_adapter_id_parsing_and_registry() -> None:
     assert parse_adapter_id("gemini") is AdapterId.GEMINI_CLI
     assert parse_adapter_id("Gemini-CLI") is AdapterId.GEMINI_CLI
+    assert parse_adapter_id("agy") is AdapterId.ANTIGRAVITY
+    assert parse_adapter_id("antigravity") is AdapterId.ANTIGRAVITY
     assert parse_adapter_id("github-copilot") is AdapterId.COPILOT
     assert parse_adapter_ids("all") == list(AdapterId)
-    assert len(AdapterId) == 8
+    assert len(AdapterId) == 9
     with pytest.raises(ValueError, match="devin"):
         parse_adapter_id("nope")
     ids = {a.id for a in list_adapters()}
@@ -688,6 +735,7 @@ def test_adapter_id_parsing_and_registry() -> None:
     for adapter in list_adapters():
         assert adapter.doc_url.startswith("https://")
     assert get_adapter(AdapterId.KIRO).doc_url == "https://kiro.dev/docs/hooks/"
+    assert get_adapter(AdapterId.ANTIGRAVITY).doc_url == "https://antigravity.google/docs/hooks/"
 
 
 @pytest.mark.parametrize(
@@ -696,6 +744,7 @@ def test_adapter_id_parsing_and_registry() -> None:
         (hook_wire.devin_wire, '"decision": "block"', 2),
         (hook_wire.cline_wire, '"cancel": true', 0),
         (hook_wire.gemini_wire, '"decision": "deny"', 0),
+        (hook_wire.antigravity_wire, '"decision": "deny"', 0),
         (hook_wire.copilot_wire, '"permissionDecision": "deny"', 2),
         (hook_wire.kiro_wire, "", 2),
     ],
@@ -714,6 +763,7 @@ def test_wire_helpers_deny(fn: Callable[[dict], tuple[str, int]], deny_text: str
         (hook_wire.devin_wire, ""),
         (hook_wire.cline_wire, '{"cancel": false}\n'),
         (hook_wire.gemini_wire, ""),
+        (hook_wire.antigravity_wire, ""),
         (hook_wire.copilot_wire, ""),
         (hook_wire.kiro_wire, ""),
     ],
@@ -729,8 +779,14 @@ def test_wire_helpers_allow_never_emit_allow_decision(
 def test_wire_dispatch_and_aliases() -> None:
     assert hook_wire.canonical_adapter("Gemini-CLI") == "gemini_cli"
     assert hook_wire.canonical_adapter("claude-code") == "claude_code"
+    assert hook_wire.canonical_adapter("agy") == "antigravity"
     assert hook_wire.wire_for_adapter("cursor", {"permission": "deny"}) is None
     assert hook_wire.wire_for_adapter("kiro", {"permission": "deny"}) == ("", 2)
+    deny_out, deny_code = hook_wire.wire_for_adapter(
+        "antigravity", {"permission": "deny", "user_message": "blocked"}
+    )
+    assert deny_code == 0
+    assert json.loads(deny_out)["decision"] == "deny"
 
 
 def test_normalize_cline_cli_and_extension_shapes() -> None:

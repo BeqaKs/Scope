@@ -277,6 +277,13 @@ def build_noninteractive_plan(
         flag = "found" if item.present else "not found"
         name = ADAPTER_DISPLAY_NAMES[item.adapter]
         _echo(f"  - {name}: {flag} ({item.detail})")
+    from scope.adapters.candidates import detect_unprotected_agents
+
+    for agent in detect_unprotected_agents(paths):
+        typer.secho(
+            f"  ! {agent.display_name}: {agent.detail}",
+            fg=typer.colors.YELLOW,
+        )
     adapters = choose_adapters_multiselect(detected, assume_yes=True)
     from scope.bar.client import is_macos
 
@@ -320,9 +327,17 @@ def collect_interactive_plan(
         spin.start()
     try:
         detected = detect_agents(paths)
+        from scope.adapters.candidates import detect_unprotected_agents
+
+        unprotected = detect_unprotected_agents(paths)
     finally:
         if spin is not None:
             spin.stop()
+    for agent in unprotected:
+        typer.secho(
+            f"  ! {agent.display_name}: {agent.detail}",
+            fg=typer.colors.YELLOW,
+        )
 
     adapters = choose_adapters_multiselect(detected, assume_yes=False)
     if not adapters:
