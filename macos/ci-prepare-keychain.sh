@@ -58,6 +58,19 @@ Fix (pick one), then re-run Private Homebrew Release:
 EOF
 }
 
+prompt_password_gui() {
+  # Shows a dialog on the Mac desktop (Aqua session). Never echoes the password.
+  osascript <<'APPLESCRIPT' 2>/dev/null
+tell application "System Events"
+  activate
+  set dlg to display dialog "Scope CI needs your login keychain password once so GitHub Actions can Developer ID–sign ScopeBar. Used only to unlock the keychain and set the codesign ACL — never printed or uploaded." with title "Scope CI keychain" default answer "" with hidden answer buttons {"Cancel", "OK"} default button "OK" giving up after 600
+  if gave up of dlg then error "timed out"
+  if button returned of dlg is "OK" then return text returned of dlg
+  error "cancelled"
+end tell
+APPLESCRIPT
+}
+
 if [[ -n "${SCOPE_KEYCHAIN_PASSWORD:-}" ]]; then
   unlock_with "$SCOPE_KEYCHAIN_PASSWORD"
   echo "Login keychain unlocked; codesign partition list updated"
@@ -66,8 +79,15 @@ elif security unlock-keychain -p "" "$KC" 2>/dev/null; then
 elif security show-keychain-info "$KC" >/dev/null 2>&1; then
   echo "Login keychain already unlocked"
 else
-  need_acl_help
-  exit 1
+  echo "Login keychain locked; trying desktop password prompt…"
+  if PASS="$(prompt_password_gui)"; then
+    unlock_with "$PASS"
+    unset PASS
+    echo "Login keychain unlocked via desktop prompt; codesign partition list updated"
+  else
+    need_acl_help
+    exit 1
+  fi
 fi
 
 # Probe: unlocked keychain is not enough if the private-key ACL still prompts.
@@ -84,8 +104,18 @@ if [[ -n "$IDENTITY" ]]; then
   trap cleanup_probe EXIT
   printf 'scope-codesign-probe\n' >"$PROBE"
   if ! codesign --force --sign "$IDENTITY" --timestamp "$PROBE" >/dev/null 2>&1; then
-    need_acl_help
-    exit 1
+    echo "codesign probe failed; trying desktop password prompt for partition ACL…"
+    if PASS="$(prompt_password_gui)"; then
+      unlock_with "$PASS"
+      unset PASS
+      if ! codesign --force --sign "$IDENTITY" --timestamp "$PROBE" >/dev/null 2>&1; then
+        need_acl_help
+        exit 1
+      fi
+    else
+      need_acl_help
+      exit 1
+    fi
   fi
   cleanup_probe
   trap - EXIT
