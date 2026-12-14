@@ -1,9 +1,11 @@
 # Installing Scope Guard (Mac first)
 
-**Product / dist name:** Scope Guard (`scope-guard` on PyPI and Homebrew).  
+**Product / dist name:** Scope Guard (`scope-guard` on Homebrew; PyPI name reserved for later).  
 **CLI command:** always **`scope`**.
 
-[`scope` on PyPI](https://pypi.org/project/scope/) is an unrelated metrics package — we use **`scope-guard`**.
+[`scope` on PyPI](https://pypi.org/project/scope/) is an unrelated metrics package — we use **`scope-guard`** when published. Scope Guard is **not** on PyPI or Homebrew core yet.
+
+Friendly overview: [`../README.md`](../README.md) · FAQ: [`FAQ.md`](./FAQ.md).
 
 ## Versioning
 
@@ -12,47 +14,36 @@
 | Pre-release / test | `1.0.0rcN` | `brew-v1.0.0rcN` (private Homebrew) or `v1.0.0rcN` (TestPyPI) | Private tap / TestPyPI |
 | First public release | `1.0.0` | `v1.0.0` | PyPI + public Homebrew tap |
 
-Current tree version: **`1.0.0rc4`**. Agents must **not** create tags or GitHub Releases — Beqa cuts them when ready.
+Current tree version: **`1.0.0rc5`**. Agents must **not** create tags or GitHub Releases — Beqa cuts them when ready.
 
 Full release runbook: [`RELEASING.md`](./RELEASING.md) (`bash scripts/release.sh --dry-run`).
 
-## Happy path (public launch)
+## Works today
+
+The **Scope repo is public**; the **Homebrew tap** (`BeqaKs/homebrew-tap`) and its release assets may still be private. Prefer:
 
 ```bash
+export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # private tap / assets
+brew install beqaks/tap/scope-guard
 brew install --cask beqaks/tap/scope-bar
 scope init
 ```
 
-That cask pulls formula `scope-guard` (CLI), then installs ScopeBar.app.
-CLI-only: `brew install beqaks/tap/scope-guard` then `scope init`.
-Packaging sources: [`packaging/homebrew/`](../packaging/homebrew/).
+The cask depends on formula `scope-guard`, so `brew install --cask beqaks/tap/scope-bar` alone also pulls the CLI. Packaging sources: [`packaging/homebrew/`](../packaging/homebrew/).
 
-Curl one-liner (same preference order: cask → formula → pipx → uv):
+Curl one-liner (cask → formula → pipx → uv):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/BeqaKs/Scope/main/scripts/install.sh | bash
 scope init
 ```
 
-The script lives at [`scripts/install.sh`](../scripts/install.sh). The raw URL
-works once the **repo is public**. While private it 404s without GitHub auth —
-that is expected, not a missing file.
-
-## Works today (private repo / private tap)
-
-Installing from a **git URL** needs collaborator access, or a local checkout.
-Private Homebrew release assets also need a token (friends beta only — not the
-public launch path):
-
-```bash
-export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # private assets only
-brew install --cask beqaks/tap/scope-bar && scope init
-```
+The script lives at [`scripts/install.sh`](../scripts/install.sh).
 
 Without the tap:
 
 ```bash
-# pipx (recommended without brew tap)
+# pipx
 pipx install "git+https://github.com/BeqaKs/Scope.git"
 
 # or uv
@@ -90,12 +81,12 @@ scope update --check         # show installed vs available; change nothing
 | **pip / venv** | Prints the one-line `pip install -U …` command; refreshes hooks |
 | **Editable checkout** | Prints `git pull` + `pip install -e ".[dev]"`; refreshes hooks |
 
-**Private beta only:** formula/cask currently point at private GitHub Release
-API asset URLs, so brew needs `HOMEBREW_GITHUB_API_TOKEN` (repo scope). If unset,
-`scope update` fills it for the brew subprocess from `gh auth token` when `gh`
-is logged in — the token is never printed. **At public launch**, Beqa switches
-the tap formula/cask to public tag / Release browser URLs (no token). Until then
-do not document the token path as the default install.
+Formula/cask currently point at private GitHub Release API asset URLs, so brew
+needs `HOMEBREW_GITHUB_API_TOKEN` (repo scope) — that is the default install
+path today (see README). If unset, `scope update` fills it for the brew
+subprocess from `gh auth token` when `gh` is logged in — the token is never
+printed. When Beqa switches the tap to public browser URLs, the token step goes
+away.
 
 `scope update` never rewrites user rules files (`~/.scope/rules.toml` when present).
 
@@ -128,9 +119,9 @@ Do **not** automate these from agents:
 
 #### A. Version / tags (when ready to smoke-test)
 
-1. Confirm `pyproject.toml` `project.version` is `1.0.0rc4` (or next `rcN`) — single source of truth; CLI reads package metadata.
-2. Cut tag `brew-v1.0.0rc4` (private Homebrew) or `v1.0.0rc4` (TestPyPI) on `BeqaKs/Scope`.
-3. Run `bash scripts/homebrew_update_formula.sh brew-v1.0.0rc4` (or refresh private API asset URLs).
+1. Confirm `pyproject.toml` `project.version` is `1.0.0rc5` (or next `rcN`) — single source of truth; CLI reads package metadata.
+2. Cut tag `brew-v1.0.0rc5` (private Homebrew) or `v1.0.0rc5` (TestPyPI) on `BeqaKs/Scope`.
+3. Run `bash scripts/homebrew_update_formula.sh brew-v1.0.0rc5` (or refresh private API asset URLs).
 4. Copy updated `Formula/scope-guard.rb` into `BeqaKs/homebrew-tap` and push **that** tap when you want brew smokers.
 5. Mac smoke: `brew install beqaks/tap/scope-guard && scope init && scope doctor`.
 

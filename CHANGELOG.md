@@ -8,6 +8,10 @@
   and bump `beqaks/tap` (`docs/RELEASING.md`).
 
 ### Docs
+- **Welcoming README:** centered hero (icon, tagline, badges, ScopeBar shot),
+  plain-language pitch, agent table, Homebrew install that matches the private
+  tap today, block/activity screenshots, presets / doctor / uninstall / privacy,
+  with long reference moved to `docs/FAQ.md` + existing guides.
 - **Real Mac screenshots:** README embeds live `screencapture` PNGs for the
   ScopeBar menu, `scope activity --blocked`, and `scope init` wizard
   (`docs/images/`).
