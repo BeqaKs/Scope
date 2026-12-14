@@ -532,3 +532,20 @@ Format: short ADR-style entries. Append-only.
 - **Context:** Live on Beqa’s Mac, GitHub Copilot ran `ssh-keygen -lf ~/.ssh/id_rsa` with cwd `~`. Scope blocked only as MEDIUM `workspace.unsafe` (“no safe workspace”) and did **not** classify it as a private-key/secret read. From a real project folder the same argv-shaped secret access must be denied as a credentials emergency, for any binary (`ssh-keygen`, `cp`, `mv`, `scp`, `rsync`, `base64`, `openssl`, `xxd`, `od`, `strings`, `tar`, `zip`, `python -c open(…)`, `dd if=`, stdin redirect `< file`, …).
 - **Decision:** Before the unsafe-workspace short-circuit, scan shell argv / redirects / `dd if=` tokens with the same secret-path matcher as `beforeReadFile` (`path_is_secret`, built on `_path_is_protected` + outside-workspace `.env`). Hit → deny `shell.secret_read` at **severe**. SSH **public** artifacts stay allowed for read/shell: `*.pub`, `known_hosts` (+ `.old`). Still allow `ssh-add -l` and ssh/git that only **use** a key via ssh config / agent without naming a secret file as an argument. Writes to public SSH artifacts remain protected. Balanced profile unchanged aside from this classification. Activity records keep the severe reason and the correct adapter.
 - **Date:** 2026-12-13
+
+## D091 — Session cwd / workspace roots honor protect rules
+
+- **Context:** Live on Beqa’s Mac, Antigravity CLI started with `cwd` /
+  `workspacePaths` inside a `scope protect`ed folder (`~/NAMS`, also tried as
+  `~/nams` on APFS). Bare `ls -la` (no path argv) was allowed
+  (`rule_id=default.allow`) because path-token scanners never saw a protect hit.
+- **Decision:** Before allowing shell or relative/implicit file tools, score the
+  hook payload’s **cwd** and **every workspace root** (`workspace_roots` /
+  `workspacePaths` / …) against custom protect rules and built-in protected
+  trees (realpath + Darwin casefold). Hit → deny `fs.custom_protected` with
+  reason `working directory is inside protected folder '<name>'` (or
+  `fs.protected` for built-ins). Relative native-tool paths resolve against cwd.
+  Bare commands (`ls`, `git status`, `find .`, globs) are treated as operating
+  on cwd. Regression: `tests/test_protect_cwd_bare_commands.py`; everyday
+  sessions: `tests/test_everyday_scenarios.py` (gates Private Homebrew via Test).
+- **Date:** 2026-12-14
