@@ -13,10 +13,11 @@
   How it works / agents / blocks / presets / Also in the box / Questions /
   Documentation — accurate to the private `beqaks/tap` install (no public
   launch, PyPI, or Homebrew-core claims). Author line remains **Beqa** only.
-- **Screenshot hygiene:** terminal PNGs in `docs/images/` no longer show a
-  local Mac hostname, username, or `/Users/…` path; prompts use
-  `you@mac ~/project`. PNG metadata stripped. ScopeBar menu and icon were
-  already clean.
+- **README screenshots rebuilt:** `scope-activity-blocked.png` and
+  `scope-init-wizard.png` are rendered from scratch via Rich SVG → PNG
+  (`scripts/export_readme_screenshots.py`): real adapter denies seeded in a
+  fake HOME, `$ ` prompts only, `~` paths only, window title `scope`, no
+  host/user identity. Verified with tesseract OCR + byte greps.
 
 ### Fixed
 - **`scope init` policy preset crash:** `_select_profile` treated
