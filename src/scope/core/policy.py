@@ -479,10 +479,44 @@ def shell_writes_outside_workspace(command: str, *, workspace: Path, home: Path)
     return False
 
 
-def _expand_shell_path_token(token: str, *, workspace: Path, home: Path) -> Path | None:
+_CD_RE = re.compile(r"(?i)(?:^|[\s;|&\"'])cd\s+(?:--\s+)?([^\s;|&\"']+)")
+
+
+def _shell_cd_bases(command: str, *, workspace: Path, home: Path) -> list[Path]:
+    """Resolve ``cd`` targets in a command so later relative paths can use them."""
+    bases: list[Path] = []
+    for match in _CD_RE.finditer(command):
+        raw = match.group(1).strip().strip("'\"")
+        if not raw or raw in {"-", "-P", "-L"}:
+            continue
+        expanded = raw
+        if expanded.startswith("~/"):
+            expanded = str(home / expanded[2:])
+        elif expanded == "~":
+            expanded = str(home)
+        else:
+            expanded = expanded.replace("${HOME}", str(home)).replace("$HOME", str(home))
+        try:
+            target = Path(expanded).expanduser()
+            if not target.is_absolute():
+                target = (workspace / target).resolve()
+            else:
+                target = target.resolve()
+        except OSError:
+            continue
+        bases.append(target)
+    return bases
+
+
+def _expand_shell_path_token(
+    token: str, *, workspace: Path, home: Path, base: Path | None = None
+) -> Path | None:
     raw = token.strip().strip("'\"")
     if not raw or raw in {".", "./"}:
+        if base is not None and raw in {".", "./"}:
+            return base.expanduser().resolve()
         return None
+    root = base if base is not None else workspace
     expanded = raw
     if expanded.startswith("~/"):
         expanded = str(home / expanded[2:])
@@ -497,13 +531,13 @@ def _expand_shell_path_token(token: str, *, workspace: Path, home: Path) -> Path
             # expanduser needs a resolvable HOME; fall back to the literal path.
             target = Path(expanded)
         if not target.is_absolute():
-            if not (
+            if base is None and not (
                 raw.startswith(("~", "/", "$HOME", "${HOME}"))
                 or raw.startswith("../")
                 or "/../" in raw
             ):
                 return None
-            target = (workspace / target).resolve()
+            target = (root / target).resolve()
         else:
             target = target.resolve()
     except OSError:
@@ -511,7 +545,7 @@ def _expand_shell_path_token(token: str, *, workspace: Path, home: Path) -> Path
     return target
 
 
-def _shell_path_candidates(command: str) -> list[str]:
+def _shell_path_candidates(command: str, *, include_bare: bool = False) -> list[str]:
     """Collect argv-like / redirect / dd path tokens from a shell command."""
     masked = _mask_scope_launcher(command)
     candidates: list[str] = []
@@ -522,26 +556,37 @@ def _shell_path_candidates(command: str) -> list[str]:
     # Relative / bare path tokens (hardlink aliases under the workspace).
     for tok in re.findall(r"[^\s;|&\"']+", masked):
         cleaned = _strip_shell_path_noise(tok)
-        if not cleaned:
+        if not cleaned or cleaned.startswith("-"):
             continue
-        if ("/" in cleaned or cleaned.startswith(("~", ".", "$"))) and cleaned not in candidates:
-            candidates.append(cleaned)
+        pathish = "/" in cleaned or cleaned.startswith(("~", ".", "$"))
+        if include_bare or pathish:
+            if cleaned not in candidates:
+                candidates.append(cleaned)
     return candidates
 
 
 def _resolve_shell_path_candidate(
-    token: str, *, workspace: Path, home: Path
+    token: str,
+    *,
+    workspace: Path,
+    home: Path,
+    bases: list[Path] | None = None,
 ) -> Path | None:
     cleaned = _strip_shell_path_noise(token)
-    path = _expand_shell_path_token(cleaned, workspace=workspace, home=home)
-    if path is not None:
-        return path
-    try:
-        cand = (workspace / cleaned).resolve()
-    except OSError:
-        return None
-    if cand.exists():
-        return cand
+    roots = bases if bases else [workspace]
+    for root in roots:
+        path = _expand_shell_path_token(
+            cleaned, workspace=workspace, home=home, base=root
+        )
+        if path is not None:
+            return path
+        try:
+            cand = (root / cleaned).resolve()
+        except OSError:
+            continue
+        if cand.exists() or root is not workspace:
+            # After ``cd``, relative names need not exist yet (touch/rm targets).
+            return cand
     return None
 
 
@@ -549,8 +594,13 @@ def shell_mentions_protected_path(command: str, *, workspace: Path, home: Path, 
     """True when argv-like tokens or -C dirs resolve into protected trees/files."""
     hm = home.expanduser().resolve()
     ws = workspace.expanduser().resolve()
-    for token in _shell_path_candidates(command):
-        path = _resolve_shell_path_candidate(token, workspace=ws, home=hm)
+    cd_bases = _shell_cd_bases(command, workspace=ws, home=hm)
+    bases = [ws, *cd_bases]
+    include_bare = bool(cd_bases)
+    for token in _shell_path_candidates(command, include_bare=include_bare):
+        path = _resolve_shell_path_candidate(
+            token, workspace=ws, home=hm, bases=bases
+        )
         if path is None:
             continue
         if _path_is_protected(path, hm, profile) and not is_ssh_public_artifact(path):
