@@ -170,8 +170,8 @@ jobs:
         run: bash scripts/set_project_version.sh "${{ needs.plan.outputs.version }}"
 
       - name: Resolve signing identity + notary profile
-        # Names only — credentials stay in the login keychain. Do not isolate
-        # HOME: codesign/notarytool need the user keychain.
+        # Names only — credentials stay in the login keychain.
+        # Do not isolate HOME: codesign/notarytool need the user keychain.
         run: |
           set -euo pipefail
           IDENTITY="${{ vars.SCOPE_SIGN_IDENTITY }}"
@@ -196,6 +196,12 @@ jobs:
           } >> "${GITHUB_ENV}"
           echo "Using Developer ID identity (name only): ${IDENTITY}"
           echo "Using notary keychain profile: ${PROFILE}"
+
+      - name: Prepare login keychain
+        # Optional secret SCOPE_KEYCHAIN_PASSWORD unlocks + grants codesign ACL.
+        env:
+          SCOPE_KEYCHAIN_PASSWORD: ${{ secrets.SCOPE_KEYCHAIN_PASSWORD }}
+        run: bash macos/ci-prepare-keychain.sh
 
       - name: Sign, notarize, staple, package
         run: bash macos/release.sh --notarize
