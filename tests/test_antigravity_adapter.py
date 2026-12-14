@@ -48,7 +48,11 @@ def test_parse_antigravity_aliases() -> None:
     assert AdapterId.ANTIGRAVITY in file_hook_specs()
 
 
-def test_detect_via_app_data_dir(fake_home: Path) -> None:
+def test_detect_via_app_data_dir(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Detect uses PATH for ``agy``; isolate from a host install (Beqa Mac CI).
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
     paths = scope_paths()
     layout = detect_antigravity(paths)
     assert layout.present is False
