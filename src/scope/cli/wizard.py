@@ -39,7 +39,7 @@ from scope.cli.init_flow import (
     detect_agents,
 )
 from scope.config.paths import ScopePaths
-from scope.config.profiles import DEFAULT_PROFILE, ProfileName, get_profile, list_profiles
+from scope.config.profiles import DEFAULT_PROFILE, ProfileName, list_profiles
 from scope.ui.console import get_console, use_color
 from scope.ui.render_wizard import (
     render_wizard_review,
@@ -150,28 +150,37 @@ def _select_profile(
     if assume_yes:
         return profile
     options = list(list_profiles())
+    names = [item.name for item in options]
+    if profile not in names:
+        profile = DEFAULT_PROFILE
     _echo("Policy preset:")
-    for i, name in enumerate(options, start=1):
-        summary = get_profile(name).summary
-        mark = " (default)" if name == profile else ""
-        _echo(f"  {i}) {name.value}{mark}")
-        _echo(f"      {summary}")
-    raw = typer.prompt(
-        "Choose preset number",
-        default=str(options.index(profile) + 1),
-    )
-    text = str(raw).strip()
-    try:
-        idx = int(text)
-        if 1 <= idx <= len(options):
-            return options[idx - 1]
-    except ValueError:
-        pass
-    for name in options:
-        if text.lower() == name.value:
-            return name
-    _echo(f"Unrecognized choice — using {profile.value}.")
-    return profile
+    for i, item in enumerate(options, start=1):
+        mark = " (default)" if item.name == profile else ""
+        _echo(f"  {i}) {item.name.value}{mark}")
+        _echo(f"      {item.summary}")
+    default_num = str(names.index(profile) + 1)
+    while True:
+        raw = typer.prompt(
+            "Choose preset number",
+            default=default_num,
+        )
+        text = str(raw).strip()
+        if not text:
+            return profile
+        try:
+            idx = int(text)
+            if 1 <= idx <= len(options):
+                return options[idx - 1].name
+        except ValueError:
+            pass
+        lowered = text.lower()
+        for item in options:
+            if lowered == item.name.value:
+                return item.name
+        _echo(
+            f"Unrecognized choice — enter 1–{len(options)}, "
+            f"or a name ({', '.join(n.value for n in names)})."
+        )
 
 
 def choose_adapters_multiselect(

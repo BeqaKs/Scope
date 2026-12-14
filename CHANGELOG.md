@@ -8,6 +8,11 @@
   (`docs/images/`).
 
 ### Fixed
+- **`scope init` policy preset crash:** `_select_profile` treated
+  `list_profiles()` `Profile` objects as `ProfileName`, so choosing a preset
+  raised `Profile(...) is not a valid ProfileName` before the list printed.
+  Preset prompt now lists presets, accepts Enter / name / number, and
+  re-prompts on bad input.
 - **Coalesced block notifications (D088):** ScopeBar posts one replaceable
   high/severe alert with a running count (stable notification id + menu-bar
   badge until acknowledged). Identical retries within 3s are deduped; every
@@ -33,6 +38,10 @@
 
 ### Tests
 
+- **Wizard preset / prompt regression:** scripted `typer.prompt` input under
+  fake HOME + `SCOPE_PROBE=1` for preset Enter/name/number/re-prompt,
+  agents `1,2,3,6,7`, Codex trust, and review confirm
+  (`tests/test_wizard.py`).
 - **False-positive / true-positive policy corpus (D086):** ≥150 ordinary developer allow cases + matching deny set wired into pytest.
 - **Cursor hook payload fixtures (D087):** `tests/fixtures/cursor_hooks/` + `tests/test_cursor_edit_hooks.py`.
 - **Leftover path-guard / neutered launcher (D089):** `tests/test_leftover_guard.py`.
