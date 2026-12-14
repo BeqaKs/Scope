@@ -14,7 +14,7 @@
 #
 # Before publishing the tap, replace url/sha256 with the GitHub tag tarball
 # (or PyPI sdist). sha256 stays all-zeros until the tag exists:
-#   bash scripts/homebrew_update_formula.sh brew-v1.0.0rc4 packaging/homebrew/Formula/scope-guard.rb
+#   bash scripts/homebrew_update_formula.sh brew-v1.0.0rc5 packaging/homebrew/Formula/scope-guard.rb
 # Or: bash scripts/release.sh --prepare (updates cask; formula sha after tag).
 # Agents do not push BeqaKs/homebrew-tap.
 
@@ -29,10 +29,10 @@ class ScopeGuard < Formula
   github_api_token = ENV.fetch("HOMEBREW_GITHUB_API_TOKEN", nil)
   download_headers = ["Accept: application/octet-stream"]
   download_headers << "Authorization: Bearer #{github_api_token}" if github_api_token
-  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/865790754",
+  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/878024150",
       headers: download_headers
-  version "1.0.0rc4"
-  sha256 "6b736fe9538564e419f3a805d0501e3a16bb4ead1a770bec95c9b4552a00d757"
+  version "1.0.0rc5"
+  sha256 "e7260acb8a140c30fb086078893448cc21a1a6001092e1b8adbfcde4399733b4"
   license "Apache-2.0"
   head "https://github.com/BeqaKs/Scope.git", branch: "main"
 
