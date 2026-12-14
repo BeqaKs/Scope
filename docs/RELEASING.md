@@ -10,6 +10,13 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 
 Every successful **Test** run on a **push to `main`** (non-docs paths) — plus **manual `workflow_dispatch`** — builds the next `1.0.0rcN`, publishes a private prerelease, and bumps `BeqaKs/homebrew-tap`.
 
+**Gate:** Private Homebrew starts only when Test concludes successfully. That
+includes the full pytest suite on Linux and (on `push`→`main`) macOS — in
+particular `tests/test_everyday_scenarios.py` and
+`tests/test_protect_cwd_bare_commands.py` (D091: agents started inside a
+`scope protect`ed folder must deny bare `ls` / relative tools). A failing
+everyday-scenario case blocks the rc bump.
+
 | Piece | Detail |
 | --- | --- |
 | Workflow | `Private Homebrew Release` (`.github/workflows/private-homebrew-release.yml`) |

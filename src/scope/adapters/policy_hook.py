@@ -120,6 +120,19 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
     file_path = str(payload.get("file_path") or payload.get("path") or "")
     action_hint = str(payload.get("action") or "").lower()
     tool_name = str(payload.get("tool_name") or payload.get("toolName") or "")
+    from scope.adapters.cursor.wrap_shell import _payload_cwd_string
+
+    cwd_raw = _payload_cwd_string(payload)
+    cwd: Path | None = None
+    if cwd_raw:
+        try:
+            cwd = Path(cwd_raw).expanduser().resolve()
+        except OSError:
+            cwd = Path(cwd_raw)
+    if file_path:
+        from scope.core.policy import expand_agent_path
+
+        file_path = str(expand_agent_path(file_path, home=home, base=cwd or workspace))
     profile_label = (
         profile.name.value if hasattr(profile.name, "value") else str(profile.name)
     )
@@ -178,6 +191,7 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
                 command=command,
                 workspace=probe_ws,
                 home=home,
+                extra={"cwd": str(cwd)} if cwd is not None else {},
             )
             decision = decide(action, profile)
             if decision.rule_id == "shell.secret_read":
@@ -201,12 +215,80 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
                 path=file_path,
                 workspace=probe_ws,
                 home=home,
+                extra={"cwd": str(cwd)} if cwd is not None else {},
             )
             decision = decide(action, profile)
             if decision.effect == Effect.DENY:
                 result = decision.as_hook_response()
                 result["rule_id"] = decision.rule_id
                 result["reason"] = decision.reason
+                result["_profile_name"] = profile_label
+                result["_workspace_source"] = _ws_source
+                return result
+
+    # D091: cwd / any workspace root inside a protect rule → deny shell and
+    # file tools that touch that tree (bare `ls -la` with workspace=protect).
+    # Runs before the unsafe-workspace short-circuit so custom protect wins.
+    from scope.config.rules import load_effective_rules
+    from scope.core.policy import (
+        decision_for_protected_location,
+        session_locations_protected,
+    )
+
+    session_locs: list[Path | str] = []
+    if cwd is not None:
+        session_locs.append(cwd)
+    if workspace is not None:
+        session_locs.append(workspace)
+    session_locs.extend(roots)
+    custom_rules = load_effective_rules(
+        home=home, workspace=workspace if workspace is not None else home
+    ).rules
+    if command or file_path or action_hint in {"write", "edit", "create", "delete", "read"}:
+        op = (
+            "shell"
+            if command
+            else ("write" if action_hint in {"write", "edit", "create", "delete"} else "read")
+        )
+        loc_hit = session_locations_protected(
+            session_locs,
+            home=home,
+            profile=profile,
+            rules=custom_rules,
+            op=op,
+        )
+        if loc_hit is not None and command:
+            result = loc_hit.as_hook_response()
+            result["rule_id"] = loc_hit.rule_id
+            result["reason"] = loc_hit.reason
+            if loc_hit.rule_name:
+                result["rule_name"] = loc_hit.rule_name
+            result["_profile_name"] = profile_label
+            result["_workspace_source"] = _ws_source
+            return result
+        if loc_hit is not None and not file_path:
+            result = loc_hit.as_hook_response()
+            result["rule_id"] = loc_hit.rule_id
+            result["reason"] = loc_hit.reason
+            if loc_hit.rule_name:
+                result["rule_name"] = loc_hit.rule_name
+            result["_profile_name"] = profile_label
+            result["_workspace_source"] = _ws_source
+            return result
+        if file_path:
+            path_hit = decision_for_protected_location(
+                file_path,
+                home=home,
+                profile=profile,
+                rules=custom_rules,
+                op=op,
+            )
+            if path_hit is not None:
+                result = path_hit.as_hook_response()
+                result["rule_id"] = path_hit.rule_id
+                result["reason"] = path_hit.reason
+                if path_hit.rule_name:
+                    result["rule_name"] = path_hit.rule_name
                 result["_profile_name"] = profile_label
                 result["_workspace_source"] = _ws_source
                 return result
@@ -250,6 +332,7 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
         path=file_path or None,
         workspace=workspace,
         home=home,
+        extra={"cwd": str(cwd)} if cwd is not None else {},
     )
     decision = decide(action, profile)
 

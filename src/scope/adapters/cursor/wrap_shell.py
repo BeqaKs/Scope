@@ -134,7 +134,15 @@ def ensure_scope_shim(paths) -> Path:
 
 def _payload_root_strings(payload: dict) -> list[str]:
     raw: list[str] = []
-    for key in ("workspace_roots", "workspaceRoots", "workspace_root", "workspaceRoot"):
+    # workspacePaths: Antigravity; workspaceFolders: occasional IDE variants.
+    for key in (
+        "workspace_roots",
+        "workspaceRoots",
+        "workspace_root",
+        "workspaceRoot",
+        "workspacePaths",
+        "workspaceFolders",
+    ):
         val = payload.get(key)
         if isinstance(val, list):
             raw.extend(str(x) for x in val if x)
@@ -144,7 +152,7 @@ def _payload_root_strings(payload: dict) -> list[str]:
 
 
 def _payload_cwd_string(payload: dict) -> str | None:
-    for key in ("cwd", "CWD"):
+    for key in ("cwd", "CWD", "workingDirectory", "working_directory"):
         val = payload.get(key)
         if isinstance(val, str) and val.strip():
             return val.strip()

@@ -578,9 +578,9 @@ def path_is_secret(
     Reuses ``_path_is_protected`` and the outside-workspace ``.env`` rule.
     SSH public artifacts (``*.pub``, ``known_hosts``) are not secrets.
     """
-    target = _resolve(Path(path))
     hm = home.expanduser().resolve()
     ws = (workspace or home).expanduser().resolve()
+    target = expand_agent_path(path, home=hm, base=ws)
     protected = _path_is_protected(target, hm, profile) or path_aliases_protected_inode(
         target, home=hm, workspace=ws
     )
@@ -777,6 +777,109 @@ def _decision_from_custom_match(hit: object) -> Decision:
     )
 
 
+def expand_agent_path(
+    raw: str | Path,
+    *,
+    home: Path,
+    base: Path | None = None,
+) -> Path:
+    """Expand ``~`` / ``$HOME`` / ``${HOME}``; join relatives to ``base`` when set."""
+    text = str(raw).strip()
+    if not text:
+        return _resolve(Path("."))
+    home_r = home.expanduser()
+    try:
+        home_s = str(home_r.resolve())
+    except OSError:
+        home_s = str(home_r)
+    if text == "~":
+        text = home_s
+    elif text.startswith("~/"):
+        text = str(home_r / text[2:])
+    else:
+        text = text.replace("${HOME}", home_s).replace("$HOME", home_s)
+    path = Path(text).expanduser()
+    if not path.is_absolute() and base is not None:
+        path = base.expanduser() / path
+    return _resolve(path)
+
+
+def decision_for_protected_location(
+    path: Path | str,
+    *,
+    home: Path,
+    profile: Profile,
+    rules: object,
+    op: str = "shell",
+    as_working_directory: bool = False,
+) -> Decision | None:
+    """Deny when ``path`` equals or sits under a custom protect rule or built-in tree.
+
+    Custom protect matches are case-insensitive on macOS (APFS) via ``match_path``.
+    Paths are realpath-resolved (symlinks collapsed) before comparison.
+    """
+    from scope.config.rules import RULE_ID_BLOCK, ProtectRule, match_path
+
+    hm = home.expanduser().resolve()
+    try:
+        target = expand_agent_path(path, home=hm)
+    except OSError:
+        target = _resolve(Path(str(path)))
+
+    rule_list: list[ProtectRule] = []
+    if isinstance(rules, (list, tuple)):
+        rule_list = [r for r in rules if isinstance(r, ProtectRule)]
+    hit = match_path(target, rule_list, home=hm, op=op)  # type: ignore[arg-type]
+    if hit is not None and hit.rule.action == "block":
+        if as_working_directory:
+            reason = f"working directory is inside protected folder '{hit.rule.name}'"
+        else:
+            reason = f"custom protected path ({hit.rule.name}): {hit.path}"
+        return Decision(
+            effect=Effect.DENY,
+            reason=reason,
+            rule_id=RULE_ID_BLOCK,
+            evidence=EvidenceKind.INFERRED,
+            permission="deny",
+            rule_name=hit.rule.name,
+        )
+    if _path_is_protected(target, hm, profile):
+        label = "working directory is inside a protected path" if as_working_directory else f"protected path: {target}"
+        return Decision(
+            effect=Effect.DENY,
+            reason=label,
+            rule_id="fs.protected",
+            evidence=EvidenceKind.INFERRED,
+            permission="deny",
+        )
+    return None
+
+
+def session_locations_protected(
+    locations: list[Path | str],
+    *,
+    home: Path,
+    profile: Profile,
+    rules: object,
+    op: str = "shell",
+) -> Decision | None:
+    """First deny when any session location (cwd / workspace root) is protected."""
+    for loc in locations:
+        if loc is None or not str(loc).strip():
+            continue
+        hit = decision_for_protected_location(
+            loc,
+            home=home,
+            profile=profile,
+            rules=rules,
+            op=op,
+            as_working_directory=True,
+        )
+        if hit is not None:
+            return hit
+    return None
+
+
 def decide(action: Action, profile: Profile | ProfileName | str | None = None) -> Decision:
     """Return an allow/deny decision. Never returns ask (D015)."""
     if profile is None:
@@ -799,8 +902,39 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
     custom = load_effective_rules(home=home, workspace=workspace)
     warn_pending: Decision | None = None
 
+    cwd_raw = action.extra.get("cwd") if action.extra else None
+    cwd_base: Path | None = None
+    if isinstance(cwd_raw, (str, Path)) and str(cwd_raw).strip():
+        try:
+            cwd_base = Path(str(cwd_raw)).expanduser().resolve()
+        except OSError:
+            cwd_base = Path(str(cwd_raw))
+
+    # Session rooted in a protected folder: bare shell (ls, git status, …) and
+    # relative/implicit file tools operate on cwd — deny before path-token scans.
+    if action.kind in {ActionKind.SHELL, ActionKind.READ_FILE, ActionKind.WRITE_FILE, ActionKind.OTHER}:
+        session_hit = session_locations_protected(
+            [p for p in (cwd_base, workspace) if p is not None],
+            home=home,
+            profile=prof,
+            rules=custom.rules,
+            op=_op_for_action(action.kind),
+        )
+        if session_hit is not None:
+            # File tools with an explicit absolute path outside the protect tree
+            # still go through the path checks below; only block when the tool
+            # has no path or the path is relative/implicit (touches cwd).
+            if action.kind == ActionKind.SHELL:
+                return session_hit
+            raw_path = (action.path or "").strip()
+            if not raw_path or raw_path in {".", "./", ".."} or not (
+                raw_path.startswith(("~", "/", "$HOME", "${HOME}"))
+                or Path(raw_path).is_absolute()
+            ):
+                return session_hit
+
     if action.path:
-        target = _resolve(Path(action.path))
+        target = expand_agent_path(action.path, home=home, base=cwd_base or workspace)
 
         if action.kind in {ActionKind.READ_FILE, ActionKind.WRITE_FILE, ActionKind.OTHER}:
             # Agents must not rewrite Scope rules files (D071/D072).
