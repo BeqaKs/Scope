@@ -125,7 +125,8 @@ Concrete examples Scope is built to stop:
 - Destructive patterns such as `rm -rf /` or wiping `$HOME`
 - Optional custom folders you mark with `scope protect '~/Clients/**'`
 
-Threat model and honest limits: [`SECURITY.md`](SECURITY.md).
+What hooks can and cannot enforce: [`docs/PROTECTION.md`](docs/PROTECTION.md).  
+Threat model: [`SECURITY.md`](SECURITY.md).
 
 <details>
 <summary>Cursor IDE unsaved buffers</summary>
@@ -182,6 +183,7 @@ package named `scope` is not this project.
 
 - [Installation and update](docs/INSTALL.md): Homebrew tap, pipx/uv, wizard flags, Codex trust.
 - [Agent support matrix](docs/AGENTS_SUPPORT.md): verified vs experimental adapters and gaps.
+- [What Scope protects against](docs/PROTECTION.md): hook coverage and honest limits.
 - [Custom protect rules](docs/RULES.md): `scope protect`, rule files, checks.
 - [FAQ and privacy](docs/FAQ.md): everyday use, uninstall, packaging status.
 - [Security / threat model](SECURITY.md) · [threat model notes](docs/security/THREAT_MODEL.md).
