@@ -23,7 +23,16 @@ Every successful **Test** run on a **push to `main`** (non-docs paths) — plus 
 | Mac runner | `[self-hosted, macOS, scope-ci-mac]` — `macos/release.sh --notarize` via login keychain |
 | Tap | Updates formula/cask API asset URL + sha256 + version; pushes `BeqaKs/homebrew-tap` |
 
-Signing/notarization uses the Mac’s Developer ID identity and `notarytool` keychain profile (`scope-notary` by default, or repo variables `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE`). Credentials are never printed or stored as GitHub secrets.
+Signing/notarization uses the Mac’s Developer ID identity and `notarytool` keychain profile (`scope-notary` by default, or repo variables `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE`). Cert/notary credentials stay in the login keychain and are never printed.
+
+**Mac keychain (one-time / CI):** non-interactive codesign needs the login keychain unlocked (or the codesign partition ACL). Prefer repo secret `SCOPE_KEYCHAIN_PASSWORD` (Mac login keychain password) so `macos/ci-prepare-keychain.sh` can unlock and run `set-key-partition-list`. Alternatively, once on the Mac:
+
+```bash
+security set-key-partition-list \
+  -S apple-tool:,apple:,codesign: \
+  -s -k "$LOGIN_PASSWORD" \
+  ~/Library/Keychains/login.keychain-db
+```
 
 Tap push auth: optional repo secret `HOMEBREW_TAP_TOKEN` (fine-grained PAT, Contents: Write on `homebrew-tap` only). On the lab self-hosted runner, if that secret is unset, the job falls back to host `gh` auth with `GITHUB_TOKEN`/`GH_TOKEN` unset so the workflow token does not shadow it.
 
