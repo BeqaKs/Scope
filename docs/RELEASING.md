@@ -1,9 +1,49 @@
 # Releasing Scope Guard
 
-**Single version source of truth:** `pyproject.toml` → `project.version` (currently `1.0.0rc4`).  
-CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`, Homebrew cask `version`, and git tag `v*` must all match.
+**Single version source of truth:** `pyproject.toml` → `project.version`.  
+CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`, Homebrew cask `version`, and git tags must all match for a given release.
 
-**Agents never publish.** No git tags, GitHub Releases, tap pushes, PyPI uploads, or Apple notary submits unless Beqa runs them explicitly.
+**Private Homebrew is automated** via `.github/workflows/private-homebrew-release.yml` (see below).  
+**PyPI / TestPyPI / public launch stay manual** — agents must not cut `v*` tags, upload to PyPI, or change repo/tap visibility.
+
+## Automatic private Homebrew release
+
+Every successful **Test** run on a **push to `main`** (non-docs paths) — plus **manual `workflow_dispatch`** — builds the next `1.0.0rcN`, publishes a private prerelease, and bumps `BeqaKs/homebrew-tap`.
+
+| Piece | Detail |
+| --- | --- |
+| Workflow | `Private Homebrew Release` (`.github/workflows/private-homebrew-release.yml`) |
+| Triggers | `workflow_run` after Test succeeds on `push`→`main`; `workflow_dispatch` |
+| Skip | Docs-only (Test `paths-ignore`); commits whose message contains `[brew-release]` |
+| Concurrency | Group `private-homebrew-release`, **no** cancel-in-progress (notarization must finish) |
+| Version | Auto `1.0.0rcN` from existing `brew-v1.0.0rc*` tags (`scripts/next_brew_version.sh`); optional `force_version` on dispatch |
+| Tag / release | `brew-v1.0.0rcN` **prerelease** on `BeqaKs/Scope` (not `v*`, so `release.yml` / PyPI never runs) |
+| Assets | `scope_guard-*.tar.gz`, `scope_guard-*-py3-none-any.whl`, `ScopeBar-*.zip`, `ScopeBar-*.dmg` |
+| Linux runner | `[self-hosted, linux, scope-ci]` — sdist/wheel, GitHub Release, tap bump |
+| Mac runner | `[self-hosted, macOS, scope-ci-mac]` — `macos/release.sh --notarize` via login keychain |
+| Tap | Updates formula/cask API asset URL + sha256 + version; pushes `BeqaKs/homebrew-tap` |
+
+Signing/notarization uses the Mac’s Developer ID identity and `notarytool` keychain profile (`scope-notary` by default, or repo variables `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE`). Credentials are never printed or stored as GitHub secrets.
+
+Tap push auth: optional repo secret `HOMEBREW_TAP_TOKEN` (fine-grained PAT, Contents: Write on `homebrew-tap` only). On the lab self-hosted runner, if that secret is unset, the job falls back to host `gh` auth with `GITHUB_TOKEN`/`GH_TOKEN` unset so the workflow token does not shadow it.
+
+### Manual trigger
+
+```bash
+gh workflow run "Private Homebrew Release" --repo BeqaKs/Scope
+# optional pin:
+gh workflow run "Private Homebrew Release" --repo BeqaKs/Scope -f force_version=1.0.0rc5
+```
+
+### Upgrade on the Mac
+
+```bash
+export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # repo scope; private assets
+brew update
+brew upgrade beqaks/tap/scope-guard || brew reinstall beqaks/tap/scope-guard
+brew upgrade --cask beqaks/tap/scope-bar || brew reinstall --cask beqaks/tap/scope-bar
+scope --version
+```
 
 ## CI policy (public-safe runners)
 
@@ -14,8 +54,9 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 | --- | --- | --- |
 | `pull_request` from a **fork** | **GitHub-hosted `ubuntu-latest` only** | `path filter` → `ruff` → `pytest`; packaging when heavy. No Mac. |
 | `pull_request` from **this repo** | Self-hosted Linux (`scope-ci`) | Same Linux jobs. **No Mac** (Mac stays off PRs). Docs-only paths skip the workflow. |
-| `push` → `main` | Self-hosted Linux + self-hosted Mac (`scope-ci-mac`) | Linux Test + ScopeBar / macOS pytest (D074 / D075). |
-| `workflow_dispatch` | Self-hosted Linux + Mac | Linux on the lab; macOS when `run_macos` (default on). Never hosted macOS. |
+| `push` → `main` | Self-hosted Linux + self-hosted Mac (`scope-ci-mac`) | Linux Test + ScopeBar / macOS pytest (D074 / D075); then private Homebrew release if Test succeeded. |
+| `workflow_dispatch` (Test) | Self-hosted Linux + Mac | Linux on the lab; macOS when `run_macos` (default on). Never hosted macOS. |
+| `workflow_dispatch` (Private Homebrew Release) | Lab + Mac | Full private brew build / sign / notarize / tap bump. |
 | `push` tags `v*` | `ubuntu-latest` (`release.yml`) | Build + TestPyPI (`rc`) or PyPI (final). Tag-gated only. |
 
 Private-repo note: GitHub-hosted jobs currently fail when the account billing /
@@ -51,23 +92,22 @@ bash scripts/release.sh --prepare
 | `brew style` + `brew audit --strict --new` on a throwaway tap | yes | yes | yes |
 | Git tag / GH Release / tap push / PyPI / notary | **never** | **never** | **never** (checklist only) |
 
-## Publish checklist (Beqa)
+## Publish checklist
 
-1. CI green on `main` (ruff, linux pytest, packaging on the lab runner; ScopeBar + macOS pytest on the Mac runner when heavy paths change).
-2. Cut tag `brew-v1.0.0rc4` (or next version) on `BeqaKs/Scope` for private Homebrew; use `v*` only when intending TestPyPI/PyPI.
-3. Attach `macos/dist/ScopeBar-<version>.zip` to the GitHub Release.
-4. Formula tarball sha256 (exists only after the tag):
-   ```bash
-   bash scripts/homebrew_update_formula.sh brew-v1.0.0rc4 packaging/homebrew/Formula/scope-guard.rb
-   ```
-5. Notarize when Gatekeeper-clean downloads are required:
-   ```bash
-   bash macos/release.sh --notarize
-   ```
-   Then re-attach the stapled zip and refresh the cask `sha256`.
-6. Copy `packaging/homebrew/Formula/` + `Casks/` into `BeqaKs/homebrew-tap` and push **that** repo (keep private until launch).
-7. Tag push runs `.github/workflows/release.yml` → TestPyPI for `rc` tags, PyPI for final tags (Trusted Publishing).
-8. Smoke: `brew install --cask beqaks/tap/scope-bar && scope init && scope doctor`.
+### Private Homebrew (default)
+
+Prefer the automatic workflow above. Local dry-run/prepare remain for debugging:
+
+1. `bash scripts/release.sh --dry-run` on a Mac (optional).
+2. Merge to `main` (or `gh workflow run "Private Homebrew Release"`).
+3. Confirm the prerelease assets + tap commit; then `brew upgrade` as above.
+
+### PyPI / public launch (Beqa only)
+
+1. CI green on `main`.
+2. Cut tag `v*` (not `brew-v*`) when intending TestPyPI (`rc`) or PyPI (final).
+3. Tag push runs `.github/workflows/release.yml` via Trusted Publishing.
+4. At public launch: switch formula/cask off API asset URLs (see `packaging/homebrew/README.md`); make repo + tap public when ready — never from agents.
 
 ## ScopeBar signing
 
