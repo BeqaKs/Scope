@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from scope import __version__
+from scope.adapters.antigravity.detect import detect_antigravity
+from scope.adapters.antigravity.status import antigravity_status_rows
 from scope.adapters.base import StatusRow, format_status_table
 from scope.adapters.claude_code.detect import detect_claude
 from scope.adapters.claude_code.status import claude_status_rows
@@ -62,6 +64,7 @@ def status_payload(paths: ScopePaths, *, workspace: Path | None = None) -> dict[
         "devin": (detect_devin(paths), devin_status_rows),
         "cline": (detect_cline(paths), cline_status_rows),
         "gemini_cli": (detect_gemini(paths), gemini_status_rows),
+        "antigravity": (detect_antigravity(paths), antigravity_status_rows),
         "copilot": (detect_copilot(paths), copilot_status_rows),
         "kiro": (detect_kiro(paths), kiro_status_rows),
     }

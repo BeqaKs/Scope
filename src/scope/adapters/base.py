@@ -1,7 +1,7 @@
 """Shared adapter interface (Phase 4).
 
 Every agent adapter (Cursor, Claude Code, Codex, Devin, Cline, Gemini CLI,
-Copilot, Kiro) exposes the same surface:
+Antigravity CLI, Copilot, Kiro) exposes the same surface:
 detect → apply/setup → status → rollback → verify hooks. Status labels stay
 honest: enforced-verified only with a verification test.
 """
@@ -25,6 +25,7 @@ class AdapterId(str, Enum):
     DEVIN = "devin"
     CLINE = "cline"
     GEMINI_CLI = "gemini_cli"
+    ANTIGRAVITY = "antigravity"
     COPILOT = "copilot"
     KIRO = "kiro"
 
@@ -43,6 +44,9 @@ ADAPTER_CLI_NAMES: dict[str, AdapterId] = {
     "gemini": AdapterId.GEMINI_CLI,
     "gemini-cli": AdapterId.GEMINI_CLI,
     "gemini_cli": AdapterId.GEMINI_CLI,
+    "antigravity": AdapterId.ANTIGRAVITY,
+    "agy": AdapterId.ANTIGRAVITY,
+    "antigravity-cli": AdapterId.ANTIGRAVITY,
     "copilot": AdapterId.COPILOT,
     "github-copilot": AdapterId.COPILOT,
     "kiro": AdapterId.KIRO,
@@ -55,9 +59,13 @@ ADAPTER_DISPLAY_NAMES: dict[AdapterId, str] = {
     AdapterId.DEVIN: "Devin Local",
     AdapterId.CLINE: "Cline",
     AdapterId.GEMINI_CLI: "Gemini CLI",
+    AdapterId.ANTIGRAVITY: "Antigravity CLI",
     AdapterId.COPILOT: "GitHub Copilot",
     AdapterId.KIRO: "Kiro",
 }
+
+# Longest display name today — keep init Installed/Summary columns aligned.
+ADAPTER_NAME_COL = max(len(n) for n in ADAPTER_DISPLAY_NAMES.values())
 
 
 def parse_adapter_id(raw: str) -> AdapterId:
@@ -65,7 +73,7 @@ def parse_adapter_id(raw: str) -> AdapterId:
     if key not in ADAPTER_CLI_NAMES:
         raise ValueError(
             f"unknown adapter {raw!r}; expected cursor | claude-code | codex | "
-            "devin | cline | gemini | copilot | kiro | all"
+            "devin | cline | gemini | antigravity | copilot | kiro | all"
         )
     return ADAPTER_CLI_NAMES[key]
 

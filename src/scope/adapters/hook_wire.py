@@ -9,8 +9,8 @@ JSON can block under failClosed). Community evidence: hook "allow" does not
 bypass Cursor's own allowlist/approval — only "deny" is reliably enforced.
 Scope keeps emitting permission=allow for Cursor.
 
-Devin / Gemini CLI / Copilot / Kiro: allow → empty stdout, exit 0 (provider
-permission flow still applies). Kiro adds stdout to the agent context on exit 0,
+Devin / Gemini CLI / Antigravity CLI / Copilot / Kiro: allow → empty stdout,
+exit 0 (provider permission flow still applies). Kiro adds stdout to the agent context on exit 0,
 so it must stay empty. Cline has no "no decision": allow → {"cancel": false}.
 """
 
@@ -117,6 +117,11 @@ def gemini_wire(result: dict[str, Any]) -> WireResult:
     return "", 0
 
 
+def antigravity_wire(result: dict[str, Any]) -> WireResult:
+    """Antigravity PreToolUse: exit 0 + ``decision: deny`` (user hooks fail open otherwise)."""
+    return gemini_wire(result)
+
+
 def copilot_wire(result: dict[str, Any]) -> WireResult:
     """Copilot preToolUse: exit 2 always denies; JSON carries the reason."""
     if _is_deny(result):
@@ -141,6 +146,7 @@ WIRE_BY_ADAPTER: dict[str, Callable[[dict[str, Any]], WireResult]] = {
     "devin": devin_wire,
     "cline": cline_wire,
     "gemini_cli": gemini_wire,
+    "antigravity": antigravity_wire,
     "copilot": copilot_wire,
     "kiro": kiro_wire,
 }
@@ -150,6 +156,8 @@ _ADAPTER_ALIASES = {
     "claude-code": "claude_code",
     "gemini": "gemini_cli",
     "gemini-cli": "gemini_cli",
+    "agy": "antigravity",
+    "antigravity-cli": "antigravity",
     "github-copilot": "copilot",
 }
 

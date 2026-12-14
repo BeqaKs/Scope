@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 import typer
 
+from scope.adapters.antigravity.detect import detect_antigravity
 from scope.adapters.base import (
     ADAPTER_DISPLAY_NAMES,
     AdapterId,
@@ -46,6 +47,7 @@ def detect_agents(paths: ScopePaths) -> list[DetectedAgent]:
     devin = detect_devin(paths)
     cline = detect_cline(paths)
     gemini = detect_gemini(paths)
+    antigravity = detect_antigravity(paths)
     copilot = detect_copilot(paths)
     kiro = detect_kiro(paths)
     return [
@@ -79,6 +81,11 @@ def detect_agents(paths: ScopePaths) -> list[DetectedAgent]:
             AdapterId.GEMINI_CLI,
             gemini.present,
             f"{gemini.user_dir}; cli={'yes' if gemini.cli_path else 'no'}",
+        ),
+        DetectedAgent(
+            AdapterId.ANTIGRAVITY,
+            antigravity.present,
+            f"{antigravity.app_data_dir}; cli={'yes' if antigravity.cli_path else 'no'}",
         ),
         DetectedAgent(
             AdapterId.COPILOT,

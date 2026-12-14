@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -15,11 +16,15 @@ from scope.config.paths import scope_paths
 runner = CliRunner()
 ROOT = Path(__file__).resolve().parents[1]
 
+_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(rc\d+)?$")
+_BREW_TAG_RE = re.compile(r"brew-v\d+\.\d+\.\d+(rc\d+)?")
+
 
 def test_pyproject_dist_name_and_rc_version() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["project"]["name"] == "scope-guard"
-    assert data["project"]["version"] == "1.0.0rc4"
+    version = str(data["project"]["version"])
+    assert _VERSION_RE.fullmatch(version), version
     assert data["project"]["requires-python"] == ">=3.11"
     scripts = data["project"]["scripts"]
     assert scripts["scope"] == "scope.cli.main:app"
@@ -35,7 +40,7 @@ def test_formula_and_install_scripts_exist() -> None:
     assert "beqaks/tap/scope-guard" in formula
     assert "REPLACE_WITH_RELEASE_TARBALL_SHA256" in formula
     assert "virtualenv_create" in formula
-    assert "brew-v1.0.0rc4" in formula
+    assert _BREW_TAG_RE.search(formula), "stub formula should cite a brew-v* tag example"
     install = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
     assert "pipx" in install and "uv tool" in install
     assert "beqaks/tap" in install

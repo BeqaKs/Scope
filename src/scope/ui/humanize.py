@@ -45,6 +45,8 @@ def agent_key(adapter: str | None) -> str:
         return "claude_code"
     if raw == "gemini":
         return "gemini_cli"
+    if raw in {"agy", "antigravity_cli"}:
+        return "antigravity"
     return raw
 
 
@@ -57,6 +59,7 @@ def agent_name(adapter: str | None) -> str:
         "devin": "Devin Local",
         "cline": "Cline",
         "gemini_cli": "Gemini CLI",
+        "antigravity": "Antigravity CLI",
         "copilot": "GitHub Copilot",
         "kiro": "Kiro",
         "": "Unknown agent",

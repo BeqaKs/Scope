@@ -33,6 +33,7 @@ verified.
 | Devin Local | shipped · **experimental** · not installed on verify host | `~/.config/devin/config.json` `hooks.PreToolUse`; `.devin/hooks.v1.json` with `--project` | allow = empty; deny = exit 2 + `{"decision":"block"}` | https://docs.devin.ai/cli/extensibility/hooks/overview |
 | Cline | shipped · **experimental** · not installed on verify host | CLI `~/.cline/hooks/PreToolUse.sh`; `.clinerules/hooks/PreToolUse` with `--project` | allow = `{"cancel": false}`; deny = `{"cancel": true, "errorMessage"}` | https://docs.cline.bot/customization/clineignore · SDK: https://docs.cline.bot/sdk/plugins |
 | Gemini CLI | shipped · **experimental** · setup+launcher only (CLI auth blocked) | `~/.gemini/settings.json` `hooks.BeforeTool` | allow = empty; deny = `{"decision":"deny","reason"}` on exit 0 | https://geminicli.com/docs/hooks/ |
+| Antigravity CLI (`agy`) | shipped · **experimental** · not live-verified on host | `~/.gemini/config/hooks.json` named `scope-guard` `PreToolUse` | allow = empty; deny = `{"decision":"deny","reason"}` on exit 0 (vendor user hooks fail open on crash) | https://antigravity.google/docs/hooks/ |
 | Kiro | shipped · **experimental** · not installed on verify host | `~/.kiro/hooks/scope-guard.json` (three `PreToolUse` hooks: `shell`, `read`, `write`) | allow = empty; deny = exit 2 + stderr reason | https://kiro.dev/docs/hooks/ |
 
 Verified and experimental shipped adapters share one launcher shim
@@ -57,6 +58,13 @@ explicit "allow" decision, so the agent's own permission prompts still run
   rewritten. 2026-12-04: setup + launcher smoke passed; live Gemini CLI session
   failed with `IneligibleTierError` (individual tier / Antigravity migration) —
   status stays `CONFIGURED_UNVERIFIED` until a live session confirms.
+- **Antigravity CLI.** Hooks live in `~/.gemini/config/hooks.json` (named
+  blocks), not `settings.json`. App data is `~/.gemini/antigravity-cli`; binary
+  is `agy`. Payload is camelCase (`toolCall` / `CommandLine` / `Path`). Official
+  docs: user/workspace PreToolUse hooks **fail open** on crash/timeout — Scope's
+  launcher still exits 0 with `{"decision":"deny"}` on deny. Doctor surfaces an
+  advisory. Detected plugin-only agents (OpenCode, OpenClaw, Amp, …) show as
+  "found, NOT protected (no Scope hook support)" in the wizard and doctor.
 - **Copilot.** Live-verified on macOS 2026-12-04 (`copilot -p` allow + launcher
   deny) and rechecked 2026-12-13 on CLI **1.0.126-3**: custom-protect +
   Copilot’s rewritten `if [ -d …]; then rm -rf -- …; fi` shape is denied on the

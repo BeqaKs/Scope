@@ -9,7 +9,14 @@ from scope.config.paths import ScopePaths
 from scope.core.labels import CoverageLabel
 from scope.verification.doctor import DoctorCheck, run_doctor
 
-FILE_HOOK_AGENT_KEYS = ("devin", "cline", "gemini_cli", "copilot", "kiro")
+FILE_HOOK_AGENT_KEYS = (
+    "devin",
+    "cline",
+    "gemini_cli",
+    "antigravity",
+    "copilot",
+    "kiro",
+)
 
 
 @dataclass

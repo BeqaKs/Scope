@@ -82,9 +82,12 @@ final class HumanizerTests: XCTestCase {
         XCTAssertEqual(EventHumanizer.agentName("claude_code"), "Claude Code")
         XCTAssertEqual(EventHumanizer.agentName("copilot"), "GitHub Copilot")
         XCTAssertEqual(EventHumanizer.agentName("gemini_cli"), "Gemini CLI")
+        XCTAssertEqual(EventHumanizer.agentName("antigravity"), "Antigravity CLI")
+        XCTAssertEqual(EventHumanizer.agentName("agy"), "Antigravity CLI")
         XCTAssertEqual(EventHumanizer.agentName("devin"), "Devin Local")
         XCTAssertEqual(EventHumanizer.agentKey("claude"), "claude_code")
         XCTAssertEqual(EventHumanizer.agentKey("gemini"), "gemini_cli")
+        XCTAssertEqual(EventHumanizer.agentKey("agy"), "antigravity")
         XCTAssertNil(EventHumanizer.fixNote(for: AgentStatus(adapter: "cursor", status: "ok")))
         XCTAssertEqual(EventHumanizer.fixNote(for: AgentStatus(adapter: "claude", status: "missing")),
                        "Claude Code has no hook. Run scope init")
@@ -103,6 +106,7 @@ final class HumanizerTests: XCTestCase {
             AgentStatus(adapter: "devin", status: "ok"),
             AgentStatus(adapter: "cline", status: "missing"),
             AgentStatus(adapter: "gemini_cli", status: "ok"),
+            AgentStatus(adapter: "antigravity", status: "ok"),
             AgentStatus(adapter: "copilot", status: "ok"),
             AgentStatus(adapter: "kiro", status: "failed", detail: "hook missing"),
             // Duplicate canonical key (doctor "claude" + log-style "claude_code") collapses.
@@ -110,9 +114,10 @@ final class HumanizerTests: XCTestCase {
         ])
         let rows = HeroStatus.agentRows(from: doctor)
         XCTAssertEqual(rows.map(\.adapter), [
-            "cursor", "claude", "codex", "devin", "cline", "gemini_cli", "copilot", "kiro",
+            "cursor", "claude", "codex", "devin", "cline", "gemini_cli", "antigravity",
+            "copilot", "kiro",
         ])
-        XCTAssertEqual(rows.count, 8)
+        XCTAssertEqual(rows.count, 9)
     }
 
     func testHeroStatusStates() {

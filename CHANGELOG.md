@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Added
+- **Antigravity CLI adapter:** detect `agy` / `~/.gemini/antigravity-cli`,
+  install fail-closed PreToolUse into `~/.gemini/config/hooks.json` (named
+  `scope-guard`), setup/rollback/uninstall, doctor + ScopeBar agent list,
+  wizard multiselect. Wire is `{"decision":"deny"}` on exit 0 (same family as
+  Gemini CLI). Docs: https://antigravity.google/docs/hooks/
+- **Unprotected-agent warning:** known plugin-only / no-hook CLIs (OpenCode,
+  OpenClaw, Amp, …) that Scope finds on disk or PATH are reported in the
+  wizard and `scope doctor` as "found, NOT protected (no Scope hook support)".
 - **Automatic private Homebrew releases:** merges to `main` (after Test) and
   `workflow_dispatch` build/sign/notarize, publish `brew-v1.0.0rcN` prereleases,
   and bump `beqaks/tap` (`docs/RELEASING.md`).
@@ -20,6 +28,17 @@
   host/user identity. Verified with tesseract OCR + byte greps.
 
 ### Fixed
+- **Version tests vs brew bumps:** `test_cli_version` / `test_install_init` no
+  longer pin a literal `1.0.0rcN`; they assert CLI/metadata match
+  `pyproject.toml` and `^\d+\.\d+\.\d+(rc\d+)?$` so automatic Homebrew rc
+  releases keep Test green.
+- **`scope init` banner denominator:** "Protected · N of 3" used a hardcoded
+  trio; now "N of N" for the selected install set.
+- **Init Installed/Summary columns:** "GitHub Copilot" no longer runs into the
+  next field (name column sized to the longest adapter display name).
+- **Init per-adapter dump after Undo:** Adapter/Backup/Wrote/Note lines are
+  hidden by default; written to `~/.scope/logs/last-init.txt` (or shown with
+  `--verbose`).
 - **`scope init` policy preset crash:** `_select_profile` treated
   `list_profiles()` `Profile` objects as `ProfileName`, so choosing a preset
   raised `Profile(...) is not a valid ProfileName` before the list printed.
