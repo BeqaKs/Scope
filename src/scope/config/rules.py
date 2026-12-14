@@ -504,12 +504,43 @@ _ABS_PATH_TOKEN_RE = re.compile(r"(?:^|[\s;|&\"'=])(/[^\s;|&\"']+)")
 _C_FLAG_RE = re.compile(
     r"(?i)(?:^|[\s;|&])(?:tar|git|busybox\s+tar)\b[^\n;|&]*?\s-C\s+([^\s;|&]+)"
 )
+_CD_RE = re.compile(r"(?i)(?:^|[\s;|&\"'])cd\s+(?:--\s+)?([^\s;|&\"']+)")
 
 
-def _expand_shell_token(token: str, *, workspace: Path, home: Path) -> Path | None:
+def _shell_cd_bases(command: str, *, workspace: Path, home: Path) -> list[Path]:
+    bases: list[Path] = []
+    for match in _CD_RE.finditer(command):
+        raw = match.group(1).strip().strip("'\"")
+        if not raw or raw in {"-", "-P", "-L"}:
+            continue
+        expanded = raw
+        if expanded.startswith("~/"):
+            expanded = str(home / expanded[2:])
+        elif expanded == "~":
+            expanded = str(home)
+        else:
+            expanded = expanded.replace("${HOME}", str(home)).replace("$HOME", str(home))
+        try:
+            target = Path(expanded).expanduser()
+            if not target.is_absolute():
+                target = (workspace / target).resolve()
+            else:
+                target = target.resolve()
+        except OSError:
+            continue
+        bases.append(target)
+    return bases
+
+
+def _expand_shell_token(
+    token: str, *, workspace: Path, home: Path, base: Path | None = None
+) -> Path | None:
     raw = token.strip().strip("'\"")
     if not raw or raw in {".", "./"}:
+        if base is not None and raw in {".", "./"}:
+            return _resolve_path(base)
         return None
+    root = base if base is not None else workspace
     expanded = raw
     if expanded.startswith("~/"):
         expanded = str(home / expanded[2:])
@@ -520,13 +551,13 @@ def _expand_shell_token(token: str, *, workspace: Path, home: Path) -> Path | No
     try:
         target = Path(expanded).expanduser()
         if not target.is_absolute():
-            if not (
+            if base is None and not (
                 raw.startswith(("~", "/", "$HOME", "${HOME}"))
                 or raw.startswith("../")
                 or "/../" in raw
             ):
                 return None
-            target = (workspace / target).resolve()
+            target = (root / target).resolve()
         else:
             target = target.resolve()
     except OSError:
@@ -544,30 +575,37 @@ def shell_mentions_custom_rule(
     """Best-effort: resolve path-like tokens and match custom protect rules (shell op)."""
     hm = home.expanduser().resolve()
     ws = workspace.expanduser().resolve()
+    cd_bases = _shell_cd_bases(command, workspace=ws, home=hm)
+    bases = [ws, *cd_bases]
     candidates: list[str] = []
     candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(command))
     candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(command))
-    candidates.extend(
-        tok
-        for tok in re.findall(r"[^\s;|&\"']+", command)
-        if ("/" in tok or tok.startswith(("~", ".", "$"))) and tok not in candidates
-    )
+    include_bare = bool(cd_bases)
+    for tok in re.findall(r"[^\s;|&\"']+", command):
+        cleaned = tok.strip().strip("'\"")
+        if not cleaned or cleaned.startswith("-"):
+            continue
+        pathish = "/" in cleaned or cleaned.startswith(("~", ".", "$"))
+        if (include_bare or pathish) and cleaned not in candidates:
+            candidates.append(cleaned)
     best: RuleMatch | None = None
     for token in candidates:
-        path = _expand_shell_token(token, workspace=ws, home=hm)
-        if path is None:
-            try:
-                raw = token.strip().strip("'\"")
-                path = _resolve_path(ws / raw)
-            except OSError:
+        for root in bases:
+            path = _expand_shell_token(token, workspace=ws, home=hm, base=root)
+            if path is None:
+                try:
+                    raw = token.strip().strip("'\"")
+                    path = _resolve_path(root / raw)
+                except OSError:
+                    continue
+            hit = match_path(path, rules, home=hm, op="shell")
+            if hit is None:
+                hit = match_path(path.parent, rules, home=hm, op="shell")
+            if hit is None:
                 continue
-        hit = match_path(path, rules, home=hm, op="shell")
-        if hit is None:
-            hit = match_path(path.parent, rules, home=hm, op="shell")
-        if hit is None:
-            continue
-        if best is None or _ACTION_RANK[hit.rule.action] > _ACTION_RANK[best.rule.action]:
-            best = hit
+            if best is None or _ACTION_RANK[hit.rule.action] > _ACTION_RANK[best.rule.action]:
+                best = hit
+            break
     if best is None:
         for rule in rules:
             if not rule.covers_op("shell"):
