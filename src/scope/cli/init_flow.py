@@ -9,12 +9,12 @@ from dataclasses import dataclass
 
 import typer
 
+from scope.adapters.antigravity.detect import detect_antigravity
 from scope.adapters.base import (
     ADAPTER_DISPLAY_NAMES,
     AdapterId,
     ApplyResult,
 )
-from scope.adapters.antigravity.detect import detect_antigravity
 from scope.adapters.claude_code.detect import detect_claude
 from scope.adapters.cline.detect import detect_cline
 from scope.adapters.codex.detect import detect_codex

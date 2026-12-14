@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Any
 
 from scope import __version__
-from scope.adapters.base import StatusRow, format_status_table
 from scope.adapters.antigravity.detect import detect_antigravity
 from scope.adapters.antigravity.status import antigravity_status_rows
+from scope.adapters.base import StatusRow, format_status_table
 from scope.adapters.claude_code.detect import detect_claude
 from scope.adapters.claude_code.status import claude_status_rows
 from scope.adapters.cline.detect import detect_cline
