@@ -14,17 +14,17 @@
 # Agents do not create tags/releases or push the tap.
 
 cask "scope-bar" do
-  version "1.0.0rc7"
-  sha256 "23bf68dcd0ad18676cce12911d0b4613a98fee0f6b2c4085cc98f206f6b34cc3"
+  version "1.0.0rc9"
+  sha256 "b28e16e87a36d59271c148a7a79101357e4b5dccbc211885f861bbd717c0ce1e"
 
   # Private release zip via GitHub API asset URL (browser download URLs 404).
-  # Asset id is for ScopeBar-1.0.0rc7.zip on tag brew-v1.0.0rc7.
+  # Asset id is for ScopeBar-1.0.0rc9.zip on tag brew-v1.0.0rc9.
   # Token optional at load time so uninstall/info/list work; download needs
   # HOMEBREW_GITHUB_API_TOKEN (repo scope).
   github_api_token = ENV.fetch("HOMEBREW_GITHUB_API_TOKEN", nil)
   download_headers = ["Accept: application/octet-stream"]
   download_headers << "Authorization: Bearer #{github_api_token}" if github_api_token
-  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/878466914",
+  url "https://api.github.com/repos/BeqaKs/Scope/releases/assets/891845492",
       header: download_headers
   name "Scope Guard"
   desc "Menu bar companion for Scope Guard (knight + activity)"
