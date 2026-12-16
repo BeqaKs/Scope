@@ -217,7 +217,10 @@ def test_init_linux_mentions_watch_without_no_bar(fake_home: Path, monkeypatch) 
     assert "macOS-only" in r.stdout or "scope watch" in r.stdout
 
 
-def test_uninstall_yes_unregisters_and_prints_brew(fake_home: Path, monkeypatch) -> None:
+def test_uninstall_fake_home_skips_login_item_but_prints_brew(
+    fake_home: Path, monkeypatch
+) -> None:
+    """Fake HOME must not drive host ScopeBar login-item unregister."""
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     monkeypatch.setattr("scope.bar.client.is_macos", lambda: True)
     (fake_home / ".cursor").mkdir()
@@ -236,13 +239,76 @@ def test_uninstall_yes_unregisters_and_prints_brew(fake_home: Path, monkeypatch)
     monkeypatch.setattr("scope.bar.client._run_open", fake_open)
     u = runner.invoke(app, ["uninstall", "-y"])
     assert u.exit_code == 0, u.stdout + (u.stderr or "")
-    assert "unregister" in u.stdout.lower()
+    assert "skipped scopebar login-item unregister" in u.stdout.lower()
     assert "brew uninstall scope-guard" in u.stdout
     assert "brew uninstall --cask scope-bar" in u.stdout
+    assert not any(UNREGISTER_LOGIN_ARG in c for c in seen)
+
+
+def test_uninstall_real_home_unregisters_login_item(
+    fake_home: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setattr("scope.bar.client.is_macos", lambda: True)
+    monkeypatch.setattr(
+        "scope.config.paths.is_real_user_home", lambda _home=None: True
+    )
+    (fake_home / ".cursor").mkdir()
+    assert runner.invoke(app, ["init", "-y", "--no-bar"]).exit_code == 0
+    paths = scope_paths()
+    app_dir = fake_home / "Applications" / "ScopeBar.app"
+    (app_dir / "Contents" / "MacOS").mkdir(parents=True)
+    write_stamp(paths, app=app_dir, method="brew", cli="/opt/homebrew/bin/scope")
+
+    seen: list[list[str]] = []
+
+    def fake_open(args, *, timeout=15.0):  # noqa: ANN001
+        seen.append(list(args))
+        return BarActionResult(True, "ok")
+
+    monkeypatch.setattr("scope.bar.client._run_open", fake_open)
+    u = runner.invoke(app, ["uninstall", "-y"])
+    assert u.exit_code == 0, u.stdout + (u.stderr or "")
+    assert "asked scopebar to unregister" in u.stdout.lower()
     assert "was not deleted" in u.stdout
     assert any(UNREGISTER_LOGIN_ARG in c for c in seen)
+
+
+def test_uninstall_no_bar_skips_even_on_real_home(
+    fake_home: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setattr("scope.bar.client.is_macos", lambda: True)
+    monkeypatch.setattr(
+        "scope.config.paths.is_real_user_home", lambda _home=None: True
+    )
+    (fake_home / ".cursor").mkdir()
+    assert runner.invoke(app, ["init", "-y", "--no-bar"]).exit_code == 0
+    paths = scope_paths()
+    app_dir = fake_home / "Applications" / "ScopeBar.app"
+    (app_dir / "Contents" / "MacOS").mkdir(parents=True)
+    write_stamp(paths, app=app_dir, method="brew", cli="/opt/homebrew/bin/scope")
+
+    seen: list[list[str]] = []
+
+    def fake_open(args, *, timeout=15.0):  # noqa: ANN001
+        seen.append(list(args))
+        return BarActionResult(True, "ok")
+
+    monkeypatch.setattr("scope.bar.client._run_open", fake_open)
+    u = runner.invoke(app, ["uninstall", "-y", "--no-bar"])
+    assert u.exit_code == 0, u.stdout + (u.stderr or "")
+    assert "skipped scopebar login-item unregister" in u.stdout.lower()
+    assert not any(UNREGISTER_LOGIN_ARG in c for c in seen)
 
 
 def test_brew_hints_only_for_brew() -> None:
     assert brew_uninstall_hints(method="pipx") == []
     assert any("brew uninstall" in line for line in brew_uninstall_hints(method="brew"))
+
+def test_is_real_user_home_false_under_fake_home(fake_home: Path) -> None:
+    from scope.config.paths import is_real_user_home, real_user_home
+
+    assert fake_home.resolve() != real_user_home()
+    assert is_real_user_home(fake_home) is False
+    assert is_real_user_home(real_user_home()) is True
