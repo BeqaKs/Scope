@@ -573,7 +573,7 @@ def uninstall_cmd(
         "--adapter",
         "-a",
         help="Adapter to uninstall: cursor | claude-code | codex | devin | cline | gemini | "
-        "copilot | kiro | all (default: all).",
+        "antigravity | copilot | kiro | all (default: all).",
     ),
     restore: bool = typer.Option(
         True,
@@ -586,10 +586,17 @@ def uninstall_cmd(
         "-y",
         help="Non-interactive: proceed without confirmation prompts.",
     ),
+    no_bar: bool = typer.Option(
+        False,
+        "--no-bar",
+        help="Skip ScopeBar login-item unregister (also skipped when HOME is not the "
+        "real account home).",
+    ),
 ) -> None:
     """Remove hooks (restore backups), ask ScopeBar to drop its login item, print brew hints."""
     from scope.bar.client import brew_uninstall_hints, discover_app, is_macos, unregister_login_item
     from scope.config.install_stamp import load_stamp
+    from scope.config.paths import is_real_user_home
 
     paths = _paths()
     try:
@@ -633,9 +640,11 @@ def uninstall_cmd(
         typer.echo("Restart Cursor to finish removing Scope.")
 
     # Login item — never delete a non-brew .app ourselves.
+    # Fake HOME / --no-bar must not drive the host ScopeBar login item.
     stamp = load_stamp(paths)
     app = discover_app(paths) if is_macos() else None
-    if app is not None:
+    touch_bar = app is not None and not no_bar and is_real_user_home(paths.home)
+    if touch_bar:
         result = unregister_login_item(app)
         if result.ok:
             typer.echo("Asked ScopeBar to unregister its login item.")
@@ -648,6 +657,11 @@ def uninstall_cmd(
         typer.echo(
             "ScopeBar.app was not deleted "
             "(only brew uninstall --cask scope-bar removes a brew-managed app)."
+        )
+    elif app is not None and (no_bar or not is_real_user_home(paths.home)):
+        typer.echo(
+            "Skipped ScopeBar login-item unregister "
+            "(--no-bar or HOME is not the real account home)."
         )
 
     from scope.hardening.leftover_guard import cleanup_leftovers_and_report

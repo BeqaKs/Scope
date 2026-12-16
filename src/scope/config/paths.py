@@ -7,8 +7,27 @@ user path — Phase 1 tests must use a temp fake HOME.
 from __future__ import annotations
 
 import os
+import pwd
 from dataclasses import dataclass
 from pathlib import Path
+
+
+def real_user_home() -> Path:
+    """Return the account home from the passwd DB (ignores ``$HOME`` overrides)."""
+    return Path(pwd.getpwuid(os.getuid()).pw_dir).expanduser().resolve()
+
+
+def is_real_user_home(home: Path | None = None) -> bool:
+    """True when ``home`` (default: current Scope HOME) is the real account home.
+
+    Fake-HOME tests and ``HOME=/tmp/... scope …`` must not drive host ScopeBar
+    login-item registration.
+    """
+    candidate = Path(home or os.environ.get("HOME") or Path.home()).expanduser()
+    try:
+        return candidate.resolve() == real_user_home()
+    except OSError:
+        return False
 
 
 @dataclass(frozen=True)
