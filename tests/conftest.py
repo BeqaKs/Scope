@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import os
 from pathlib import Path
 
@@ -20,13 +21,10 @@ _SCOPE_ENV_CLEAR = (
 )
 
 
-@pytest.fixture(scope="session")
-def shared_runtime_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Build one runtime venv for the session; tests seed from it via env."""
+def _build_runtime_template(home: Path) -> Path:
     from scope.adapters.cursor.runtime import ensure_runtime, runtime_dir
     from scope.config.paths import scope_paths
 
-    home = tmp_path_factory.mktemp("scope-shared-runtime-home")
     saved = {
         "HOME": os.environ.get("HOME"),
         "SCOPE_HOME": os.environ.get("SCOPE_HOME"),
@@ -42,6 +40,7 @@ def shared_runtime_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
         root = runtime_dir(paths)
         assert (root / "bin" / "python").is_file()
         assert (root / ".scope-runtime.json").is_file()
+        return root
     finally:
         if saved["HOME"] is None:
             os.environ.pop("HOME", None)
@@ -55,6 +54,33 @@ def shared_runtime_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
             os.environ.pop("SCOPE_TEST_RUNTIME_TEMPLATE", None)
         else:
             os.environ["SCOPE_TEST_RUNTIME_TEMPLATE"] = saved["SCOPE_TEST_RUNTIME_TEMPLATE"]
+
+
+@pytest.fixture(scope="session")
+def shared_runtime_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build one runtime venv for the session; tests seed from it via env.
+
+    Under pytest-xdist, workers share ``getbasetemp().parent``; a file lock
+    ensures only one worker builds the template.
+    """
+    basetemp = Path(tmp_path_factory.getbasetemp())
+    # pytest-xdist: .../pytest-of-user/pytest-N/gwM  → share pytest-N parent.
+    share_root = basetemp.parent if basetemp.name.startswith("gw") else basetemp
+    ready = share_root / "scope-shared-runtime.ready"
+    lock_path = share_root / "scope-shared-runtime.lock"
+    lock_path.touch(exist_ok=True)
+
+    with lock_path.open("a+b") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        if ready.is_file():
+            root = Path(ready.read_text(encoding="utf-8").strip())
+            if (root / "bin" / "python").is_file():
+                os.environ["SCOPE_TEST_RUNTIME_TEMPLATE"] = str(root)
+                return root
+        home = share_root / "scope-shared-runtime-home"
+        home.mkdir(parents=True, exist_ok=True)
+        root = _build_runtime_template(home)
+        ready.write_text(str(root) + "\n", encoding="utf-8")
 
     os.environ["SCOPE_TEST_RUNTIME_TEMPLATE"] = str(root)
     return root

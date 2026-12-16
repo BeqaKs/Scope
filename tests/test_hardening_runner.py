@@ -105,7 +105,8 @@ def test_hook_runner_blocks_on_timeout(
     def _slow(_module: str) -> int:
         import time
 
-        time.sleep(5)
+        # Longer than SCOPE_HOOK_TIMEOUT=1 so the alarm fires; keep short for CI.
+        time.sleep(2)
         return 0
 
     monkeypatch.setattr(hook_runner, "_run_guard", _slow)
