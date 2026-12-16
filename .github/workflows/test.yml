@@ -132,7 +132,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]" pytest-xdist
 
-      # Lab is I/O-bound: -n auto (8) is slower than -n 2; keep macOS single-process.
+      # Lab has ~5.6GiB RAM: never -n auto; hard cap -n 3; use -n 2 to avoid OOM.
+      # macOS pytest stays single-process (unchanged below).
       - name: Run pytest
         env:
           SCOPE_PROBE: "0"
