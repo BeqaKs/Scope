@@ -26,7 +26,7 @@ everyday-scenario case blocks the rc bump.
 | Version | Auto `1.0.0rcN` from existing `brew-v1.0.0rc*` tags (`scripts/next_brew_version.sh`); optional `force_version` on dispatch |
 | Tag / release | `brew-v1.0.0rcN` **prerelease** on `BeqaKs/Scope` (not `v*`, so `release.yml` / PyPI never runs) |
 | Assets | `scope_guard-*.tar.gz`, `scope_guard-*-py3-none-any.whl`, `ScopeBar-*.zip`, `ScopeBar-*.dmg` |
-| Linux runner | `vars.SCOPE_LINUX_RUNNER` (default `["ubuntu-latest"]`; set to `["self-hosted","linux","scope-ci"]` when lab is back) — sdist/wheel, GitHub Release, tap bump |
+| Linux runner | `[self-hosted, linux, scope-ci]` — sdist/wheel, GitHub Release, tap bump |
 | Mac runner | `[self-hosted, macOS, scope-ci-mac]` — `macos/release.sh --notarize` via login keychain |
 | Tap | Updates formula/cask API asset URL + sha256 + version; pushes `BeqaKs/homebrew-tap` |
 
@@ -41,7 +41,7 @@ security set-key-partition-list \
   ~/Library/Keychains/login.keychain-db
 ```
 
-Tap push auth: repo secret `HOMEBREW_TAP_TOKEN` (fine-grained PAT, Contents: Write on `homebrew-tap` only) is **required on GitHub-hosted Linux**. On the lab self-hosted runner only, if that secret is unset, the job falls back to host `gh` auth with `GITHUB_TOKEN`/`GH_TOKEN` unset so the workflow token does not shadow it.
+Tap push auth: prefer repo secret `HOMEBREW_TAP_TOKEN` (fine-grained PAT, Contents: Write on `homebrew-tap` only). On the lab self-hosted runner, if that secret is unset, the job falls back to host `gh` auth with `GITHUB_TOKEN`/`GH_TOKEN` unset so the workflow token does not shadow it.
 
 ### Manual trigger
 
@@ -69,15 +69,11 @@ scope --version
 | Event | Runners | What runs |
 | --- | --- | --- |
 | `pull_request` from a **fork** | **GitHub-hosted `ubuntu-latest` only** | `path filter` → `ruff` → `pytest`; packaging when heavy. No Mac. |
-| `pull_request` from **this repo** | `SCOPE_LINUX_RUNNER` (default `ubuntu-latest`) | Same Linux jobs. **No Mac** (Mac stays off PRs). Docs-only paths skip the workflow. |
-| `push` → `main` | `SCOPE_LINUX_RUNNER` + self-hosted Mac (`scope-ci-mac`) | Linux Test + ScopeBar / macOS pytest (D074 / D075); then private Homebrew release if Test succeeded. |
-| `workflow_dispatch` (Test) | `SCOPE_LINUX_RUNNER` + Mac | Linux via the variable; macOS when `run_macos` (default on). Never hosted macOS. |
-| `workflow_dispatch` (Private Homebrew Release) | `SCOPE_LINUX_RUNNER` + Mac | Full private brew build / sign / notarize / tap bump. |
+| `pull_request` from **this repo** | self-hosted Linux (`scope-ci`) | Same Linux jobs. **No Mac** (Mac stays off PRs). Docs-only paths skip the workflow. |
+| `push` → `main` | self-hosted Linux + Mac (`scope-ci-mac`) | Linux Test + ScopeBar / macOS pytest (D074 / D075); then private Homebrew release if Test succeeded. |
+| `workflow_dispatch` (Test) | self-hosted Linux + Mac | Linux on lab; macOS when `run_macos` (default on). Never hosted macOS. |
+| `workflow_dispatch` (Private Homebrew Release) | self-hosted Linux + Mac | Full private brew build / sign / notarize / tap bump. |
 | `push` tags `v*` | `ubuntu-latest` (`release.yml`) | Build + TestPyPI (`rc`) or PyPI (final). Tag-gated only. |
-
-**Linux runner switch:** repo variable `SCOPE_LINUX_RUNNER` is a JSON list.
-Default / current: `["ubuntu-latest"]` (lab offline). To restore the homelab
-box: set it to `["self-hosted","linux","scope-ci"]`. Mac jobs are unchanged.
 
 Every job has `timeout-minutes` and workflow `concurrency` cancels superseded runs on the same ref. Linux jobs use `actions/setup-python` + a fresh workspace venv and drop it afterward. Mac jobs isolate `HOME` / `SCOPE_HOME` / `XDG_*` under `${{ runner.temp }}`.
 
