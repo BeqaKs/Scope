@@ -3,7 +3,7 @@
 # Usage: bash scripts/set_project_version.sh 1.0.0rc5
 set -euo pipefail
 
-VERSION="${1:?usage: $0 X.Y.ZrcN}"
+VERSION="${1:?usage: $0 X.Y.Z[rcN]}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PYPROJECT="$ROOT/pyproject.toml"
 
