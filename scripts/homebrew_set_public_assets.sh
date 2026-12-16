@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Point packaging/homebrew formula + cask at public GitHub Release browser URLs
-# (no API asset id, no HOMEBREW_GITHUB_API_TOKEN).
+# (no API asset id, no HOMEBREW_GITHUB_API_TOKEN). Accepts stable X.Y.Z or
+# prerelease X.Y.ZrcN. The public BeqaKs/homebrew-tap is bumped only for stable
+# cuts (see private-homebrew-release.yml); prerelease rewrites are for in-repo
+# packaging mirrors / tests.
 #
 # Usage:
 #   bash scripts/homebrew_set_public_assets.sh \
@@ -24,8 +27,8 @@ REPO="${SCOPE_GITHUB_REPO:-BeqaKs/Scope}"
 [[ -f "$CASK" ]] || { echo "error: missing $CASK" >&2; exit 1; }
 [[ "$SDIST_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "error: bad sdist sha256" >&2; exit 1; }
 [[ "$ZIP_SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "error: bad zip sha256" >&2; exit 1; }
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-  echo "error: public assets require a stable X.Y.Z version (got ${VERSION})" >&2
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?$ ]] || {
+  echo "error: version must be X.Y.Z or X.Y.ZrcN (got ${VERSION})" >&2
   exit 1
 }
 
@@ -115,9 +118,14 @@ ft = formula.read_text(encoding="utf-8")
 ft = strip_private_auth(ft)
 ft = set_public_url(ft, sdist_url, header_key="headers")
 ft = set_version_sha(ft, version, sdist_sha)
-# Refresh brew-v* / ScopeBar-* mentions in comments.
-ft = re.sub(r"brew-v1\.0\.0rc\d+", f"brew-v{version}", ft)
-ft = re.sub(r"ScopeBar-1\.0\.0rc\d+\.zip", f"ScopeBar-{version}.zip", ft)
+# Refresh brew-v* / asset name mentions in comments.
+ft = re.sub(r"brew-v[0-9][\w.]*", f"brew-v{version}", ft)
+ft = re.sub(
+    r"scope_guard-[0-9][\w.]*\.tar\.gz",
+    f"scope_guard-{version}.tar.gz",
+    ft,
+)
+ft = re.sub(r"ScopeBar-[0-9][\w.]*\.zip", f"ScopeBar-{version}.zip", ft)
 # Soften private-asset comments when switching to public.
 ft = re.sub(
     r"(?m)^(\s*)# Private release sdist via GitHub API asset URL.*\n"
@@ -136,8 +144,8 @@ ct = cask.read_text(encoding="utf-8")
 ct = strip_private_auth(ct)
 ct = set_public_url(ct, zip_url, header_key="header")
 ct = set_version_sha(ct, version, zip_sha)
-ct = re.sub(r"brew-v1\.0\.0rc\d+", f"brew-v{version}", ct)
-ct = re.sub(r"ScopeBar-1\.0\.0rc\d+\.zip", f"ScopeBar-{version}.zip", ct)
+ct = re.sub(r"brew-v[0-9][\w.]*", f"brew-v{version}", ct)
+ct = re.sub(r"ScopeBar-[0-9][\w.]*\.zip", f"ScopeBar-{version}.zip", ct)
 ct = re.sub(
     r"(?m)^(\s*)# Private release zip via GitHub API asset URL.*\n"
     r"(\s*#.*\n){0,4}",

@@ -8,7 +8,10 @@ CLI (`scope --version` / `scope version`), ScopeBar `CFBundleShortVersionString`
 
 ## Automatic Homebrew release
 
-Every successful **Test** run on a **push to `main`** (non-docs paths) — plus **manual `workflow_dispatch`** — builds the next `1.0.0rcN` (prerelease) or an explicit stable version, publishes a GitHub Release, and bumps `BeqaKs/homebrew-tap`.
+Every successful **Test** run on a **push to `main`** that touches release-worthy
+paths — plus **manual `workflow_dispatch`** — builds the next prerelease or an
+explicit stable version and publishes a GitHub Release. **Only stable cuts** bump
+`BeqaKs/homebrew-tap` and rewrite in-repo packaging mirrors / `pyproject.toml`.
 
 **Gate:** Homebrew starts only when Test concludes successfully. That
 includes the full pytest suite on Linux and (on `push`→`main`) macOS — in
@@ -21,14 +24,14 @@ everyday-scenario case blocks the bump.
 | --- | --- |
 | Workflow | `Private Homebrew Release` (`.github/workflows/private-homebrew-release.yml`) |
 | Triggers | `workflow_run` after Test succeeds on `push`→`main`; `workflow_dispatch` |
-| Skip | Docs-only (Test `paths-ignore`); subject exactly `chore: brew <version> [brew-release]` on the triggering Test head **or** on `workflow_run` HEAD (`github.sha`, often the prior brew bump) — body mentions do not skip |
+| Skip | Docs-only (Test `paths-ignore`); auto push with **no** release-worthy paths (`scripts/is_brew_release_worthy.sh`: `src/`, `macos/`, `packaging/homebrew/Formula|Casks/`, `pyproject.toml` — not docs/tests/CI/scripts/packaging READMEs); subject exactly `chore: brew <version> [brew-release]` on the triggering Test head **or** on `workflow_run` HEAD (`github.sha`, often the prior brew bump) — body mentions do not skip |
 | Concurrency | Group `private-homebrew-release`, **no** cancel-in-progress (notarization must finish) |
-| Version | Auto `1.0.0rcN` from existing `brew-v1.0.0rc*` tags (`scripts/next_brew_version.sh`); optional `force_version` on dispatch (`1.0.0` = stable) |
-| Tag / release | `brew-v*` on `BeqaKs/Scope` (not `v*`, so `release.yml` / PyPI never runs). Stable `X.Y.Z` → **Latest** (non-prerelease) + public browser URLs; `rcN` → prerelease + API asset URLs |
+| Version | Auto from all `brew-v*` tags (`scripts/next_brew_version.sh`): after latest stable `A.B.C` → `A.B.(C+1)rcN` (never ≤ latest stable; legacy pre-stable stays `1.0.0rcN`). Optional `force_version` on dispatch (`1.0.1` = stable) |
+| Tag / release | `brew-v*` on `BeqaKs/Scope` (not `v*`, so `release.yml` / PyPI never runs). Stable `X.Y.Z` → **Latest** + public browser URLs + tap bump; `rcN` → GitHub **prerelease only** (not Latest; public tap unchanged) |
 | Assets | `scope_guard-*.tar.gz`, `scope_guard-*-py3-none-any.whl`, `ScopeBar-*.zip`, `ScopeBar-*.dmg` |
-| Linux runner | `[self-hosted, linux, scope-ci]` — sdist/wheel, GitHub Release, tap bump |
+| Linux runner | `[self-hosted, linux, scope-ci]` — sdist/wheel, GitHub Release, tap bump (stable) |
 | Mac runner | `[self-hosted, macOS, scope-ci-mac]` — `macos/release.sh --notarize` via login keychain |
-| Tap | Updates formula/cask url + sha256 + version; pushes public `BeqaKs/homebrew-tap` (author/committer `91750923+BeqaKs@users.noreply.github.com`) |
+| Tap | **Stable only.** Updates formula/cask url + sha256 + version; pushes public `BeqaKs/homebrew-tap` (author/committer `91750923+BeqaKs@users.noreply.github.com`). Prereleases must not move the tap off the last stable. |
 
 Signing/notarization uses the Mac’s Developer ID identity and `notarytool` keychain profile (`scope-notary` by default, or repo variables `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE`). Cert/notary credentials stay in the login keychain and are never printed.
 
@@ -47,10 +50,10 @@ Tap push auth: prefer repo secret `HOMEBREW_TAP_TOKEN` (fine-grained PAT, Conten
 
 ```bash
 gh workflow run "Private Homebrew Release" --repo BeqaKs/Scope
-# next rc:
-gh workflow run "Private Homebrew Release" --repo BeqaKs/Scope -f force_version=1.0.0rc10
-# stable Latest release (public asset URLs):
-gh workflow run "Private Homebrew Release" --repo BeqaKs/Scope -f force_version=1.0.0
+# next rc (after 1.0.0 → 1.0.1rc1; does not bump the public tap):
+gh workflow run "Private Homebrew Release" --repo BeqaKs/Scope -f force_version=1.0.1rc1
+# stable Latest release (public asset URLs + tap bump):
+gh workflow run "Private Homebrew Release" --repo BeqaKs/Scope -f force_version=1.0.1
 ```
 
 ### Upgrade on the Mac

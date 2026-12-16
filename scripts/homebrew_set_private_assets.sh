@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Point packaging/homebrew formula + cask at private GitHub Release API assets.
-# Matches the rc2–rc4 tap shape (API asset URL + sha256 + version).
+# Accepts either the legacy API asset URL shape or public browser download URLs
+# (rewrites both to API asset URLs). Prefer homebrew_set_public_assets.sh for the
+# public BeqaKs/homebrew-tap; this path is for private-repo / token downloads.
 #
 # Usage:
 #   bash scripts/homebrew_set_private_assets.sh \
@@ -46,16 +48,25 @@ import sys
 sdist_url = f"https://api.github.com/repos/{repo}/releases/assets/{sdist_id}"
 zip_url = f"https://api.github.com/repos/{repo}/releases/assets/{zip_id}"
 
+# Match legacy API asset URLs or public browser download URLs (with optional
+# multiline headers: / header: preamble left intact for callers that need it).
+URL_PATTERNS = (
+    r'url "https://api\.github\.com/repos/[^"]+/releases/assets/\d+"',
+    r'url "https://github\.com/[^"]+/releases/download/[^"]+"',
+)
+
+
+def patch_url(text: str, new_url: str) -> str:
+    for pat in URL_PATTERNS:
+        text2, n = re.subn(pat, f'url "{new_url}"', text, count=1)
+        if n == 1:
+            return text2
+    raise SystemExit("could not patch formula/cask asset url")
+
+
 formula = Path(formula_path)
 ft = formula.read_text(encoding="utf-8")
-ft2, n = re.subn(
-    r'url "https://api\.github\.com/repos/[^"]+/releases/assets/\d+"',
-    f'url "{sdist_url}"',
-    ft,
-    count=1,
-)
-if n != 1:
-    raise SystemExit("could not patch formula asset url")
+ft2 = patch_url(ft, sdist_url)
 ft2, n = re.subn(
     r'(?m)^(\s*)version "[^"]+"',
     f'\\1version "{version}"',
@@ -72,10 +83,10 @@ ft2, n = re.subn(
 )
 if n != 1:
     raise SystemExit("could not patch formula sha256")
-# Refresh brew-v* mentions in comments.
+ft2 = re.sub(r"brew-v[0-9][\w.]*", f"brew-v{version}", ft2)
 ft2 = re.sub(
-    r"brew-v1\.0\.0rc\d+",
-    f"brew-v{version}",
+    r"scope_guard-[0-9][\w.]*\.tar\.gz",
+    f"scope_guard-{version}.tar.gz",
     ft2,
 )
 formula.write_text(ft2, encoding="utf-8")
@@ -98,24 +109,13 @@ ct2, n = re.subn(
 )
 if n != 1:
     raise SystemExit("could not patch cask sha256")
-ct2, n = re.subn(
-    r'url "https://api\.github\.com/repos/[^"]+/releases/assets/\d+"',
-    f'url "{zip_url}"',
-    ct2,
-    count=1,
-)
-if n != 1:
-    raise SystemExit("could not patch cask asset url")
+ct2 = patch_url(ct2, zip_url)
 ct2 = re.sub(
-    r"ScopeBar-1\.0\.0rc\d+\.zip",
+    r"ScopeBar-[0-9][\w.]*\.zip",
     f"ScopeBar-{version}.zip",
     ct2,
 )
-ct2 = re.sub(
-    r"brew-v1\.0\.0rc\d+",
-    f"brew-v{version}",
-    ct2,
-)
+ct2 = re.sub(r"brew-v[0-9][\w.]*", f"brew-v{version}", ct2)
 cask.write_text(ct2, encoding="utf-8")
 
 print(f"updated {formula_path}")
