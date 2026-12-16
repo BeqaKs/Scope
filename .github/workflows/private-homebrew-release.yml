@@ -5,7 +5,7 @@
 #   - After Test succeeds on push to main (skips docs-only via Test paths-ignore)
 #   - workflow_dispatch (manual)
 # Skips when the triggering Test head or workflow_run HEAD (github.sha) commit
-# message contains [brew-release] — brew bumps must never start another rc.
+# subject is exactly "chore: brew <version> [brew-release]" (bot bump only).
 #
 # Never publishes to PyPI/TestPyPI (those stay on release.yml + v* tags).
 # Tag prefix is brew-v* so release.yml does not run.
@@ -74,31 +74,21 @@ jobs:
           WORKFLOW_HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # [brew-release] bumps are pushed with GITHUB_TOKEN (no Test), but a
-          # concurrent workflow_run can still show that bump as github.sha while
+          # Bot bumps are pushed with GITHUB_TOKEN (no Test), but a concurrent
+          # workflow_run can still show that bump as github.sha while
           # workflow_run.head_sha is an older Test commit. Skip either way.
-          msg_has_brew_release() {
-            local sha="$1"
-            local msg
-            if ! git cat-file -e "${sha}^{commit}" 2>/dev/null; then
-              git fetch --depth=1 origin "$sha" 2>/dev/null \
-                || git fetch origin "$sha" 2>/dev/null \
-                || true
-            fi
-            msg="$(git log -1 --pretty=%B "$sha" 2>/dev/null || true)"
-            [[ "$msg" == *"[brew-release]"* ]]
-          }
-
-          if msg_has_brew_release "$SOURCE_SHA"; then
+          # Match subject only (scripts/is_brew_release_commit.sh) — never a
+          # body substring, so human merges that mention [brew-release] run.
+          if bash scripts/is_brew_release_commit.sh "$SOURCE_SHA"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Skipping: source ${SOURCE_SHA} is a [brew-release] follow-up."
+            echo "Skipping: source ${SOURCE_SHA} is a brew-release follow-up."
             exit 0
           fi
           if [[ "$EVENT_NAME" == "workflow_run" ]] \
             && [[ "$WORKFLOW_HEAD_SHA" != "$SOURCE_SHA" ]] \
-            && msg_has_brew_release "$WORKFLOW_HEAD_SHA"; then
+            && bash scripts/is_brew_release_commit.sh "$WORKFLOW_HEAD_SHA"; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "Skipping: workflow HEAD ${WORKFLOW_HEAD_SHA} is a [brew-release] follow-up (triggering Test was ${SOURCE_SHA})."
+            echo "Skipping: workflow HEAD ${WORKFLOW_HEAD_SHA} is a brew-release follow-up (triggering Test was ${SOURCE_SHA})."
             exit 0
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"

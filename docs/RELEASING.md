@@ -21,7 +21,7 @@ everyday-scenario case blocks the rc bump.
 | --- | --- |
 | Workflow | `Private Homebrew Release` (`.github/workflows/private-homebrew-release.yml`) |
 | Triggers | `workflow_run` after Test succeeds on `push`→`main`; `workflow_dispatch` |
-| Skip | Docs-only (Test `paths-ignore`); `[brew-release]` on the triggering Test head **or** on `workflow_run` HEAD (`github.sha`, often the prior brew bump) |
+| Skip | Docs-only (Test `paths-ignore`); subject exactly `chore: brew <version> [brew-release]` on the triggering Test head **or** on `workflow_run` HEAD (`github.sha`, often the prior brew bump) — body mentions do not skip |
 | Concurrency | Group `private-homebrew-release`, **no** cancel-in-progress (notarization must finish) |
 | Version | Auto `1.0.0rcN` from existing `brew-v1.0.0rc*` tags (`scripts/next_brew_version.sh`); optional `force_version` on dispatch |
 | Tag / release | `brew-v1.0.0rcN` **prerelease** on `BeqaKs/Scope` (not `v*`, so `release.yml` / PyPI never runs) |
