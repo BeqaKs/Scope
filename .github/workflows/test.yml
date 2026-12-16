@@ -2,9 +2,9 @@
 # Policy: docs/RELEASING.md § CI policy (D073 / D074 / D075 + public-launch hygiene).
 #
 # Rules:
-# - pull_request from a fork → GitHub-hosted ubuntu-latest (never self-hosted).
-# - pull_request from this repo → self-hosted Linux (scope-ci) while private /
-#   hosted minutes are unavailable; still never self-hosted Mac on PRs.
+# - pull_request from a fork → always GitHub-hosted ubuntu-latest (never self-hosted).
+# - Other Linux jobs → vars.SCOPE_LINUX_RUNNER (JSON list), default ["ubuntu-latest"].
+#   Switch back to lab: set SCOPE_LINUX_RUNNER to ["self-hosted","linux","scope-ci"].
 # - Self-hosted Mac (scope-ci-mac) → push to main or workflow_dispatch only.
 name: Test
 
@@ -44,8 +44,8 @@ concurrency:
 jobs:
   changes:
     name: path filter
-    # Fork PRs: ubuntu-latest. Same-repo PR / push / dispatch: self-hosted Linux.
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
+    # Fork PRs: ubuntu-latest. Otherwise: SCOPE_LINUX_RUNNER (default ubuntu-latest).
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || (vars.SCOPE_LINUX_RUNNER || '["ubuntu-latest"]')) }}
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.filter.outputs.heavy }}
@@ -68,23 +68,21 @@ jobs:
   ruff:
     name: ruff
     needs: changes
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || (vars.SCOPE_LINUX_RUNNER || '["ubuntu-latest"]')) }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Fresh Python venv (self-hosted)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      - name: Fresh Python venv
         run: |
           set -euo pipefail
           rm -rf .ci-venv
-          python3 -m venv .ci-venv
+          python -m venv .ci-venv
           echo "${GITHUB_WORKSPACE}/.ci-venv/bin" >> "${GITHUB_PATH}"
           echo "PIP_CACHE_DIR=${GITHUB_WORKSPACE}/.pip-cache" >> "${GITHUB_ENV}"
 
@@ -97,29 +95,27 @@ jobs:
         run: python -m ruff check src tests
 
       - name: Drop venv
-        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always()
         run: rm -rf .ci-venv
 
   pytest-linux:
     name: pytest (linux)
     needs: ruff
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || (vars.SCOPE_LINUX_RUNNER || '["ubuntu-latest"]')) }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Fresh Python venv (self-hosted)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      - name: Fresh Python venv
         run: |
           set -euo pipefail
           rm -rf .ci-venv
-          python3 -m venv .ci-venv
+          python -m venv .ci-venv
           echo "${GITHUB_WORKSPACE}/.ci-venv/bin" >> "${GITHUB_PATH}"
           echo "PIP_CACHE_DIR=${GITHUB_WORKSPACE}/.pip-cache" >> "${GITHUB_ENV}"
 
@@ -134,7 +130,7 @@ jobs:
         run: python -m pytest -q --tb=short
 
       - name: Drop venv
-        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always()
         run: rm -rf .ci-venv
 
   packaging:
@@ -144,23 +140,21 @@ jobs:
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
       needs.changes.outputs.heavy == 'true'
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || (vars.SCOPE_LINUX_RUNNER || '["ubuntu-latest"]')) }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Fresh Python venv (self-hosted)
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      - name: Fresh Python venv
         run: |
           set -euo pipefail
           rm -rf .ci-venv .ci-packaging-venv .ci-packaging-home
-          python3 -m venv .ci-venv
+          python -m venv .ci-venv
           echo "${GITHUB_WORKSPACE}/.ci-venv/bin" >> "${GITHUB_PATH}"
           echo "PIP_CACHE_DIR=${GITHUB_WORKSPACE}/.pip-cache" >> "${GITHUB_ENV}"
 
@@ -177,7 +171,7 @@ jobs:
       - name: Smoke-install wheel (fake HOME)
         run: |
           set -euo pipefail
-          python3 -m venv .ci-packaging-venv
+          python -m venv .ci-packaging-venv
           .ci-packaging-venv/bin/pip install --upgrade pip
           .ci-packaging-venv/bin/pip install dist/*.whl
           .ci-packaging-venv/bin/scope --help
