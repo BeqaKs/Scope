@@ -2,9 +2,9 @@
 # Policy: docs/RELEASING.md § CI policy (D073 / D074 / D075 + public-launch hygiene).
 #
 # Rules:
-# - pull_request from a fork → always GitHub-hosted ubuntu-latest (never self-hosted).
-# - Other Linux jobs → vars.SCOPE_LINUX_RUNNER (JSON list), default ["ubuntu-latest"].
-#   Switch back to lab: set SCOPE_LINUX_RUNNER to ["self-hosted","linux","scope-ci"].
+# - pull_request from a fork → GitHub-hosted ubuntu-latest (never self-hosted).
+# - pull_request from this repo → self-hosted Linux (scope-ci); still never
+#   self-hosted Mac on PRs.
 # - Self-hosted Mac (scope-ci-mac) → push to main or workflow_dispatch only.
 name: Test
 
@@ -44,8 +44,8 @@ concurrency:
 jobs:
   changes:
     name: path filter
-    # Fork PRs: ubuntu-latest. Otherwise: SCOPE_LINUX_RUNNER (default ubuntu-latest).
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || (vars.SCOPE_LINUX_RUNNER || '["ubuntu-latest"]')) }}
+    # Fork PRs: ubuntu-latest. Same-repo PR / push / dispatch: self-hosted Linux.
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
     timeout-minutes: 5
     outputs:
       heavy: ${{ steps.filter.outputs.heavy }}
@@ -68,7 +68,7 @@ jobs:
   ruff:
     name: ruff
     needs: changes
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || (vars.SCOPE_LINUX_RUNNER || '["ubuntu-latest"]')) }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -101,7 +101,7 @@ jobs:
   pytest-linux:
     name: pytest (linux)
     needs: ruff
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || (vars.SCOPE_LINUX_RUNNER || '["ubuntu-latest"]')) }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -140,7 +140,7 @@ jobs:
       github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' ||
       needs.changes.outputs.heavy == 'true'
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || (vars.SCOPE_LINUX_RUNNER || '["ubuntu-latest"]')) }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '["ubuntu-latest"]' || '["self-hosted","linux","scope-ci"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
