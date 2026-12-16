@@ -1,15 +1,21 @@
 # Homebrew release: build, Developer ID sign + notarize ScopeBar, publish
-# brew-v* GitHub Release assets, bump BeqaKs/homebrew-tap.
+# brew-v* GitHub Release assets. Stable cuts also bump BeqaKs/homebrew-tap.
 #
 # Triggers:
 #   - After Test succeeds on push to main (skips docs-only via Test paths-ignore)
 #   - workflow_dispatch (manual)
 # Skips when the triggering Test head or workflow_run HEAD (github.sha) commit
 # subject is exactly "chore: brew <version> [brew-release]" (bot bump only).
+# Auto (workflow_run) also skips when the push touched no release-worthy paths
+# (scripts/is_brew_release_worthy.sh) — CI/scripts/docs/tests-only merges
+# must not cut a release.
 #
 # Versions:
-#   - Auto / empty force_version → next 1.0.0rcN (prerelease + private API URLs)
+#   - Auto / empty force_version → next prerelease from brew-v* tags
+#     (after stable A.B.C → (A.B.C+1)rcN; never <= latest stable)
 #   - force_version=1.0.0 (stable X.Y.Z) → Latest release + public browser URLs
+#   - Prereleases publish GitHub --prerelease only; they do NOT bump the public tap
+#     and do not rewrite packaging mirrors / commit main. Stable cuts do all three.
 #
 # Never publishes to PyPI/TestPyPI (those stay on release.yml + v* tags).
 # Tag prefix is brew-v* so release.yml does not run.
@@ -29,9 +35,10 @@ on:
     inputs:
       force_version:
         description: >-
-          Optional explicit version. Stable X.Y.Z (e.g. 1.0.0) publishes a
-          Latest (non-prerelease) release with public asset URLs. Leave empty
-          to auto-increment the next 1.0.0rcN from existing brew-v* tags.
+          Optional explicit version. Stable X.Y.Z (e.g. 1.0.1) publishes a
+          Latest (non-prerelease) release with public asset URLs and bumps the
+          public tap. Leave empty to auto-increment the next prerelease
+          (after stable A.B.C → A.B.(C+1)rcN). Prereleases do not bump the tap.
         type: string
         required: false
         default: ""
@@ -100,9 +107,32 @@ jobs:
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
+      - name: Skip non-release-worthy path changes
+        id: paths
+        if: steps.skip.outputs.skip != 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_SHA: ${{ steps.src.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # Manual dispatch always proceeds. Auto cuts require a product path
+          # (scripts/is_brew_release_worthy.sh). packaging/**/*.md alone is not
+          # worthy — plain CI/docs/scripts merges after a stable must not cut.
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if bash scripts/is_brew_release_worthy.sh --from-commit "$SOURCE_SHA"; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "Release-worthy paths changed."
+            exit 0
+          fi
+          echo "skip=true" >> "$GITHUB_OUTPUT"
+          echo "Skipping: no release-worthy paths in ${SOURCE_SHA} (CI/scripts/docs/tests-only)."
+
       - name: Next brew version
         id: ver
-        if: steps.skip.outputs.skip != 'true'
+        if: steps.skip.outputs.skip != 'true' && steps.paths.outputs.skip != 'true'
         run: |
           set -euo pipefail
           FORCE="${{ github.event.inputs.force_version || '' }}"
@@ -349,22 +379,22 @@ jobs:
               --latest \
               _stage/*
           else
-            TITLE="${TAG} (private Homebrew)"
+            TITLE="${TAG} (prerelease)"
             NOTES="$(cat <<EOF
-          Private Homebrew beta **${VERSION}** for tap \`beqaks/tap\`.
+          Scope Guard prerelease **${VERSION}** (GitHub assets only).
 
-          Automated build from \`${SHA}\` (includes main at release time).
-          Developer ID–signed + notarized ScopeBar.
+          Automated build from \`${SHA}\`. Developer ID–signed + notarized ScopeBar.
 
-          Install / upgrade:
+          The public tap \`beqaks/tap\` tracks **stable** releases only and is
+          not updated for prereleases. Install stable with:
           \`\`\`bash
-          export HOMEBREW_GITHUB_API_TOKEN="\$(gh auth token)"
           brew update
-          brew upgrade beqaks/tap/scope-guard || brew reinstall beqaks/tap/scope-guard
-          brew upgrade --cask beqaks/tap/scope-bar || brew reinstall --cask beqaks/tap/scope-bar
+          brew install beqaks/tap/scope-guard
+          brew install --cask beqaks/tap/scope-bar
           \`\`\`
           EOF
           )"
+            # Never pass --latest: stray rc tags must not become Latest.
             gh release create "$TAG" \
               --repo "${{ github.repository }}" \
               --target "$SHA" \
@@ -374,46 +404,24 @@ jobs:
               _stage/*
           fi
 
-      - name: Resolve asset IDs + update formula/cask
+      - name: Update formula/cask (stable only)
         id: assets
+        if: needs.plan.outputs.stable == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STABLE: ${{ needs.plan.outputs.stable }}
         run: |
           set -euo pipefail
           VERSION="${{ needs.plan.outputs.version }}"
           TAG="${{ needs.plan.outputs.tag }}"
-          SDIST_ID="$(
-            gh api "repos/${{ github.repository }}/releases/tags/${TAG}" \
-              --jq ".assets[] | select(.name==\"scope_guard-${VERSION}.tar.gz\") | .id"
-          )"
-          ZIP_ID="$(
-            gh api "repos/${{ github.repository }}/releases/tags/${TAG}" \
-              --jq ".assets[] | select(.name==\"ScopeBar-${VERSION}.zip\") | .id"
-          )"
-          [[ -n "$SDIST_ID" && -n "$ZIP_ID" ]] || {
-            echo "error: missing asset ids (sdist=${SDIST_ID:-empty} zip=${ZIP_ID:-empty})" >&2
-            exit 1
-          }
           bash scripts/set_project_version.sh "$VERSION"
-          if [[ "$STABLE" == "true" ]]; then
-            bash scripts/homebrew_set_public_assets.sh \
-              "$VERSION" \
-              "$TAG" \
-              "${{ steps.stage.outputs.sdist_sha }}" \
-              "${{ steps.stage.outputs.zip_sha }}"
-          else
-            bash scripts/homebrew_set_private_assets.sh \
-              "$VERSION" \
-              "$SDIST_ID" "${{ steps.stage.outputs.sdist_sha }}" \
-              "$ZIP_ID" "${{ steps.stage.outputs.zip_sha }}"
-          fi
-          {
-            echo "sdist_id=${SDIST_ID}"
-            echo "zip_id=${ZIP_ID}"
-          } >> "$GITHUB_OUTPUT"
+          bash scripts/homebrew_set_public_assets.sh \
+            "$VERSION" \
+            "$TAG" \
+            "${{ steps.stage.outputs.sdist_sha }}" \
+            "${{ steps.stage.outputs.zip_sha }}"
 
-      - name: Bump Homebrew tap
+      - name: Bump Homebrew tap (stable only)
+        if: needs.plan.outputs.stable == 'true'
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           GIT_AUTHOR_NAME: Beqa
@@ -422,10 +430,10 @@ jobs:
           GIT_COMMITTER_EMAIL: 91750923+BeqaKs@users.noreply.github.com
         run: bash scripts/bump_private_tap.sh
 
-      - name: Commit version + packaging mirrors on main
+      - name: Commit version + packaging mirrors on main (stable only)
+        if: needs.plan.outputs.stable == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STABLE: ${{ needs.plan.outputs.stable }}
         run: |
           set -euo pipefail
           VERSION="${{ needs.plan.outputs.version }}"
@@ -435,18 +443,11 @@ jobs:
           git fetch origin main
           git checkout -B main origin/main
           bash scripts/set_project_version.sh "$VERSION"
-          if [[ "$STABLE" == "true" ]]; then
-            bash scripts/homebrew_set_public_assets.sh \
-              "$VERSION" \
-              "$TAG" \
-              "${{ steps.stage.outputs.sdist_sha }}" \
-              "${{ steps.stage.outputs.zip_sha }}"
-          else
-            bash scripts/homebrew_set_private_assets.sh \
-              "$VERSION" \
-              "${{ steps.assets.outputs.sdist_id }}" "${{ steps.stage.outputs.sdist_sha }}" \
-              "${{ steps.assets.outputs.zip_id }}" "${{ steps.stage.outputs.zip_sha }}"
-          fi
+          bash scripts/homebrew_set_public_assets.sh \
+            "$VERSION" \
+            "$TAG" \
+            "${{ steps.stage.outputs.sdist_sha }}" \
+            "${{ steps.stage.outputs.zip_sha }}"
           git add pyproject.toml \
             packaging/homebrew/Formula/scope-guard.rb \
             packaging/homebrew/Casks/scope-bar.rb
