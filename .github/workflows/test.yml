@@ -134,10 +134,15 @@ jobs:
 
       # Lab has ~5.6GiB RAM: never -n auto; hard cap -n 3; use -n 2 to avoid OOM.
       # macOS pytest stays single-process (unchanged below).
+      # Keep basetemp under runner.temp so /tmp pytest-of-* cannot fill the disk.
       - name: Run pytest
         env:
           SCOPE_PROBE: "0"
-        run: python -m pytest -q --tb=short -n 2
+          TMPDIR: ${{ runner.temp }}/pytest-tmp
+        run: |
+          set -euo pipefail
+          mkdir -p "${TMPDIR}"
+          python -m pytest -q --tb=short -n 2
 
       - name: Drop venv
         if: always()
