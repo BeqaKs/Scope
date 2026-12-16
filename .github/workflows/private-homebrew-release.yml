@@ -1,11 +1,15 @@
-# Private Homebrew prerelease: build, Developer ID sign + notarize ScopeBar,
-# publish brew-v* GitHub prerelease assets, bump BeqaKs/homebrew-tap.
+# Homebrew release: build, Developer ID sign + notarize ScopeBar, publish
+# brew-v* GitHub Release assets, bump BeqaKs/homebrew-tap.
 #
 # Triggers:
 #   - After Test succeeds on push to main (skips docs-only via Test paths-ignore)
 #   - workflow_dispatch (manual)
 # Skips when the triggering Test head or workflow_run HEAD (github.sha) commit
 # subject is exactly "chore: brew <version> [brew-release]" (bot bump only).
+#
+# Versions:
+#   - Auto / empty force_version → next 1.0.0rcN (prerelease + private API URLs)
+#   - force_version=1.0.0 (stable X.Y.Z) → Latest release + public browser URLs
 #
 # Never publishes to PyPI/TestPyPI (those stay on release.yml + v* tags).
 # Tag prefix is brew-v* so release.yml does not run.
@@ -25,8 +29,9 @@ on:
     inputs:
       force_version:
         description: >-
-          Optional explicit version (e.g. 1.0.0rc5). Leave empty to auto-increment
-          the next 1.0.0rcN from existing brew-v* tags.
+          Optional explicit version. Stable X.Y.Z (e.g. 1.0.0) publishes a
+          Latest (non-prerelease) release with public asset URLs. Leave empty
+          to auto-increment the next 1.0.0rcN from existing brew-v* tags.
         type: string
         required: false
         default: ""
@@ -51,6 +56,7 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
       tag: ${{ steps.ver.outputs.tag }}
       sha: ${{ steps.ver.outputs.sha }}
+      stable: ${{ steps.ver.outputs.stable }}
     steps:
       - name: Resolve source SHA
         id: src
@@ -105,6 +111,12 @@ jobs:
           else
             VERSION="$(bash scripts/next_brew_version.sh)"
           fi
+          # Stable = exact X.Y.Z (no rc/a/b). Prerelease otherwise.
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            STABLE=true
+          else
+            STABLE=false
+          fi
           TAG="brew-v${VERSION}"
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
             echo "error: tag ${TAG} already exists locally" >&2
@@ -118,8 +130,9 @@ jobs:
             echo "version=${VERSION}"
             echo "tag=${TAG}"
             echo "sha=${{ steps.src.outputs.sha }}"
+            echo "stable=${STABLE}"
           } >> "$GITHUB_OUTPUT"
-          echo "Will release ${TAG} from ${{ steps.src.outputs.sha }}"
+          echo "Will release ${TAG} (stable=${STABLE}) from ${{ steps.src.outputs.sha }}"
 
   build-python:
     name: build sdist/wheel
@@ -301,20 +314,47 @@ jobs:
           echo "sdist sha256=${SDIST_SHA}"
           echo "zip sha256=${ZIP_SHA}"
 
-      - name: Create prerelease + upload assets
+      - name: Create release + upload assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STABLE: ${{ needs.plan.outputs.stable }}
         run: |
           set -euo pipefail
           VERSION="${{ needs.plan.outputs.version }}"
           TAG="${{ needs.plan.outputs.tag }}"
           SHA="${{ needs.plan.outputs.sha }}"
-          NOTES="$(cat <<EOF
+          if [[ "$STABLE" == "true" ]]; then
+            TITLE="${VERSION}"
+            NOTES="$(cat <<EOF
+          Scope Guard **${VERSION}** for tap \`beqaks/tap\`.
+
+          Automated build from \`${SHA}\`. Developer ID–signed + notarized ScopeBar.
+
+          Install / upgrade (no token):
+          \`\`\`bash
+          brew update
+          brew install beqaks/tap/scope-guard
+          brew install --cask beqaks/tap/scope-bar
+          # or upgrade:
+          brew upgrade beqaks/tap/scope-guard || brew reinstall beqaks/tap/scope-guard
+          brew upgrade --cask beqaks/tap/scope-bar || brew reinstall --cask beqaks/tap/scope-bar
+          \`\`\`
+          EOF
+          )"
+            gh release create "$TAG" \
+              --repo "${{ github.repository }}" \
+              --target "$SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --latest \
+              _stage/*
+          else
+            TITLE="${TAG} (private Homebrew)"
+            NOTES="$(cat <<EOF
           Private Homebrew beta **${VERSION}** for tap \`beqaks/tap\`.
 
           Automated build from \`${SHA}\` (includes main at release time).
-          Developer ID–signed + notarized ScopeBar. Repo and tap stay private.
-          No PyPI / public tap / public launch.
+          Developer ID–signed + notarized ScopeBar.
 
           Install / upgrade:
           \`\`\`bash
@@ -325,18 +365,20 @@ jobs:
           \`\`\`
           EOF
           )"
-          gh release create "$TAG" \
-            --repo "${{ github.repository }}" \
-            --target "$SHA" \
-            --title "${TAG} (private Homebrew)" \
-            --notes "$NOTES" \
-            --prerelease \
-            _stage/*
+            gh release create "$TAG" \
+              --repo "${{ github.repository }}" \
+              --target "$SHA" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --prerelease \
+              _stage/*
+          fi
 
       - name: Resolve asset IDs + update formula/cask
         id: assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STABLE: ${{ needs.plan.outputs.stable }}
         run: |
           set -euo pipefail
           VERSION="${{ needs.plan.outputs.version }}"
@@ -354,16 +396,24 @@ jobs:
             exit 1
           }
           bash scripts/set_project_version.sh "$VERSION"
-          bash scripts/homebrew_set_private_assets.sh \
-            "$VERSION" \
-            "$SDIST_ID" "${{ steps.stage.outputs.sdist_sha }}" \
-            "$ZIP_ID" "${{ steps.stage.outputs.zip_sha }}"
+          if [[ "$STABLE" == "true" ]]; then
+            bash scripts/homebrew_set_public_assets.sh \
+              "$VERSION" \
+              "$TAG" \
+              "${{ steps.stage.outputs.sdist_sha }}" \
+              "${{ steps.stage.outputs.zip_sha }}"
+          else
+            bash scripts/homebrew_set_private_assets.sh \
+              "$VERSION" \
+              "$SDIST_ID" "${{ steps.stage.outputs.sdist_sha }}" \
+              "$ZIP_ID" "${{ steps.stage.outputs.zip_sha }}"
+          fi
           {
             echo "sdist_id=${SDIST_ID}"
             echo "zip_id=${ZIP_ID}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Bump private Homebrew tap
+      - name: Bump Homebrew tap
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           GIT_AUTHOR_NAME: Beqa
@@ -375,18 +425,28 @@ jobs:
       - name: Commit version + packaging mirrors on main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STABLE: ${{ needs.plan.outputs.stable }}
         run: |
           set -euo pipefail
           VERSION="${{ needs.plan.outputs.version }}"
+          TAG="${{ needs.plan.outputs.tag }}"
           git config user.name "Beqa"
           git config user.email "91750923+BeqaKs@users.noreply.github.com"
           git fetch origin main
           git checkout -B main origin/main
           bash scripts/set_project_version.sh "$VERSION"
-          bash scripts/homebrew_set_private_assets.sh \
-            "$VERSION" \
-            "${{ steps.assets.outputs.sdist_id }}" "${{ steps.stage.outputs.sdist_sha }}" \
-            "${{ steps.assets.outputs.zip_id }}" "${{ steps.stage.outputs.zip_sha }}"
+          if [[ "$STABLE" == "true" ]]; then
+            bash scripts/homebrew_set_public_assets.sh \
+              "$VERSION" \
+              "$TAG" \
+              "${{ steps.stage.outputs.sdist_sha }}" \
+              "${{ steps.stage.outputs.zip_sha }}"
+          else
+            bash scripts/homebrew_set_private_assets.sh \
+              "$VERSION" \
+              "${{ steps.assets.outputs.sdist_id }}" "${{ steps.stage.outputs.sdist_sha }}" \
+              "${{ steps.assets.outputs.zip_id }}" "${{ steps.stage.outputs.zip_sha }}"
+          fi
           git add pyproject.toml \
             packaging/homebrew/Formula/scope-guard.rb \
             packaging/homebrew/Casks/scope-bar.rb

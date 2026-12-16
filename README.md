@@ -36,11 +36,9 @@ unsupervised. Evaluation, config, and activity stay on your Mac under
 
 ## Get started
 
-macOS with Homebrew. The private tap ships Scope today; release assets may
-still need a GitHub token with access to this repo:
+macOS with Homebrew (no GitHub token):
 
 ```bash
-export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"
 brew install beqaks/tap/scope-guard
 brew install --cask beqaks/tap/scope-bar
 scope init
@@ -97,14 +95,16 @@ Agents keep working inside the boundary. Scope never claims “enforced” until
 
 | Agent | Status |
 | --- | --- |
-| **Cursor** | Live-verified (Agent CLI / hooked tools) |
+| **Cursor** | Live-verified (Agent CLI / hooked tools); unsaved IDE buffers that never become a hooked tool call are not guarded |
 | **Claude Code** | Live-verified |
 | **Codex** | Live-verified (trust the Scope hook once) |
 | **GitHub Copilot** | Live-verified (CLI) |
-| Devin Local | Experimental adapter |
-| Cline | Experimental adapter |
-| Gemini CLI | Experimental adapter |
-| Kiro | Experimental adapter |
+| Gemini CLI | Experimental |
+| Antigravity CLI | Experimental |
+| Cline | Unverified (adapter ships; not live-checked) |
+| Kiro | Unverified |
+| Devin Local | Unverified |
+| Windsurf | Unverified / no official hooks path |
 
 Full matrix, wire formats, and known gaps: [`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md).
 
@@ -173,11 +173,11 @@ restart agents to finish clearing hooks. More: [`docs/FAQ.md`](docs/FAQ.md).
 
 ## Questions
 
-Wondering whether Scope phones home, uploads chats, or is on Homebrew core /
-PyPI yet? The [FAQ](docs/FAQ.md) has short answers. Scope is local-first under
-`~/.scope`. It is **not** on Homebrew core or PyPI yet — install from
-`beqaks/tap` (or git / the install script) as above. The unrelated PyPI
-package named `scope` is not this project.
+Wondering whether Scope phones home, uploads chats, or is on Homebrew core?
+The [FAQ](docs/FAQ.md) has short answers. Scope is local-first under
+`~/.scope`. Install from `beqaks/tap` (or git / the install script) as above.
+It is **not** on Homebrew core. The unrelated PyPI package named `scope` is
+not this project — ours is **`scope-guard`** when published.
 
 ## Documentation
 

@@ -49,10 +49,7 @@ scope update                 # Homebrew upgrades when installed via the tap
 scope update --check         # show installed vs available; change nothing
 ```
 
-While tap release assets are private, keep `HOMEBREW_GITHUB_API_TOKEN` set (or
-stay logged into `gh`) so brew can download updates. `scope update` can reuse
-`gh auth token` for the brew subprocess when the env var is unset — the token is
-never printed.
+Stable tap installs use public Release download URLs — no GitHub token.
 
 ### How do I change the policy preset?
 
@@ -100,17 +97,17 @@ scope repair
 scope doctor
 ```
 
-Still stuck? See [`BETA.md`](BETA.md) for private-tap beta notes, or open an
-issue with `scope --version` and the doctor output (redact paths you care about).
+Still stuck? Open an issue with `scope --version` and the doctor output
+(redact paths you care about).
 
 ## Packaging status
 
 | Channel | Status |
 | --- | --- |
-| GitHub repo `BeqaKs/Scope` | Public source |
-| Homebrew tap `beqaks/tap` | Available; release assets may still need a GitHub token |
+| GitHub repo `BeqaKs/Scope` | Public |
+| Homebrew tap `beqaks/tap` | Public install (`brew install beqaks/tap/...`; no token) |
 | Homebrew core | Not submitted |
-| PyPI `scope-guard` | Not published for general install yet |
+| PyPI `scope-guard` | Via Trusted Publishing on `v*` tags (`release.yml`) |
 
 The unrelated PyPI project [`scope`](https://pypi.org/project/scope/) is a
 metrics package — not Scope Guard.

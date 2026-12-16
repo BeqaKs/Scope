@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- **Stable Homebrew cuts:** `force_version=1.0.0` (exact `X.Y.Z`) publishes a
+  Latest (non-prerelease) `brew-v*` release with public browser download URLs
+  (`scripts/homebrew_set_public_assets.sh`); rc stays prerelease + API assets.
 - **Antigravity CLI adapter:** detect `agy` / `~/.gemini/antigravity-cli`,
   install fail-closed PreToolUse into `~/.gemini/config/hooks.json` (named
   `scope-guard`), setup/rollback/uninstall, doctor + ScopeBar agent list,
@@ -11,16 +14,19 @@
 - **Unprotected-agent warning:** known plugin-only / no-hook CLIs (OpenCode,
   OpenClaw, Amp, …) that Scope finds on disk or PATH are reported in the
   wizard and `scope doctor` as "found, NOT protected (no Scope hook support)".
-- **Automatic private Homebrew releases:** merges to `main` (after Test) and
-  `workflow_dispatch` build/sign/notarize, publish `brew-v1.0.0rcN` prereleases,
+- **Automatic Homebrew releases:** merges to `main` (after Test) and
+  `workflow_dispatch` build/sign/notarize, publish `brew-v*` releases,
   and bump `beqaks/tap` (`docs/RELEASING.md`).
 
 ### Docs
+- **Public install:** README / INSTALL / FAQ drop private-tap token steps;
+  `brew install beqaks/tap/...` with honest agent caveats (Cursor unsaved
+  buffers; Gemini/Antigravity experimental; Cline/Kiro/Devin/Windsurf
+  unverified).
 - **README (rea-style landing):** centered hero with icon, bold tagline,
   flat-square badges, ScopeBar shot + caption, then What / Get started /
   How it works / agents / blocks / presets / Also in the box / Questions /
-  Documentation — accurate to the private `beqaks/tap` install (no public
-  launch, PyPI, or Homebrew-core claims). Author line remains **Beqa** only.
+  Documentation. Author line remains **Beqa** only.
 - **README screenshots rebuilt:** `scope-activity-blocked.png` and
   `scope-init-wizard.png` are rendered from scratch via Rich SVG → PNG
   (`scripts/export_readme_screenshots.py`): real adapter denies seeded in a

@@ -5,9 +5,9 @@
 Please report security issues **privately** — do not open a public GitHub issue
 for unfixed critical bypasses.
 
-1. **Preferred:** [GitHub private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-   on this repository (Security → Advisories → Report a vulnerability), once
-   enabled for the repo.
+1. **Preferred:** [GitHub private vulnerability reporting](https://github.com/BeqaKs/Scope/security/advisories/new)
+   on this repository (Security → Advisories → Report a vulnerability). Private
+   vulnerability reporting is enabled.
 2. **Email (if needed):** [hello@taxone.ge](mailto:hello@taxone.ge)
 
 Include:
@@ -51,9 +51,11 @@ Complementary docs:
 | Copilot provider hook timeout | **Fail-open** at the Copilot layer; Scope deny-first timeout still applies when it answers first (doctor advisory) |
 
 **Verified** hook integrations: Cursor Agent CLI, Claude Code, Codex (when
-trusted), Copilot CLI. **Experimental / untested** adapters (Gemini CLI, Cline,
-Kiro, Devin Local) ship but are not live-verified — see
-[`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md).
+trusted), Copilot CLI. **Experimental:** Gemini CLI, Antigravity CLI.
+**Unverified** adapters (Cline, Kiro, Devin Local; Windsurf has no official
+hooks path) ship or are listed but are not live-verified — see
+[`docs/AGENTS_SUPPORT.md`](docs/AGENTS_SUPPORT.md). Cursor unsaved IDE buffers
+that never become a hooked tool call remain unguarded.
 
 ## Explicitly out of scope
 
@@ -89,7 +91,8 @@ silently skipped.
 
 | Version | Support |
 | --- | --- |
-| `1.0.0rc4` (main) | Active — private beta / pre-release |
+| `1.0.0` | Active — current stable |
+| `1.0.0rcN` | Best-effort (superseded by stable) |
 | Older local builds | Best-effort |
 
 ## Hardening notes for contributors

@@ -3,7 +3,7 @@
 **Product / dist name:** Scope Guard (`scope-guard` on Homebrew; PyPI name reserved for later).  
 **CLI command:** always **`scope`**.
 
-[`scope` on PyPI](https://pypi.org/project/scope/) is an unrelated metrics package — we use **`scope-guard`** when published. Scope Guard is **not** on PyPI or Homebrew core yet.
+[`scope` on PyPI](https://pypi.org/project/scope/) is an unrelated metrics package — we use **`scope-guard`**. Scope Guard is **not** on Homebrew core.
 
 Friendly overview: [`../README.md`](../README.md) · FAQ: [`FAQ.md`](./FAQ.md).
 
@@ -11,25 +11,22 @@ Friendly overview: [`../README.md`](../README.md) · FAQ: [`FAQ.md`](./FAQ.md).
 
 | Stage | Version (PEP 440) | Git tag example | Publishes to |
 | --- | --- | --- | --- |
-| Pre-release / test | `1.0.0rcN` | `brew-v1.0.0rcN` (private Homebrew) or `v1.0.0rcN` (TestPyPI) | Private tap / TestPyPI |
-| First public release | `1.0.0` | `v1.0.0` | PyPI + public Homebrew tap |
-
-Current tree version: **`1.0.0rc5`**. Agents must **not** create tags or GitHub Releases — Beqa cuts them when ready.
+| Pre-release / test | `1.0.0rcN` | `brew-v1.0.0rcN` or `v1.0.0rcN` (TestPyPI) | Tap prerelease / TestPyPI |
+| Stable | `1.0.0` | `brew-v1.0.0` (Homebrew) + `v1.0.0` (PyPI) | Public tap + PyPI |
 
 Full release runbook: [`RELEASING.md`](./RELEASING.md) (`bash scripts/release.sh --dry-run`).
 
 ## Works today
 
-The **Scope repo is public**; the **Homebrew tap** (`BeqaKs/homebrew-tap`) and its release assets may still be private. Prefer:
-
 ```bash
-export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"   # private tap / assets
 brew install beqaks/tap/scope-guard
 brew install --cask beqaks/tap/scope-bar
 scope init
 ```
 
-The cask depends on formula `scope-guard`, so `brew install --cask beqaks/tap/scope-bar` alone also pulls the CLI. Packaging sources: [`packaging/homebrew/`](../packaging/homebrew/).
+No GitHub token. The cask depends on formula `scope-guard`, so
+`brew install --cask beqaks/tap/scope-bar` alone also pulls the CLI. Packaging
+sources: [`packaging/homebrew/`](../packaging/homebrew/).
 
 Curl one-liner (cask → formula → pipx → uv):
 
@@ -81,12 +78,9 @@ scope update --check         # show installed vs available; change nothing
 | **pip / venv** | Prints the one-line `pip install -U …` command; refreshes hooks |
 | **Editable checkout** | Prints `git pull` + `pip install -e ".[dev]"`; refreshes hooks |
 
-Formula/cask currently point at private GitHub Release API asset URLs, so brew
-needs `HOMEBREW_GITHUB_API_TOKEN` (repo scope) — that is the default install
-path today (see README). If unset, `scope update` fills it for the brew
-subprocess from `gh auth token` when `gh` is logged in — the token is never
-printed. When Beqa switches the tap to public browser URLs, the token step goes
-away.
+Stable formula/cask URLs are public GitHub Release browser downloads — no
+`HOMEBREW_GITHUB_API_TOKEN`. `scope update` upgrades via brew when you
+installed from the tap.
 
 `scope update` never rewrites user rules files (`~/.scope/rules.toml` when present).
 
@@ -98,11 +92,11 @@ away.
 | `packaging/homebrew/Casks/scope-bar.rb` | Notarized ScopeBar cask (`depends_on` the formula) |
 | `Formula/scope-guard.rb` | Legacy stub pointer (prefer `packaging/homebrew/`) |
 | `scripts/homebrew_update_formula.sh` | Fill `url` / `sha256` from an **existing** tag tarball |
+| `scripts/homebrew_set_public_assets.sh` | Point formula/cask at public Release download URLs |
 | `packaging/homebrew/test-local.sh` | Throwaway local tap smoke (no publish) |
 
-- Tap repo: **`BeqaKs/homebrew-tap`** (private for now; public at launch)
+- Tap repo: **`BeqaKs/homebrew-tap`** (`beqaks/tap`)
 - Install line: **`brew install --cask beqaks/tap/scope-bar`**
-- Agents prepare packaging here; **do not push to the tap** until Beqa does.
 
 ## PyPI Trusted Publishing (OIDC)
 
@@ -137,6 +131,7 @@ Do **not** automate these from agents:
 3. On **PyPI** → same pending publisher, Environment name: `pypi`.
 4. In GitHub repo **Settings → Environments**, create environments **`testpypi`** and **`pypi`**. For **`pypi`**, require manual approval on each run.
 5. First successful tag workflow creates the project automatically via the pending publisher.
-6. First public release: bump to `1.0.0`, tag `v1.0.0` (no `rc`) → PyPI. Make `homebrew-tap` public at launch.
+6. Stable release: brew cut `force_version=1.0.0`, then tag `v1.0.0` (no `rc`) → PyPI.
 
-Until A/B land, use **pipx/uv from git** or `scripts/install.sh` (falls back automatically).
+Until trusted publishers land, use **Homebrew** or **pipx/uv from git** /
+`scripts/install.sh`.
