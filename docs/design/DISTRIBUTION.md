@@ -1,8 +1,8 @@
 # Distribution & bundling (plan)
 
-**Status:** plan approved (Beqa). D047–D049 shipping; Homebrew packaging lives in `packaging/homebrew/` (local tap smoke only — **no public tap push**).  
+**Status:** plan approved (Beqa). D047–D049 shipping; Homebrew packaging lives in `packaging/homebrew/`; the public tap is `BeqaKs/homebrew-tap`.  
 **Goal:** non-technical users get a working CLI + ScopeBar with the fewest commands.  
-**Current baseline:** PyPI name `scope-guard`, CLI `scope`, packaging under `packaging/homebrew/`, notarized `ScopeBar` via `macos/release.sh`, PyPI Trusted Publishing on tag (`release.yml`), tap `BeqaKs/homebrew-tap` (private until launch).
+**Current baseline:** PyPI name `scope-guard`, CLI `scope`, packaging under `packaging/homebrew/`, notarized `ScopeBar` via `macos/release.sh`, PyPI Trusted Publishing on tag (`release.yml`), tap `BeqaKs/homebrew-tap` (public).
 
 ---
 

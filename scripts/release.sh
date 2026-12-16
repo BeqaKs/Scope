@@ -306,7 +306,7 @@ cat <<EOF
      bash macos/release.sh --notarize
    then re-attach the stapled zip and update cask sha256.
 6. Copy packaging/homebrew/Formula + Casks into BeqaKs/homebrew-tap and push
-   that private tap (make public at launch).
+   that public tap (automated via private-homebrew-release.yml).
 7. Tag push ${TAG} triggers .github/workflows/release.yml → TestPyPI (rc) or PyPI.
 8. Smoke: brew install --cask beqaks/tap/scope-bar && scope init && scope doctor
 

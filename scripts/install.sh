@@ -39,7 +39,7 @@ install_brew_formula() {
   if brew install "${TAP}/${FORMULA}"; then
     return 0
   fi
-  # Tap may be private / empty until launch — not fatal.
+  # Tap unavailable (offline / brew broken) — not fatal; try pipx/uv.
   echo "Homebrew tap unavailable; trying pipx/uv…"
   return 1
 }

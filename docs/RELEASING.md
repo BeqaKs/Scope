@@ -28,7 +28,7 @@ everyday-scenario case blocks the bump.
 | Assets | `scope_guard-*.tar.gz`, `scope_guard-*-py3-none-any.whl`, `ScopeBar-*.zip`, `ScopeBar-*.dmg` |
 | Linux runner | `[self-hosted, linux, scope-ci]` — sdist/wheel, GitHub Release, tap bump |
 | Mac runner | `[self-hosted, macOS, scope-ci-mac]` — `macos/release.sh --notarize` via login keychain |
-| Tap | Updates formula/cask url + sha256 + version; pushes `BeqaKs/homebrew-tap` |
+| Tap | Updates formula/cask url + sha256 + version; pushes public `BeqaKs/homebrew-tap` (author/committer `91750923+BeqaKs@users.noreply.github.com`) |
 
 Signing/notarization uses the Mac’s Developer ID identity and `notarytool` keychain profile (`scope-notary` by default, or repo variables `SCOPE_SIGN_IDENTITY` / `SCOPE_NOTARY_PROFILE`). Cert/notary credentials stay in the login keychain and are never printed.
 
