@@ -70,6 +70,10 @@ cp "$CASK" "$WORK/tap/Casks/scope-bar.rb"
 cd "$WORK/tap"
 git config user.name "$AUTHOR_NAME"
 git config user.email "$AUTHOR_EMAIL"
+export GIT_AUTHOR_NAME="$AUTHOR_NAME"
+export GIT_AUTHOR_EMAIL="$AUTHOR_EMAIL"
+export GIT_COMMITTER_NAME="$AUTHOR_NAME"
+export GIT_COMMITTER_EMAIL="$AUTHOR_EMAIL"
 
 if git diff --quiet -- Formula/scope-guard.rb Casks/scope-bar.rb; then
   echo "tap already at scope-guard/scope-bar ${VERSION}; nothing to commit"
@@ -78,5 +82,12 @@ fi
 
 git add Formula/scope-guard.rb Casks/scope-bar.rb
 git commit -m "scope-guard/scope-bar: ${VERSION}"
+# Guard against a misconfigured runner identity leaking into history.
+ae="$(git log -1 --format='%ae')"
+ce="$(git log -1 --format='%ce')"
+if [[ "$ae" != "$AUTHOR_EMAIL" || "$ce" != "$AUTHOR_EMAIL" ]]; then
+  echo "error: tap commit email was ${ae}/${ce}, expected ${AUTHOR_EMAIL}" >&2
+  exit 1
+fi
 git push origin HEAD:main
 echo "Pushed ${TAP_REPO} → scope-guard/scope-bar ${VERSION}"

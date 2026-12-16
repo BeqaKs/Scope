@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Restore Beqa's private local tap install after throwaway smoke.
+# Restore the beqaks/tap install after throwaway smoke.
 # Intended to be invoked as a single script path so agent PreToolUse
 # scanners see one workspace path (not /opt/homebrew or /Applications).
 set -euo pipefail

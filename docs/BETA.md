@@ -1,8 +1,9 @@
-# Scope private beta (friends)
+# Scope beta (friends)
 
-Short guide for trying Scope while the repo and Homebrew tap are still private.
-Facts here match the rest of this repo — see also [`INSTALL.md`](INSTALL.md),
-[`RULES.md`](RULES.md), and [`AGENTS_SUPPORT.md`](AGENTS_SUPPORT.md).
+Short guide for trying Scope. The GitHub repo and Homebrew tap are **public** —
+no GitHub token or collaborator access is required to install. Facts here match
+the rest of this repo — see also [`INSTALL.md`](INSTALL.md), [`RULES.md`](RULES.md),
+and [`AGENTS_SUPPORT.md`](AGENTS_SUPPORT.md).
 
 ## What Scope is
 
@@ -19,18 +20,10 @@ looking through a scope. CLI command: **`scope`**. Package: **`scope-guard`**.
 
 - **macOS 13+** (Ventura) — ScopeBar’s cask declares `depends_on macos: :ventura`
 - **Homebrew**
-- **GitHub CLI (`gh`)** logged in — needed for the private tap / release assets
 
-## Install (repo still private)
-
-1. Ask Beqa to add you as a collaborator on **`BeqaKs/Scope`** and
-   **`BeqaKs/homebrew-tap`**.
-2. Log in with `gh` if you have not already (`gh auth login`).
-3. Install:
+## Install
 
 ```bash
-export HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)"
-brew tap beqaks/tap
 brew install --cask beqaks/tap/scope-bar
 scope init
 scope doctor
@@ -40,9 +33,7 @@ The cask pulls formula `scope-guard` (the CLI), then installs ScopeBar.app.
 
 CLI-only alternative: `brew install beqaks/tap/scope-guard`.
 
-Once the repos are public, the token / collaborator steps go away and you can
-use a plain `brew install --cask beqaks/tap/scope-bar` (see
-[`INSTALL.md`](INSTALL.md)).
+Details: [`INSTALL.md`](INSTALL.md).
 
 ## First run
 
@@ -72,13 +63,13 @@ runs doctor. Use `scope init -y` for non-interactive.
 Custom rules live in `~/.scope/rules.toml` (and optional repo `.scope.toml`).
 Details: [`RULES.md`](RULES.md).
 
-Keep `HOMEBREW_GITHUB_API_TOKEN` set (or stay logged into `gh`) while the tap
-assets are private — `scope update` can reuse `gh auth token` for brew when the
-env var is unset.
+Stable Homebrew installs use public Release download URLs (no token). Prerelease
+`rc` cuts may still use private API asset URLs — those smokers need
+`HOMEBREW_GITHUB_API_TOKEN` or a logged-in `gh`.
 
 ## Feedback & bugs
 
-Useful signal while this is a private beta:
+Useful signal while this is a beta:
 
 - Did init / doctor / ScopeBar make sense on first try?
 - Did a hook block something it should not — or miss something it should catch?
