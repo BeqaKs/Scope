@@ -106,15 +106,28 @@ def test_rebuild_runtime_flag_forces_rebuild(
     assert after.get("source_hash") == before.get("source_hash")
 
 
+def test_compute_source_hash_tracks_package_py(tmp_path: Path) -> None:
+    """D032: adding a package .py changes the content hash (isolated tree)."""
+    from scope.adapters.cursor.runtime import compute_source_hash
+
+    project = tmp_path / "proj"
+    pkg = project / "src" / "scope"
+    pkg.mkdir(parents=True)
+    (project / "pyproject.toml").write_text(
+        '[project]\nname = "t"\nversion = "0"\n',
+        encoding="utf-8",
+    )
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    before = compute_source_hash(project)
+    (pkg / "extra_mod.py").write_text("x = 1\n", encoding="utf-8")
+    assert compute_source_hash(project) != before
+
+
 def test_changing_package_source_triggers_rebuild(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D032: editing any package .py must invalidate the runtime stamp."""
-    from scope.adapters.cursor.runtime import (
-        _project_root_for_install,
-        compute_source_hash,
-        ensure_runtime,
-    )
+    """D032: a changed source hash invalidates the runtime stamp (xdist-safe)."""
+    from scope.adapters.cursor.runtime import ensure_runtime
     from scope.core.labels import CoverageLabel
     from scope.verification.doctor import run_doctor
 
@@ -128,28 +141,24 @@ def test_changing_package_source_triggers_rebuild(
     paths = scope_paths()
     before = read_runtime_stamp(paths)
     assert before is not None
-    project = _project_root_for_install()
-    hash_before = compute_source_hash(project)
-    assert before.get("source_hash") == hash_before
 
     sentinel = runtime_dir(paths) / "SENTINEL"
     sentinel.write_text("stale-runtime", encoding="utf-8")
-    probe = project / "src" / "scope" / "_stamp_probe_d032.py"
-    try:
-        probe.write_text("# D032 stamp probe — temporary\n", encoding="utf-8")
-        assert compute_source_hash(project) != hash_before
 
-        # Doctor should flag stale before rebuild.
-        checks = {c.name: c for c in run_doctor(paths)}
-        assert checks["runtime_source"].label == CoverageLabel.FAILED
-        assert "stale" in checks["runtime_source"].detail.lower()
+    # Do not mutate the live checkout — that races under pytest-xdist.
+    fake_hash = "a" * 64
+    assert before.get("source_hash") != fake_hash
+    monkeypatch.setattr(
+        "scope.adapters.cursor.runtime.compute_source_hash",
+        lambda _project: fake_hash,
+    )
 
-        ensure_runtime(paths, rebuild=False)
-        after = read_runtime_stamp(paths)
-        assert after is not None
-        assert after.get("source_hash") != hash_before
-        assert after.get("source_hash") == compute_source_hash(project)
-        assert not sentinel.exists()
-    finally:
-        if probe.is_file():
-            probe.unlink()
+    checks = {c.name: c for c in run_doctor(paths)}
+    assert checks["runtime_source"].label == CoverageLabel.FAILED
+    assert "stale" in checks["runtime_source"].detail.lower()
+
+    ensure_runtime(paths, rebuild=False)
+    after = read_runtime_stamp(paths)
+    assert after is not None
+    assert after.get("source_hash") == fake_hash
+    assert not sentinel.exists()

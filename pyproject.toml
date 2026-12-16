@@ -30,7 +30,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Textual stays optional for lean core installs; include in `dev` so watch tests run.
-dev = ["pytest>=8.0", "textual>=0.70", "ruff>=0.8"]
+dev = ["pytest>=8.0", "pytest-xdist>=3.5", "textual>=0.70", "ruff>=0.8"]
 watch = ["textual>=0.70"]
 
 [project.urls]

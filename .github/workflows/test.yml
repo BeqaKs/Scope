@@ -84,7 +84,11 @@ jobs:
           rm -rf .ci-venv
           python -m venv .ci-venv
           echo "${GITHUB_WORKSPACE}/.ci-venv/bin" >> "${GITHUB_PATH}"
-          echo "PIP_CACHE_DIR=${GITHUB_WORKSPACE}/.pip-cache" >> "${GITHUB_ENV}"
+          # Outside the workspace: checkout's git clean would wipe .pip-cache.
+          # Fresh venv still isolates the install; only wheels are reused.
+          CACHE_ROOT="${RUNNER_TOOL_CACHE:-${RUNNER_TEMP}/tool-cache}/scope-pip"
+          mkdir -p "${CACHE_ROOT}"
+          echo "PIP_CACHE_DIR=${CACHE_ROOT}" >> "${GITHUB_ENV}"
 
       - name: Install package (dev extras)
         run: |
@@ -117,17 +121,22 @@ jobs:
           rm -rf .ci-venv
           python -m venv .ci-venv
           echo "${GITHUB_WORKSPACE}/.ci-venv/bin" >> "${GITHUB_PATH}"
-          echo "PIP_CACHE_DIR=${GITHUB_WORKSPACE}/.pip-cache" >> "${GITHUB_ENV}"
+          # Outside the workspace: checkout's git clean would wipe .pip-cache.
+          # Fresh venv still isolates the install; only wheels are reused.
+          CACHE_ROOT="${RUNNER_TOOL_CACHE:-${RUNNER_TEMP}/tool-cache}/scope-pip"
+          mkdir -p "${CACHE_ROOT}"
+          echo "PIP_CACHE_DIR=${CACHE_ROOT}" >> "${GITHUB_ENV}"
 
       - name: Install package (dev extras)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev]" pytest-xdist
 
+      # Lab is I/O-bound: -n auto (8) is slower than -n 2; keep macOS single-process.
       - name: Run pytest
         env:
           SCOPE_PROBE: "0"
-        run: python -m pytest -q --tb=short
+        run: python -m pytest -q --tb=short -n 2
 
       - name: Drop venv
         if: always()
@@ -156,7 +165,9 @@ jobs:
           rm -rf .ci-venv .ci-packaging-venv .ci-packaging-home
           python -m venv .ci-venv
           echo "${GITHUB_WORKSPACE}/.ci-venv/bin" >> "${GITHUB_PATH}"
-          echo "PIP_CACHE_DIR=${GITHUB_WORKSPACE}/.pip-cache" >> "${GITHUB_ENV}"
+          CACHE_ROOT="${RUNNER_TOOL_CACHE:-${RUNNER_TEMP}/tool-cache}/scope-pip"
+          mkdir -p "${CACHE_ROOT}"
+          echo "PIP_CACHE_DIR=${CACHE_ROOT}" >> "${GITHUB_ENV}"
 
       - name: Install build + twine
         run: |
