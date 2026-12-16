@@ -176,7 +176,7 @@ def test_public_assets_refreshes_already_public_urls(
     assert "api.github.com" not in ct
 
 
-def test_public_assets_rejects_rc_version(
+def test_public_assets_accepts_rc_version(
     packaging_copies: tuple[Path, Path],
 ) -> None:
     formula, cask = packaging_copies
@@ -184,8 +184,43 @@ def test_public_assets_rejects_rc_version(
         [
             "bash",
             str(SCRIPT),
-            "1.0.0rc9",
-            "brew-v1.0.0rc9",
+            "1.0.1rc1",
+            "brew-v1.0.1rc1",
+            SDIST_SHA,
+            ZIP_SHA,
+            str(formula),
+            str(cask),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+    ft = formula.read_text(encoding="utf-8")
+    ct = cask.read_text(encoding="utf-8")
+    assert 'version "1.0.1rc1"' in ft
+    assert (
+        'url "https://github.com/BeqaKs/Scope/releases/download/'
+        'brew-v1.0.1rc1/scope_guard-1.0.1rc1.tar.gz"'
+    ) in ft
+    assert 'version "1.0.1rc1"' in ct
+    assert (
+        'url "https://github.com/BeqaKs/Scope/releases/download/'
+        'brew-v1.0.1rc1/ScopeBar-1.0.1rc1.zip"'
+    ) in ct
+
+
+def test_public_assets_rejects_garbage_version(
+    packaging_copies: tuple[Path, Path],
+) -> None:
+    formula, cask = packaging_copies
+    proc = subprocess.run(
+        [
+            "bash",
+            str(SCRIPT),
+            "1.0.0-beta",
+            "brew-v1.0.0-beta",
             SDIST_SHA,
             ZIP_SHA,
             str(formula),
@@ -197,4 +232,4 @@ def test_public_assets_rejects_rc_version(
         check=False,
     )
     assert proc.returncode != 0
-    assert "stable" in proc.stderr.lower()
+    assert "version must be" in proc.stderr.lower()

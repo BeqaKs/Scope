@@ -1,18 +1,20 @@
 # Homebrew packaging (`BeqaKs/homebrew-tap`)
 
 Canonical formula/cask for tap **`beqaks/tap`**. The release workflow copies
-these into `BeqaKs/homebrew-tap` on each brew cut.
+these into public `BeqaKs/homebrew-tap` on **stable** brew cuts only.
+Prereleases publish GitHub Release assets but do not move the public tap.
 
 ## Public vs private asset URLs
 
-| Stage | Formula / cask `url` | Token |
-| --- | --- | --- |
-| **rc / prerelease** | GitHub Releases **API** asset URLs (`api.github.com/.../releases/assets/…`) | `HOMEBREW_GITHUB_API_TOKEN` when assets are private |
-| **Stable `X.Y.Z`** | Public Release browser download URLs (`…/releases/download/brew-v…/…`) | **None** |
+| Stage | Formula / cask `url` | Tap bump | Token |
+| --- | --- | --- | --- |
+| **rc / prerelease** | GitHub Release assets only (no tap rewrite) | **No** | **None** |
+| **Stable `X.Y.Z`** | Public browser download URLs (`…/releases/download/brew-v…/…`) | **Yes** | **None** |
 
-Stable cuts use `scripts/homebrew_set_public_assets.sh` from the release
-workflow. For a manual refresh:
-`bash scripts/homebrew_update_formula.sh <tag> packaging/homebrew/Formula/scope-guard.rb`
+Stable cuts use `scripts/homebrew_set_public_assets.sh` (also accepts `X.Y.ZrcN`
+for local/tests). Legacy `scripts/homebrew_set_private_assets.sh` still rewrites
+API **or** public download URLs to API asset IDs when needed. For a manual
+refresh: `bash scripts/homebrew_update_formula.sh <tag> packaging/homebrew/Formula/scope-guard.rb`
 and point the cask at the public `ScopeBar-<version>.zip` Release asset.
 
 ## Layout
