@@ -31,7 +31,7 @@ from scope.config.state import load_state
 from scope.core.labels import CoverageLabel
 from scope.enforcement.hardlinks import decide_hardlink_preflight
 from scope.verification.doctor import DoctorCheck, run_doctor
-from scope.watch.protection import protection_snapshot
+from scope.watch.protection import protection_snapshot, status_protection_snapshot
 
 
 def _row_dict(row: StatusRow) -> dict[str, Any]:
@@ -87,14 +87,17 @@ def status_payload(paths: ScopePaths, *, workspace: Path | None = None) -> dict[
     ]
     profile = state.profile if state else DEFAULT_PROFILE
     live = decide_hardlink_preflight(workspace=ws, home=paths.home, profile=profile)
-    snap = protection_snapshot(paths, workspace=ws)
+    snap = status_protection_snapshot(paths, workspace=ws)
+    snap_dict = snap.as_dict()
     return {
         "version": __version__,
         "home": str(paths.home),
         "scope_home": str(paths.scope_home),
-        "ok": not snap.any_inactive,
+        "ok": not snap.unhealthy,
         "any_inactive": snap.any_inactive,
-        "agents": snap.as_dict()["agents"],
+        "install_unhealthy": snap.install_unhealthy,
+        "install_issues": snap_dict["install_issues"],
+        "agents": snap_dict["agents"],
         "adapters": {
             "installed": installed,
             "detected": detected,
@@ -157,6 +160,7 @@ def doctor_payload(
         }
         for c in failed
     ]
+    snap_dict = snap.as_dict()
     return {
         "version": __version__,
         "scope_home": str(paths.scope_home),
@@ -164,6 +168,8 @@ def doctor_payload(
         "failed_count": len(failed),
         "errors": errors,
         "checks": [_check_dict(c) for c in checks],
-        "agents": snap.as_dict()["agents"],
+        "agents": snap_dict["agents"],
         "any_inactive": snap.any_inactive,
+        "install_unhealthy": snap.install_unhealthy,
+        "install_issues": snap_dict["install_issues"],
     }

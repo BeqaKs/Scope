@@ -286,6 +286,33 @@ def _union_ops(a: Iterable[ProtectOp], b: Iterable[ProtectOp]) -> tuple[ProtectO
     return tuple(op for op in order if op in seen)
 
 
+def _strip_trailing_sep(path: str) -> str:
+    """Drop trailing slashes except filesystem root (and Windows drive roots)."""
+    if not path or path in {"/", "\\"}:
+        return path
+    # Windows drive root e.g. C:/ or C:\
+    if len(path) == 3 and path[1] == ":" and path[2] in "/\\":
+        return path
+    return path.rstrip("/\\")
+
+
+def _unique_path_spellings(paths: Iterable[str]) -> tuple[str, ...]:
+    """Dedupe path spellings that differ only by a trailing separator."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in paths:
+        text = raw.strip()
+        if not text:
+            continue
+        stored = text if text.endswith("/**") else _strip_trailing_sep(text)
+        key = stored.replace("\\", "/")
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(stored)
+    return tuple(out)
+
+
 def merge_protect_rules(*groups: Iterable[ProtectRule]) -> tuple[ProtectRule, ...]:
     """Merge rules; same name → stronger action and union of paths/ops (never weaker)."""
     by_name: dict[str, ProtectRule] = {}
@@ -301,7 +328,7 @@ def merge_protect_rules(*groups: Iterable[ProtectRule]) -> tuple[ProtectRule, ..
             # Prefer keeping the earlier source label if equal; upgrade action/ops/paths.
             merged = ProtectRule(
                 name=existing.name,
-                paths=tuple(dict.fromkeys([*existing.paths, *rule.paths])),
+                paths=_unique_path_spellings([*existing.paths, *rule.paths]),
                 action=_stronger_action(existing.action, rule.action),
                 ops=_union_ops(existing.ops, rule.ops),
                 source=existing.source
@@ -309,7 +336,7 @@ def merge_protect_rules(*groups: Iterable[ProtectRule]) -> tuple[ProtectRule, ..
                 else rule.source
                 if _ACTION_RANK[rule.action] > _ACTION_RANK[existing.action]
                 else existing.source,
-                raw_paths=tuple(dict.fromkeys([*existing.raw_paths, *rule.raw_paths])),
+                raw_paths=_unique_path_spellings([*existing.raw_paths, *rule.raw_paths]),
             )
             # Source precedence for reporting: keep both via source of first, unless
             # only the new rule contributed — still mark as the stronger one's source
@@ -425,6 +452,65 @@ def expand_rule_path(pattern: str, *, home: Path) -> str:
         except OSError:
             return text
     return text
+
+
+def _has_glob_meta(pattern: str) -> bool:
+    return any(ch in pattern for ch in "*?[]")
+
+
+def canonicalize_protect_path(pattern: str, *, home: Path) -> str:
+    """Normalize a user protect path for storage (dedupe trailing slash / relatives).
+
+    Glob patterns keep their meta characters; only trailing separators are stripped.
+    Non-glob paths become absolute under ``home`` when relative.
+    """
+    text = pattern.strip()
+    if not text:
+        return text
+    expanded = expand_rule_path(text, home=home)
+    if _has_glob_meta(text):
+        if expanded.endswith("/**"):
+            return expanded
+        return _strip_trailing_sep(expanded)
+    raw = Path(expanded)
+    if not raw.is_absolute():
+        raw = home.expanduser().resolve() / expanded
+    try:
+        stored = str(_resolve_path(raw))
+    except OSError:
+        stored = str(raw)
+    return _strip_trailing_sep(stored.replace("\\", "/"))
+
+
+def protect_path_alias_key(pattern: str, *, home: Path) -> str:
+    """Comparable key so ~/Vault, ~/Vault/, and abs aliases unprotect together."""
+    # Canonicalize non-globs first so relative/abs/trailing-slash forms share a key.
+    if _has_glob_meta(pattern):
+        expanded = _strip_trailing_sep(expand_rule_path(pattern, home=home).replace("\\", "/"))
+        if expand_rule_path(pattern, home=home).endswith("/**"):
+            expanded = expand_rule_path(pattern, home=home).replace("\\", "/")
+    else:
+        expanded = canonicalize_protect_path(pattern, home=home)
+    if _casefold_enabled():
+        return expanded.casefold()
+    return expanded
+
+
+def _dedupe_protect_paths(paths: Iterable[str], *, home: Path) -> tuple[str, ...]:
+    """Keep first spelling per alias key (trailing slash / relative equivalents)."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in paths:
+        text = raw.strip()
+        if not text:
+            continue
+        stored = canonicalize_protect_path(text, home=home)
+        key = protect_path_alias_key(stored, home=home)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(stored)
+    return tuple(out)
 
 
 def _casefold_enabled() -> bool:
@@ -832,25 +918,43 @@ def add_protect_rule(
     pattern = path_pattern.strip()
     if not pattern:
         raise RulesError("path must be non-empty")
+    stored = canonicalize_protect_path(pattern, home=home)
     rule_name = (name or _default_name(pattern)).strip()
     new_rule = ProtectRule(
         name=rule_name,
-        paths=(pattern,),
+        paths=(stored,),
         action=action,
         ops=ALL_OPS,
         source="repo" if repo else "global",
-        raw_paths=(pattern,),
+        raw_paths=(stored,),
     )
     if repo:
         if workspace is None:
             raise RulesError("--repo requires a workspace (cwd or --workspace)")
         target = workspace.expanduser().resolve() / REPO_RULES_NAME
         existing = load_mutable_rules(target, source="repo")
+        # Re-canonicalize existing spellings so ~/Vault + ~/Vault/ collapse.
+        existing = [
+            replace(
+                rule,
+                paths=_dedupe_protect_paths(rule.paths, home=home),
+                raw_paths=_dedupe_protect_paths(rule.raw_paths, home=home),
+            )
+            for rule in existing
+        ]
         merged = list(merge_protect_rules(existing, [new_rule]))
         write_repo_rules(workspace, merged)
     else:
         target = global_rules_path(home)
         existing = load_mutable_rules(target, source="global")
+        existing = [
+            replace(
+                rule,
+                paths=_dedupe_protect_paths(rule.paths, home=home),
+                raw_paths=_dedupe_protect_paths(rule.raw_paths, home=home),
+            )
+            for rule in existing
+        ]
         merged = list(merge_protect_rules(existing, [new_rule]))
         write_global_rules(home, merged)
     return new_rule
@@ -873,6 +977,7 @@ def remove_protect_rule(
         kept: list[ProtectRule] = []
         removed: list[str] = []
         sel = selector.casefold()
+        sel_key = protect_path_alias_key(selector, home=home)
         for rule in rules:
             if rule.name.casefold() == sel:
                 removed.append(f"rule {rule.name!r}")
@@ -881,7 +986,7 @@ def remove_protect_rule(
             for p in rule.raw_paths:
                 if p == selector or p.casefold() == sel:
                     continue
-                if expand_rule_path(p, home=home) == expand_rule_path(selector, home=home):
+                if protect_path_alias_key(p, home=home) == sel_key:
                     continue
                 remaining.append(p)
             if len(remaining) != len(rule.raw_paths):

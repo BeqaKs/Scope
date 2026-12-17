@@ -39,14 +39,15 @@ from scope.ui.widgets import (
     severity_tiles,
     status_pill,
 )
-from scope.watch.protection import protection_snapshot
+from scope.watch.protection import status_protection_snapshot
 
 
 def _hero_state(snap) -> tuple[str, str, str, str, str, bool]:
     """headline, pill, speech, accent, pose, dim.
 
     Missing agents (not installed) are listed in the Agents row but do not force
-    SHIELD DOWN — only inactive/failed (or nothing installed) do.
+    SHIELD DOWN — only inactive/failed, critical install-health failures, or
+    nothing installed do.
     """
     agents = snap.agents
     total = len(agents) if agents else 0
@@ -57,6 +58,18 @@ def _hero_state(snap) -> tuple[str, str, str, str, str, bool]:
             "SHIELD DOWN",
             f"Exposed · 0 of {total} agents",
             "Not installed. Run scope init",
+            DANGER,
+            "down",
+            True,
+        )
+    if getattr(snap, "install_unhealthy", False):
+        issue = (getattr(snap, "install_issues", None) or [None])[0]
+        name = getattr(issue, "name", None) or "install"
+        speech = f"Install unhealthy ({name}). Run scope doctor"
+        return (
+            "SHIELD DOWN",
+            f"Install unhealthy · {ok} of {total} agents",
+            speech,
             DANGER,
             "down",
             True,
@@ -136,15 +149,8 @@ def render_status(
     colored = use_color() if console is None else bool(console.color_system)
     con = console or get_console(width=width)
     w = width or console_width(con)
-    from scope.verification.doctor import run_doctor
-
     # Status skips the live hook probe (doctor still runs it); same agent pills.
-    snap = protection_snapshot(
-        paths,
-        doctor=lambda p, workspace=None: run_doctor(
-            p, workspace=workspace, live_hooks=False
-        ),
-    )
+    snap = status_protection_snapshot(paths)
     state = load_state(paths)
     profile = state.profile.value if state else "—"
 

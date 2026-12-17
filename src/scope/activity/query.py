@@ -34,16 +34,36 @@ class ActivityQueryResult:
     truncated: bool = False
 
 
-def _parse_since(since: str | None) -> datetime | None:
-    if not since:
+class ActivitySinceError(ValueError):
+    """Raised when ``--since`` is present but not a valid ISO-8601 timestamp."""
+
+
+def parse_since(since: str | None) -> datetime | None:
+    """Parse an optional ISO-8601 ``--since`` bound.
+
+    Returns ``None`` when ``since`` is omitted/blank. Raises
+    :class:`ActivitySinceError` when a value is provided but cannot be parsed
+    (callers must not treat invalid input as “no filter”).
+    """
+    if since is None:
         return None
     text = since.strip()
+    if not text:
+        return None
     if text.endswith("Z"):
         text = text[:-1] + "+00:00"
     try:
         return datetime.fromisoformat(text)
-    except ValueError:
-        return None
+    except ValueError as exc:
+        raise ActivitySinceError(
+            f"Invalid --since {since!r}; use an ISO-8601 timestamp "
+            "(e.g. 2026-01-01T00:00:00+00:00)."
+        ) from exc
+
+
+def _parse_since(since: str | None) -> datetime | None:
+    """Backward-compatible alias for :func:`parse_since`."""
+    return parse_since(since)
 
 
 def _event_ts(event: dict[str, Any]) -> datetime | None:

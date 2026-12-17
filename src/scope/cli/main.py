@@ -388,10 +388,10 @@ def status_cmd(
     """Show Scope protection status (ScopeBar-aligned)."""
     from scope.ui.render_status import render_status
     from scope.verification.status_json import status_payload
-    from scope.watch.protection import protection_snapshot
+    from scope.watch.protection import status_protection_snapshot
 
     paths = _paths()
-    snap = protection_snapshot(paths)
+    snap = status_protection_snapshot(paths)
     if as_json:
         payload = status_payload(paths)
         typer.echo(json.dumps(payload, indent=2))
@@ -405,8 +405,9 @@ def status_cmd(
 
         rows = [row for adapter in list_adapters() for row in adapter.status_rows(paths)]
     render_status(paths, rows_matrix=rows, verbose=verbose)
-    # Hard-fail when an installed agent is inactive/failed (e.g. Codex untrusted).
-    if snap.any_inactive:
+    # Hard-fail when an installed agent is inactive/failed (e.g. Codex untrusted)
+    # or critical install-health checks fail (tamper, neutered launcher, bad rules).
+    if snap.unhealthy:
         for agent in snap.agents:
             if agent.status not in {"inactive", "failed"}:
                 continue
@@ -420,6 +421,13 @@ def status_cmd(
                     err=True,
                 )
                 break
+        if snap.install_unhealthy and snap.install_issues:
+            issue = snap.install_issues[0]
+            typer.secho(
+                f"Install unhealthy ({issue.name}): {issue.detail}",
+                fg=typer.colors.RED,
+                err=True,
+            )
         raise typer.Exit(code=1)
 
 
@@ -927,7 +935,7 @@ def activity_cmd(
     ),
 ) -> None:
     """Show activity history from redacted JSONL (skips corrupt lines)."""
-    from scope.activity.query import query_activity
+    from scope.activity.query import ActivitySinceError, query_activity
     from scope.activity.severity import parse_severity
 
     paths = _paths()
@@ -939,15 +947,19 @@ def activity_cmd(
         )
         raise typer.Exit(code=1)
     log_path = paths.logs_dir / "activity.jsonl"
-    result = query_activity(
-        log_path,
-        since=since,
-        blocked_only=blocked,
-        profile=profile,
-        limit=limit,
-        min_severity=min_severity,
-        severity_config_path=paths.scope_home / "severity.toml",
-    )
+    try:
+        result = query_activity(
+            log_path,
+            since=since,
+            blocked_only=blocked,
+            profile=profile,
+            limit=limit,
+            min_severity=min_severity,
+            severity_config_path=paths.scope_home / "severity.toml",
+        )
+    except ActivitySinceError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
     if as_json:
         typer.echo(
             json.dumps(
