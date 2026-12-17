@@ -435,9 +435,11 @@ class ScopeWatchApp(App[None]):
         try:
             self.protection = self._doctor_fn()
         except Exception as exc:  # noqa: BLE001 — UI must stay up
-            self.protection = ProtectionSnapshot(any_inactive=True, agents=[])
+            self.protection = ProtectionSnapshot(
+                any_inactive=True, install_unhealthy=True, agents=[]
+            )
             self._set_detail_text(f"doctor error: {exc}")
-        self.knight.set_inactive(self.protection.any_inactive and not self.events)
+        self.knight.set_inactive(self.protection.unhealthy and not self.events)
         self._paint_knight()
         self._sync_knight_timer()
 

@@ -60,7 +60,7 @@ def watch_headline(
     active_gap = [a for a in agents if a.status in {"inactive", "failed"}]
     if not agents or all(a.status == "missing" for a in agents):
         return "SHIELD DOWN", DANGER, "down", True
-    if active_gap:
+    if getattr(snap, "install_unhealthy", False) or active_gap:
         return "SHIELD DOWN", DANGER, "down", True
     severeish = [
         e

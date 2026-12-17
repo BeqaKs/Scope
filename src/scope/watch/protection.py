@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,6 +19,18 @@ FILE_HOOK_AGENT_KEYS = (
     "kiro",
 )
 
+# Doctor FAILED checks that must fail `scope status` / ScopeBar health even when
+# per-adapter hooks.json still looks present (neutered launchers, bad rules, etc.).
+STATUS_CRITICAL_CHECKS = frozenset(
+    {
+        "tamper_integrity",
+        "launcher_not_noop",
+        "custom_rules",
+        "runtime_source",
+        "hook_python_missing",
+    }
+)
+
 
 @dataclass
 class AgentProtection:
@@ -30,7 +43,14 @@ class AgentProtection:
 class ProtectionSnapshot:
     agents: list[AgentProtection] = field(default_factory=list)
     any_inactive: bool = False
+    install_unhealthy: bool = False
+    install_issues: list[DoctorCheck] = field(default_factory=list)
     checks: list[DoctorCheck] = field(default_factory=list)
+
+    @property
+    def unhealthy(self) -> bool:
+        """True when agent gaps or critical install-health checks fail."""
+        return self.any_inactive or self.install_unhealthy
 
     def header_bits(self) -> str:
         parts: list[str] = []
@@ -47,6 +67,11 @@ class ProtectionSnapshot:
     def as_dict(self) -> dict[str, Any]:
         return {
             "any_inactive": self.any_inactive,
+            "install_unhealthy": self.install_unhealthy,
+            "install_issues": [
+                {"name": c.name, "label": c.label.value, "detail": c.detail}
+                for c in self.install_issues
+            ],
             "agents": [
                 {"adapter": a.adapter, "status": a.status, "detail": a.detail}
                 for a in self.agents
@@ -88,11 +113,19 @@ def _agent_from_checks(
     return AgentProtection(adapter, "failed", integrity.detail)
 
 
+def _install_issues(checks: list[DoctorCheck]) -> list[DoctorCheck]:
+    return [
+        c
+        for c in checks
+        if c.name in STATUS_CRITICAL_CHECKS and c.label == CoverageLabel.FAILED
+    ]
+
+
 def protection_snapshot(
     paths: ScopePaths,
     *,
     workspace=None,
-    doctor=run_doctor,
+    doctor: Callable[..., list[DoctorCheck]] = run_doctor,
 ) -> ProtectionSnapshot:
     checks = doctor(paths, workspace=workspace)
     by_name = _check_map(checks)
@@ -129,4 +162,24 @@ def protection_snapshot(
             )
         )
     any_inactive = any(a.status in {"inactive", "failed"} for a in agents)
-    return ProtectionSnapshot(agents=agents, any_inactive=any_inactive, checks=checks)
+    issues = _install_issues(checks)
+    return ProtectionSnapshot(
+        agents=agents,
+        any_inactive=any_inactive,
+        install_unhealthy=bool(issues),
+        install_issues=issues,
+        checks=checks,
+    )
+
+
+def status_protection_snapshot(
+    paths: ScopePaths,
+    *,
+    workspace=None,
+) -> ProtectionSnapshot:
+    """Status / ScopeBar path: skip live hook probe; still fail on critical install health."""
+
+    def _status_doctor(p: ScopePaths, *, workspace=None) -> list[DoctorCheck]:
+        return run_doctor(p, workspace=workspace, live_hooks=False)
+
+    return protection_snapshot(paths, workspace=workspace, doctor=_status_doctor)
