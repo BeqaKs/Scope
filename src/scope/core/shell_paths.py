@@ -16,8 +16,10 @@ _REDIRECT_PREFIX_RE = re.compile(r"^(?:(?:\d*)>&?|&>>?|>>?|<)+")
 _ASSIGN_PATH_RE = re.compile(r"(?i)^(?:if|of|in|out|file|filename|key|identity(?:file)?|i)=")
 _REDIRECT_TARGET_RE = re.compile(r"(?:(?:\d*)>&?|&>>?|>>?|<)\s*([^\s;|&]+)")
 _DD_IO_RE = re.compile(r"(?i)(?:^|[\s;|&])(?:if|of)=([^\s;|&]+)")
-_BRACE_RE = re.compile(r"\{([^{}]+)\}")
+# Comma braces only — never ``${HOME}`` / ``${VAR}`` parameter expansion.
+_BRACE_EXPAND_RE = re.compile(r"(?<!\$)\{([^{}]+,[^{}]*)\}")
 _GLOB_META_RE = re.compile(r"[*?\[]")
+_PARAM_BRACE_RE = re.compile(r"\$\{[^{}]+\}")
 
 # Cap filesystem expansions so a hostile ``**/*`` cannot stall the hook.
 _GLOB_EXPAND_LIMIT = 64
@@ -33,14 +35,21 @@ def strip_shell_path_noise(token: str) -> str:
     return raw.strip().strip("'\"")
 
 
+def _expand_home_refs(raw: str) -> str:
+    home = str(Path.home())
+    if raw == "~":
+        return home
+    if raw.startswith("~/"):
+        return str(Path.home() / raw[2:])
+    return raw.replace("${HOME}", home).replace("$HOME", home)
+
+
 def brace_expand_token(token: str) -> list[str]:
-    """Expand one level of ``{a,b}`` forms; leave non-brace tokens alone."""
-    match = _BRACE_RE.search(token)
+    """Expand ``{a,b}`` forms; leave ``${VAR}`` and non-brace tokens alone."""
+    match = _BRACE_EXPAND_RE.search(token)
     if match is None:
         return [token]
     body = match.group(1)
-    if "," not in body:
-        return [token]
     pre = token[: match.start()]
     post = token[match.end() :]
     out: list[str] = []
@@ -50,7 +59,9 @@ def brace_expand_token(token: str) -> list[str]:
 
 
 def token_has_shell_glob(token: str) -> bool:
-    return bool(_GLOB_META_RE.search(token) or _BRACE_RE.search(token))
+    if _GLOB_META_RE.search(token):
+        return True
+    return _BRACE_EXPAND_RE.search(token) is not None
 
 
 def expand_shell_glob_token(
@@ -62,7 +73,7 @@ def expand_shell_glob_token(
     """Resolve brace/glob tokens against ``base``; return concrete paths.
 
     Non-glob tokens yield a single joined path (may not exist). Expansions are
-    capped at ``limit`` matches.
+    capped at ``limit`` matches. ``$HOME`` / ``${HOME}`` / ``~`` are expanded.
     """
     cleaned = strip_shell_path_noise(token)
     if not cleaned or cleaned in {".", "./"}:
@@ -84,23 +95,19 @@ def expand_shell_glob_token(
     for variant in brace_expand_token(cleaned):
         if len(hits) >= limit:
             break
-        if not _GLOB_META_RE.search(variant):
-            raw = variant
-            if raw.startswith("~/"):
-                _add(Path.home() / raw[2:])
-            elif raw == "~":
-                _add(Path.home())
-            elif os.path.isabs(raw):
-                _add(Path(raw))
+        expanded = _expand_home_refs(variant)
+        if not _GLOB_META_RE.search(expanded):
+            if os.path.isabs(expanded):
+                _add(Path(expanded))
             else:
-                _add(base / raw)
+                _add(base / expanded)
             continue
         # Relative globs are rooted at base; absolute globs stay absolute.
-        if os.path.isabs(variant) or variant.startswith(("~/", "$")):
-            pattern = str(Path(variant).expanduser())
+        if os.path.isabs(expanded):
+            pattern = expanded
         else:
-            pattern = str(base / variant)
-        recursive = "**" in variant
+            pattern = str(base / expanded)
+        recursive = "**" in expanded
         try:
             matches = globmod.glob(pattern, recursive=recursive)
         except (OSError, ValueError, re.error):
@@ -108,7 +115,7 @@ def expand_shell_glob_token(
         if not matches:
             # No filesystem hit yet — still score the non-meta prefix when it
             # names an existing protect root (e.g. NAMS/** before create).
-            prefix = re.split(r"[*?{\[]", variant, maxsplit=1)[0].rstrip("/")
+            prefix = concrete_prefix_from_glob(expanded)
             if prefix:
                 if os.path.isabs(prefix):
                     _add(Path(prefix))
@@ -146,5 +153,16 @@ def concrete_prefix_from_glob(pattern: str) -> str:
         cleaned = cleaned[3:]
     while cleaned.startswith("*/"):
         cleaned = cleaned[2:]
-    prefix = re.split(r"[*?{\[]", cleaned, maxsplit=1)[0]
+    # Keep ${VAR} intact so ``{`` inside parameter expansion is not glob meta.
+    placeholders: list[str] = []
+
+    def _keep(match: re.Match[str]) -> str:
+        placeholders.append(match.group(0))
+        return f"\x00{len(placeholders) - 1}\x00"
+
+    masked = _PARAM_BRACE_RE.sub(_keep, cleaned)
+    # Split on glob meta and on comma-brace starts, not on ${.
+    prefix = re.split(r"[*?\[\]]|(?<!\$)\{", masked, maxsplit=1)[0]
+    for index, value in enumerate(placeholders):
+        prefix = prefix.replace(f"\x00{index}\x00", value)
     return prefix.rstrip("/")
