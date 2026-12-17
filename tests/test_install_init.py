@@ -22,7 +22,7 @@ _BREW_TAG_RE = re.compile(r"brew-v\d+\.\d+\.\d+(rc\d+)?")
 
 def test_pyproject_dist_name_and_rc_version() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert data["project"]["name"] == "scope-guard"
+    assert data["project"]["name"] == "getscope"
     version = str(data["project"]["version"])
     assert _VERSION_RE.fullmatch(version), version
     assert data["project"]["requires-python"] == ">=3.11"
@@ -60,6 +60,8 @@ def test_release_workflow_trusted_publishing() -> None:
     assert "pypa/gh-action-pypi-publish" in workflow
     assert "id-token: write" in workflow
     assert "test.pypi.org" in workflow
+    assert "https://pypi.org/project/getscope/" in workflow
+    assert "https://test.pypi.org/project/getscope/" in workflow
     assert "contains(github.ref_name, 'rc')" in workflow
     assert "PYPI_API_TOKEN" not in workflow
     assert "password:" not in workflow

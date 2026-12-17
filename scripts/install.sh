@@ -49,8 +49,8 @@ install_pipx() {
     return 1
   fi
   echo "Installing with pipx from ${REPO}…"
-  # Idempotent: force reinstall when a prior scope / scope-guard is present.
-  if pipx list 2>/dev/null | grep -qiE 'package .*(scope-guard|scope)'; then
+  # Idempotent: force reinstall when a prior getscope / scope-guard / scope is present.
+  if pipx list 2>/dev/null | grep -qiE 'package .*(getscope|scope-guard|scope)'; then
     pipx install --force "${GIT_SPEC}"
   else
     pipx install "${GIT_SPEC}"

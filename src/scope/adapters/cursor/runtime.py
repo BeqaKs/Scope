@@ -58,7 +58,7 @@ def cli_version() -> str:
     try:
         from importlib.metadata import version
 
-        return version("scope-guard")
+        return version("getscope")
     except Exception:  # noqa: BLE001
         from scope import __version__
 
@@ -394,7 +394,7 @@ def _same_python_path(left: str, right: str) -> bool:
 
 def expected_cli_venv_stamp(*, python_version: str) -> dict:
     # Keep the tool-venv shim path (do not resolve into /usr/bin) so launchers
-    # stay on the uv/pipx environment that has scope-guard installed.
+    # stay on the uv/pipx environment that has getscope installed.
     py = cli_python()
     ver = cli_version()
     return {

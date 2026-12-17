@@ -14,7 +14,7 @@ only. It installs fail-closed hooks so agents cannot quietly read secrets,
 rewrite their own permissions, or hit sensitive paths without a deny.
 
 The menu bar app is **ScopeBar** — same product, with the pixel-art knight
-looking through a scope. CLI command: **`scope`**. Package: **`scope-guard`**.
+looking through a scope. CLI command: **`scope`**. PyPI package: **`getscope`** (Homebrew formula: **`scope-guard`**).
 
 ## Requirements
 

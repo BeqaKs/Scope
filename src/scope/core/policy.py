@@ -97,7 +97,7 @@ TAMPER_SHELL_RE = re.compile(
     r"unset\s+[^\n;|&]*\bSCOPE_|"
     r"export\s+SCOPE_(HOME|ADAPTER|PROFILE|WRAP)=|"
     r"scope\s+uninstall\b|"
-    r"pip(3)?\s+uninstall\s+[^\n;|&]*scope-guard|"
+    r"pip(3)?\s+uninstall\s+[^\n;|&]*(scope-guard|getscope)|"
     r"brew\s+uninstall\s+[^\n;|&]*scope"
     r")"
 )

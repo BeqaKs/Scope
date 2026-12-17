@@ -27,7 +27,7 @@ def _pyproject_version() -> str:
 def test_version_from_package_metadata() -> None:
     expected = _pyproject_version()
     assert _VERSION_RE.fullmatch(expected), expected
-    assert dist_version("scope-guard") == expected
+    assert dist_version("getscope") == expected
     assert __version__ == expected
 
 

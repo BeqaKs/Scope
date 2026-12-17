@@ -1012,14 +1012,14 @@ def watch_cmd(
         help="Activity JSONL path (default: ~/.scope/logs/activity.jsonl).",
     ),
 ) -> None:
-    """Live Textual TUI for activity (read-only). Requires scope-guard[watch]."""
+    """Live Textual TUI for activity (read-only). Requires getscope[watch]."""
     try:
         import textual  # noqa: F401
     except ImportError as exc:
         typer.secho(
             "scope watch needs Textual. Install with:\n"
-            "  pip install 'scope-guard[watch]'\n"
-            "  # or:  uv pip install 'scope-guard[watch]'",
+            "  pip install 'getscope[watch]'\n"
+            "  # or:  uv pip install 'getscope[watch]'",
             fg=typer.colors.RED,
             err=True,
         )

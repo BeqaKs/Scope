@@ -1,9 +1,10 @@
 # Installing Scope Guard (Mac first)
 
-**Product / dist name:** Scope Guard (`scope-guard` on Homebrew; PyPI name reserved for later).  
+**Product / Homebrew formula:** Scope Guard (`scope-guard`).  
+**PyPI distribution:** [`getscope`](https://pypi.org/project/getscope/) (`scope` and `scope-guard` were unavailable).  
 **CLI command:** always **`scope`**.
 
-[`scope` on PyPI](https://pypi.org/project/scope/) is an unrelated metrics package — we use **`scope-guard`**. Scope Guard is **not** on Homebrew core.
+[`scope` on PyPI](https://pypi.org/project/scope/) is an unrelated metrics package. Scope Guard is **not** on Homebrew core.
 
 Friendly overview: [`../README.md`](../README.md) · FAQ: [`FAQ.md`](./FAQ.md).
 
@@ -74,7 +75,7 @@ scope update --check         # show installed vs available; change nothing
 | How you installed | What `scope update` does |
 | --- | --- |
 | **Homebrew** `beqaks/tap/scope-guard` | `brew update` + `brew upgrade scope-guard`; upgrades cask `scope-bar` only if installed; quits/relaunches ScopeBar when the cask moves; then repairs managed hooks and prints a short doctor summary |
-| **pipx** | Prints `pipx upgrade scope-guard` (or git reinstall); refreshes hooks |
+| **pipx** | Prints `pipx upgrade getscope` (or git reinstall); refreshes hooks |
 | **pip / venv** | Prints the one-line `pip install -U …` command; refreshes hooks |
 | **Editable checkout** | Prints `git pull` + `pip install -e ".[dev]"`; refreshes hooks |
 
@@ -123,7 +124,7 @@ Do **not** automate these from agents:
 
 1. Create accounts on [pypi.org](https://pypi.org) and [test.pypi.org](https://test.pypi.org) (separate sites).
 2. On **TestPyPI** → Account settings → Publishing → **Add a new pending publisher**:
-   - PyPI project name: `scope-guard`
+   - PyPI project name: `getscope`
    - Owner: `BeqaKs`
    - Repository: `Scope`
    - Workflow name: `release.yml`

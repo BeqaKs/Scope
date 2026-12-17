@@ -328,11 +328,11 @@ jobs:
           VERSION="${{ needs.plan.outputs.version }}"
           TAG="${{ needs.plan.outputs.tag }}"
           mkdir -p _stage
-          cp _release_artifacts/python-dists/scope_guard-"${VERSION}".tar.gz _stage/
-          cp _release_artifacts/python-dists/scope_guard-"${VERSION}"-*.whl _stage/
+          cp _release_artifacts/python-dists/getscope-"${VERSION}".tar.gz _stage/
+          cp _release_artifacts/python-dists/getscope-"${VERSION}"-*.whl _stage/
           cp _release_artifacts/scopebar-dists/ScopeBar-"${VERSION}".zip _stage/
           cp _release_artifacts/scopebar-dists/ScopeBar-"${VERSION}".dmg _stage/
-          SDIST_SHA="$(sha256sum _stage/scope_guard-${VERSION}.tar.gz | awk '{print $1}')"
+          SDIST_SHA="$(sha256sum _stage/getscope-${VERSION}.tar.gz | awk '{print $1}')"
           ZIP_SHA="$(sha256sum _stage/ScopeBar-${VERSION}.zip | awk '{print $1}')"
           {
             echo "sdist_sha=${SDIST_SHA}"

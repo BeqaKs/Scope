@@ -49,7 +49,7 @@ import sys
 
 sdist_url = (
     f"https://github.com/{repo}/releases/download/{tag}/"
-    f"scope_guard-{version}.tar.gz"
+    f"getscope-{version}.tar.gz"
 )
 zip_url = (
     f"https://github.com/{repo}/releases/download/{tag}/"
@@ -121,8 +121,8 @@ ft = set_version_sha(ft, version, sdist_sha)
 # Refresh brew-v* / asset name mentions in comments.
 ft = re.sub(r"brew-v[0-9][\w.]*", f"brew-v{version}", ft)
 ft = re.sub(
-    r"scope_guard-[0-9][\w.]*\.tar\.gz",
-    f"scope_guard-{version}.tar.gz",
+    r"(?:getscope|scope_guard)-[0-9][\w.]*\.tar\.gz",
+    f"getscope-{version}.tar.gz",
     ft,
 )
 ft = re.sub(r"ScopeBar-[0-9][\w.]*\.zip", f"ScopeBar-{version}.zip", ft)
@@ -132,7 +132,7 @@ ft = re.sub(
     r"(\s*#.*\n){0,3}",
     (
         "  # Public Release sdist (browser download URL; no token).\n"
-        f"  # Asset: scope_guard-{version}.tar.gz on tag {tag}.\n"
+        f"  # Asset: getscope-{version}.tar.gz on tag {tag}.\n"
     ),
     ft,
     count=1,

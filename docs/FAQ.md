@@ -107,7 +107,7 @@ Still stuck? Open an issue with `scope --version` and the doctor output
 | GitHub repo `BeqaKs/Scope` | Public |
 | Homebrew tap `beqaks/tap` | Public install (`brew install beqaks/tap/...`; no token) |
 | Homebrew core | Not submitted |
-| PyPI `scope-guard` | Via Trusted Publishing on `v*` tags (`release.yml`) |
+| PyPI `getscope` | Via Trusted Publishing on `v*` tags (`release.yml`) |
 
 The unrelated PyPI project [`scope`](https://pypi.org/project/scope/) is a
 metrics package — not Scope Guard.

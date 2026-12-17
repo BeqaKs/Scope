@@ -127,7 +127,7 @@ def test_public_assets_rewrites_private_api_urls(
     assert f'sha256 "{SDIST_SHA}"' in ft
     assert (
         'url "https://github.com/BeqaKs/Scope/releases/download/'
-        'brew-v1.0.0/scope_guard-1.0.0.tar.gz"'
+        'brew-v1.0.0/getscope-1.0.0.tar.gz"'
     ) in ft
     assert "api.github.com" not in ft
     assert "HOMEBREW_GITHUB_API_TOKEN" not in ft
@@ -202,7 +202,7 @@ def test_public_assets_accepts_rc_version(
     assert 'version "1.0.1rc1"' in ft
     assert (
         'url "https://github.com/BeqaKs/Scope/releases/download/'
-        'brew-v1.0.1rc1/scope_guard-1.0.1rc1.tar.gz"'
+        'brew-v1.0.1rc1/getscope-1.0.1rc1.tar.gz"'
     ) in ft
     assert 'version "1.0.1rc1"' in ct
     assert (

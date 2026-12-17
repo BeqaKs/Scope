@@ -177,7 +177,7 @@ Wondering whether Scope phones home, uploads chats, or is on Homebrew core?
 The [FAQ](docs/FAQ.md) has short answers. Scope is local-first under
 `~/.scope`. Install from `beqaks/tap` (or git / the install script) as above.
 It is **not** on Homebrew core. The unrelated PyPI package named `scope` is
-not this project — ours is **`scope-guard`** when published.
+not this project — ours is **`getscope`** when published.
 
 ## Documentation
 
