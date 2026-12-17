@@ -20,7 +20,12 @@ if [[ "${1:-}" == "--tag" ]]; then
   MODE="tag"
 fi
 
-mapfile -t TAGS < <(
+# Bash 3.2 (macOS /bin/bash) has no mapfile — read into an array instead.
+TAGS=()
+while IFS= read -r _tag; do
+  [[ -n "${_tag}" ]] || continue
+  TAGS+=("${_tag}")
+done < <(
   {
     git tag -l 'brew-v*' 2>/dev/null || true
     git ls-remote --tags origin 'brew-v*' 2>/dev/null \
