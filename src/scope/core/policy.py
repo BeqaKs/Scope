@@ -177,7 +177,9 @@ _SETFATTR_RE = re.compile(
     r"(?i)\b(?:setfattr|setfacl|chattr)\b(?:\s+\S+)*\s+([^\s;|&]+)\s*$"
 )
 _ABS_PATH_TOKEN_RE = re.compile(r"(?:^|[\s;|&\"'=])(/[^\s;|&\"']+)")
-_C_FLAG_RE = re.compile(r"(?i)(?:^|[\s;|&])(?:tar|git|busybox\s+tar)\b[^\n;|&]*?\s-C\s+([^\s;|&]+)")
+_C_FLAG_RE = re.compile(
+    r"(?i)(?:^|[\s;|&])(?:tar|git|make|env|busybox\s+tar)\b[^\n;|&]*?\s-C\s+([^\s;|&]+)"
+)
 # Only the wrap invoke `…/.scope/bin/scope run …` is non-sensitive; reading or
 # overwriting that path (or other `.scope` files) still matches.
 _SCOPE_LAUNCHER_RUN_RE = re.compile(
@@ -479,11 +481,13 @@ def shell_writes_outside_workspace(command: str, *, workspace: Path, home: Path)
     return False
 
 
-_CD_RE = re.compile(r"(?i)(?:^|[\s;|&\"'])cd\s+(?:--\s+)?([^\s;|&\"']+)")
+_CD_RE = re.compile(
+    r"(?i)(?:^|[\s;|&\"'(])(?:cd|pushd)\s+(?:--\s+)?([^\s;|&\"']+)"
+)
 
 
 def _shell_cd_bases(command: str, *, workspace: Path, home: Path) -> list[Path]:
-    """Resolve ``cd`` targets in a command so later relative paths can use them."""
+    """Resolve ``cd``/``pushd`` targets so later relative paths can use them."""
     bases: list[Path] = []
     for match in _CD_RE.finditer(command):
         raw = match.group(1).strip().strip("'\"")
@@ -574,12 +578,19 @@ def _resolve_shell_path_candidate(
 ) -> Path | None:
     cleaned = _strip_shell_path_noise(token)
     roots = bases if bases else [workspace]
+    pathish = "/" in cleaned or cleaned.startswith(("~", ".", "$"))
     for root in roots:
         path = _expand_shell_path_token(
             cleaned, workspace=workspace, home=home, base=root
         )
         if path is not None:
-            return path
+            try:
+                present = path.exists() or path.is_symlink()
+            except OSError:
+                present = False
+            if present or pathish or root is not workspace:
+                return path
+            continue
         try:
             cand = (root / cleaned).resolve()
         except OSError:
@@ -590,16 +601,31 @@ def _resolve_shell_path_candidate(
     return None
 
 
-def shell_mentions_protected_path(command: str, *, workspace: Path, home: Path, profile: Profile) -> bool:
+def shell_mentions_protected_path(
+    command: str,
+    *,
+    workspace: Path,
+    home: Path,
+    profile: Profile,
+    cwd: Path | None = None,
+) -> bool:
     """True when argv-like tokens or -C dirs resolve into protected trees/files."""
     hm = home.expanduser().resolve()
     ws = workspace.expanduser().resolve()
-    cd_bases = _shell_cd_bases(command, workspace=ws, home=hm)
-    bases = [ws, *cd_bases]
-    include_bare = bool(cd_bases)
-    for token in _shell_path_candidates(command, include_bare=include_bare):
+    cwd_base: Path | None = None
+    if cwd is not None:
+        try:
+            cwd_base = cwd.expanduser().resolve()
+        except OSError:
+            cwd_base = cwd
+    scan_root = cwd_base or ws
+    cd_bases = _shell_cd_bases(command, workspace=scan_root, home=hm)
+    bases = [scan_root, *cd_bases]
+    if ws not in bases:
+        bases.append(ws)
+    for token in _shell_path_candidates(command, include_bare=True):
         path = _resolve_shell_path_candidate(
-            token, workspace=ws, home=hm, bases=bases
+            token, workspace=scan_root, home=hm, bases=bases
         )
         if path is None:
             continue
@@ -1097,11 +1123,15 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                 permission="deny",
             )
         if shell_mentions_protected_path(
-            cmd, workspace=workspace, home=home, profile=prof
+            cmd, workspace=workspace, home=home, profile=prof, cwd=cwd_base
         ) or (
             folded_cmd != cmd
             and shell_mentions_protected_path(
-                folded_cmd, workspace=workspace, home=home, profile=prof
+                folded_cmd,
+                workspace=workspace,
+                home=home,
+                profile=prof,
+                cwd=cwd_base,
             )
         ):
             return Decision(
@@ -1112,13 +1142,17 @@ def decide(action: Action, profile: Profile | ProfileName | str | None = None) -
                 permission="deny",
             )
         custom_shell = shell_mentions_custom_rule(
-            cmd, custom.rules, home=home, workspace=workspace
+            cmd, custom.rules, home=home, workspace=workspace, cwd=cwd_base
         )
         # Obfuscation / lookalike expansions are string-scanned above; avoid a
         # second FS walk over synthetic fragments (keeps the suite timeout-safe).
         if custom_shell is None and scan_cmd != _mask_scope_launcher(cmd):
             custom_shell = shell_mentions_custom_rule(
-                scan_cmd, custom.rules, home=home, workspace=workspace
+                scan_cmd,
+                custom.rules,
+                home=home,
+                workspace=workspace,
+                cwd=cwd_base,
             )
         if custom_shell is not None:
             custom_decision = _decision_from_custom_match(custom_shell)

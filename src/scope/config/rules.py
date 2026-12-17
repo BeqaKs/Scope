@@ -502,9 +502,11 @@ def match_path(
 
 _ABS_PATH_TOKEN_RE = re.compile(r"(?:^|[\s;|&\"'=])(/[^\s;|&\"']+)")
 _C_FLAG_RE = re.compile(
-    r"(?i)(?:^|[\s;|&])(?:tar|git|busybox\s+tar)\b[^\n;|&]*?\s-C\s+([^\s;|&]+)"
+    r"(?i)(?:^|[\s;|&])(?:tar|git|make|env|busybox\s+tar)\b[^\n;|&]*?\s-C\s+([^\s;|&]+)"
 )
-_CD_RE = re.compile(r"(?i)(?:^|[\s;|&\"'])cd\s+(?:--\s+)?([^\s;|&\"']+)")
+_CD_RE = re.compile(
+    r"(?i)(?:^|[\s;|&\"'(])(?:cd|pushd)\s+(?:--\s+)?([^\s;|&\"']+)"
+)
 
 
 def _shell_cd_bases(command: str, *, workspace: Path, home: Path) -> list[Path]:
@@ -571,33 +573,49 @@ def shell_mentions_custom_rule(
     *,
     home: Path,
     workspace: Path,
+    cwd: Path | None = None,
 ) -> RuleMatch | None:
     """Best-effort: resolve path-like tokens and match custom protect rules (shell op)."""
     hm = home.expanduser().resolve()
     ws = workspace.expanduser().resolve()
-    cd_bases = _shell_cd_bases(command, workspace=ws, home=hm)
-    bases = [ws, *cd_bases]
+    cwd_base: Path | None = None
+    if cwd is not None:
+        try:
+            cwd_base = cwd.expanduser().resolve()
+        except OSError:
+            cwd_base = cwd
+    scan_root = cwd_base or ws
+    cd_bases = _shell_cd_bases(command, workspace=scan_root, home=hm)
+    bases = [scan_root, *cd_bases]
+    if ws not in bases:
+        bases.append(ws)
     candidates: list[str] = []
     candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(command))
     candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(command))
-    include_bare = bool(cd_bases)
     for tok in re.findall(r"[^\s;|&\"']+", command):
         cleaned = tok.strip().strip("'\"")
         if not cleaned or cleaned.startswith("-"):
             continue
-        pathish = "/" in cleaned or cleaned.startswith(("~", ".", "$"))
-        if (include_bare or pathish) and cleaned not in candidates:
+        if cleaned not in candidates:
             candidates.append(cleaned)
     best: RuleMatch | None = None
     for token in candidates:
         for root in bases:
-            path = _expand_shell_token(token, workspace=ws, home=hm, base=root)
+            path = _expand_shell_token(token, workspace=scan_root, home=hm, base=root)
             if path is None:
                 try:
                     raw = token.strip().strip("'\"")
                     path = _resolve_path(root / raw)
                 except OSError:
                     continue
+            try:
+                exists = path.exists() or path.is_symlink()
+            except OSError:
+                exists = False
+            if not exists and root == scan_root and "/" not in token and not token.startswith(
+                ("~", ".", "$")
+            ):
+                continue
             hit = match_path(path, rules, home=hm, op="shell")
             if hit is None:
                 hit = match_path(path.parent, rules, home=hm, op="shell")
