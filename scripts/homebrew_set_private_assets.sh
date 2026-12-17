@@ -85,8 +85,8 @@ if n != 1:
     raise SystemExit("could not patch formula sha256")
 ft2 = re.sub(r"brew-v[0-9][\w.]*", f"brew-v{version}", ft2)
 ft2 = re.sub(
-    r"scope_guard-[0-9][\w.]*\.tar\.gz",
-    f"scope_guard-{version}.tar.gz",
+    r"(?:getscope|scope_guard)-[0-9][\w.]*\.tar\.gz",
+    f"getscope-{version}.tar.gz",
     ft2,
 )
 formula.write_text(ft2, encoding="utf-8")

@@ -15,8 +15,8 @@ UpdateMethod = Literal["brew", "pipx", "uv", "pip", "editable", "unknown"]
 
 # One-line upgrade hints — Scope never runs these for non-brew installs.
 _HINTS: dict[UpdateMethod, str] = {
-    "pipx": 'pipx upgrade scope-guard || pipx reinstall "git+https://github.com/BeqaKs/Scope.git"',
-    "uv": 'uv tool upgrade scope-guard || uv tool install --force "git+https://github.com/BeqaKs/Scope.git"',
+    "pipx": 'pipx upgrade getscope || pipx reinstall "git+https://github.com/BeqaKs/Scope.git"',
+    "uv": 'uv tool upgrade getscope || uv tool install --force "git+https://github.com/BeqaKs/Scope.git"',
     "pip": 'pip install -U "git+https://github.com/BeqaKs/Scope.git"',
     "editable": 'git pull && pip install -e ".[dev]"',
     "unknown": 'pip install -U "git+https://github.com/BeqaKs/Scope.git"',
@@ -121,7 +121,7 @@ def _distribution_editable() -> bool:
     except ImportError:
         return False
     try:
-        dist = distribution("scope-guard")
+        dist = distribution("getscope")
     except Exception:
         return False
     direct = Path(str(dist.locate_file("direct_url.json")))
@@ -155,7 +155,7 @@ def _find_project_root(start: Path) -> Path | None:
                 text = pyproject.read_text(encoding="utf-8")
             except OSError:
                 text = ""
-            if 'name = "scope-guard"' in text or "name = 'scope-guard'" in text:
+            if 'name = "getscope"' in text or "name = 'getscope'" in text:
                 return cur
         if cur.parent == cur:
             break

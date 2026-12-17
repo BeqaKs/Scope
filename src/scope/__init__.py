@@ -6,7 +6,7 @@ from typing import Any
 
 
 def _package_version() -> str:
-    """Single source of truth: installed dist metadata for ``scope-guard``.
+    """Single source of truth: installed dist metadata for ``getscope``.
 
     Falls back to ``pyproject.toml`` only when the package is not installed
     (e.g. ``PYTHONPATH=src`` without an editable install).
@@ -15,7 +15,7 @@ def _package_version() -> str:
     from pathlib import Path
 
     try:
-        return version("scope-guard")
+        return version("getscope")
     except PackageNotFoundError:
         pass
     pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"

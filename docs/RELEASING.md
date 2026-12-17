@@ -28,7 +28,7 @@ everyday-scenario case blocks the bump.
 | Concurrency | Group `private-homebrew-release`, **no** cancel-in-progress (notarization must finish) |
 | Version | Auto from all `brew-v*` tags (`scripts/next_brew_version.sh`): after latest stable `A.B.C` → `A.B.(C+1)rcN` (never ≤ latest stable; legacy pre-stable stays `1.0.0rcN`). Optional `force_version` on dispatch (`1.0.1` = stable) |
 | Tag / release | `brew-v*` on `BeqaKs/Scope` (not `v*`, so `release.yml` / PyPI never runs). Stable `X.Y.Z` → **Latest** + public browser URLs + tap bump; `rcN` → GitHub **prerelease only** (not Latest; public tap unchanged) |
-| Assets | `scope_guard-*.tar.gz`, `scope_guard-*-py3-none-any.whl`, `ScopeBar-*.zip`, `ScopeBar-*.dmg` |
+| Assets | `getscope-*.tar.gz`, `getscope-*-py3-none-any.whl`, `ScopeBar-*.zip`, `ScopeBar-*.dmg` |
 | Linux runner | `[self-hosted, linux, scope-ci]` — sdist/wheel, GitHub Release, tap bump (stable) |
 | Mac runner | `[self-hosted, macOS, scope-ci-mac]` — `macos/release.sh --notarize` via login keychain |
 | Tap | **Stable only.** Updates formula/cask url + sha256 + version; pushes public `BeqaKs/homebrew-tap` (author/committer `91750923+BeqaKs@users.noreply.github.com`). Prereleases must not move the tap off the last stable. |

@@ -692,7 +692,7 @@ def test_watch_cli_requires_textual_message(monkeypatch: pytest.MonkeyPatch) -> 
     result = runner.invoke(cli_app, ["watch"])
     assert result.exit_code == 1
     combined = (result.stdout or "") + (result.stderr or "")
-    assert "scope-guard[watch]" in combined
+    assert "getscope[watch]" in combined
 
 
 def test_app_format_event_detail_plain_export() -> None:

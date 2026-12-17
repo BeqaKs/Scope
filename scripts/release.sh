@@ -108,12 +108,8 @@ if [[ "$BUILD_PYTHON" -eq 1 ]]; then
   PY="$PACK_VENV/bin/python"
   "$PY" -m pip install -q --upgrade pip build twine
   "$PY" -m build
-  SDIST="$(ls -1 "$DIST_PY"/scope_guard-"${VERSION}".tar.gz 2>/dev/null | head -1 || true)"
-  # hatch may emit scope_guard or scope-guard depending on normalization
-  if [[ -z "$SDIST" ]]; then
-    SDIST="$(ls -1 "$DIST_PY"/scope-guard-"${VERSION}".tar.gz 2>/dev/null | head -1 || true)"
-  fi
-  WHEEL="$(ls -1 "$DIST_PY"/scope_guard-"${VERSION}"-*.whl 2>/dev/null | head -1 || true)"
+  SDIST="$(ls -1 "$DIST_PY"/getscope-"${VERSION}".tar.gz 2>/dev/null | head -1 || true)"
+  WHEEL="$(ls -1 "$DIST_PY"/getscope-"${VERSION}"-*.whl 2>/dev/null | head -1 || true)"
   [[ -n "$SDIST" && -f "$SDIST" ]] || die "sdist missing under $DIST_PY"
   [[ -n "$WHEEL" && -f "$WHEEL" ]] || die "wheel missing under $DIST_PY"
   log "twine check"

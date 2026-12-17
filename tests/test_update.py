@@ -270,7 +270,7 @@ def test_pipx_prints_hint(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> N
     write_stamp(
         paths,
         method="pipx",
-        cli=str(fake_home / ".local/pipx/venvs/scope-guard/bin/scope"),
+        cli=str(fake_home / ".local/pipx/venvs/getscope/bin/scope"),
     )
 
     result = run_update(paths, assume_yes=True, confirm=lambda _p: True)
@@ -326,7 +326,7 @@ def test_check_cli_flag(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     _env(fake_home, monkeypatch)
     paths = scope_paths()
     paths.ensure()
-    write_stamp(paths, method="pipx", cli=str(fake_home / ".local/pipx/venvs/scope-guard/bin/scope"))
+    write_stamp(paths, method="pipx", cli=str(fake_home / ".local/pipx/venvs/getscope/bin/scope"))
 
     result = runner.invoke(app, ["update", "--check"])
     assert result.exit_code == 0, result.stdout + result.stderr
@@ -339,7 +339,7 @@ def test_confirm_cancel(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     _env(fake_home, monkeypatch)
     paths = scope_paths()
     paths.ensure()
-    write_stamp(paths, method="pipx", cli=str(fake_home / ".local/pipx/venvs/scope-guard/bin/scope"))
+    write_stamp(paths, method="pipx", cli=str(fake_home / ".local/pipx/venvs/getscope/bin/scope"))
 
     result = run_update(paths, assume_yes=False, confirm=lambda _p: False)
     assert result.ok
@@ -367,7 +367,7 @@ def test_rules_toml_untouched(fake_home: Path, monkeypatch: pytest.MonkeyPatch) 
     _env(fake_home, monkeypatch)
     paths = scope_paths()
     paths.ensure()
-    write_stamp(paths, method="pipx", cli=str(fake_home / ".local/pipx/venvs/scope-guard/bin/scope"))
+    write_stamp(paths, method="pipx", cli=str(fake_home / ".local/pipx/venvs/getscope/bin/scope"))
     rules = paths.scope_home / "rules.toml"
     rules.write_text('protect = ["~/secret"]\n', encoding="utf-8")
     rules.chmod(0o444)

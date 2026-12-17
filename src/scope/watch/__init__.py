@@ -1,4 +1,4 @@
-"""``scope watch`` Textual TUI (optional extra: scope-guard[watch])."""
+"""``scope watch`` Textual TUI (optional extra: getscope[watch])."""
 
 from __future__ import annotations
 

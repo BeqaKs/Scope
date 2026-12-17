@@ -224,19 +224,19 @@ Format: short ADR-style entries. Append-only.
 ## D039 — Easy Mac install packaging (pre-6b)
 
 - **Context:** Before Phase 6b, Mac install should be one-liner friendly without agents creating repos/tags/releases or publishing PyPI.
-- **Decision (updated 2026-12-02 Beqa):** Product/dist name is **Scope Guard** / **`scope-guard`**; CLI stays **`scope`**. `requires-python >=3.11`. First public release will be **`1.0.0`**; current tree is **`1.0.0rc4`** (PEP 440); private Homebrew tags use `brew-v1.0.0rcN` (public `v*` still reserved for TestPyPI/PyPI). Homebrew formula is `Formula/scope-guard.rb` (`class ScopeGuard`) for tap **`BeqaKs/homebrew-tap`** (private until launch): `brew install beqaks/tap/scope-guard`. Agents must **not** push the tap. First-run: `scope init` (alias `setup --interactive`); `uninstall --adapter all` restores backups. `scripts/install.sh` prefers brew → pipx → uv (no sudo). Docs: [`INSTALL.md`](./INSTALL.md).
-- **Date:** 2026-12-02
+- **Decision (updated 2026-12-17 Beqa):** Product name is **Scope Guard**; Homebrew formula stays **`scope-guard`**; PyPI distribution is **`getscope`** (`scope` taken; `scope-guard` rejected as too similar to `scopeguard`); CLI stays **`scope`**. `requires-python >=3.11`. First public release will be **`1.0.0`**; private Homebrew tags use `brew-v1.0.0rcN` (public `v*` still reserved for TestPyPI/PyPI). Homebrew formula is `Formula/scope-guard.rb` (`class ScopeGuard`) for tap **`BeqaKs/homebrew-tap`**: `brew install beqaks/tap/scope-guard`. Agents must **not** push the tap. First-run: `scope init` (alias `setup --interactive`); `uninstall --adapter all` restores backups. `scripts/install.sh` prefers brew → pipx → uv (no sudo). Docs: [`INSTALL.md`](./INSTALL.md).
+- **Date:** 2026-12-02 (PyPI name → `getscope` 2026-12-17)
 
 ## D041 — PyPI Trusted Publishing (OIDC) for Scope Guard
 
 - **Context:** Windows/Linux will install from PyPI later; no API tokens in the repo.
-- **Decision:** `.github/workflows/release.yml` builds sdist+wheel on `v*` tag push. Tags containing `rc` publish to **TestPyPI**; final tags publish to **PyPI**, both via `pypa/gh-action-pypi-publish` + GitHub Environments `testpypi` / `pypi` and PyPI Trusted Publishing (OIDC). Beqa creates accounts and pending trusted publishers for project `scope-guard` (see [`INSTALL.md`](./INSTALL.md)). Agents do not cut tags or publish.
-- **Date:** 2026-12-02
+- **Decision:** `.github/workflows/release.yml` builds sdist+wheel on `v*` tag push. Tags containing `rc` publish to **TestPyPI**; final tags publish to **PyPI**, both via `pypa/gh-action-pypi-publish` + GitHub Environments `testpypi` / `pypi` and PyPI Trusted Publishing (OIDC). Beqa creates accounts and pending trusted publishers for project `getscope` (see [`INSTALL.md`](./INSTALL.md)). Agents do not cut tags or publish.
+- **Date:** 2026-12-02 (project name → `getscope` 2026-12-17)
 
 ## D042 — Phase 6b `scope watch` (Textual)
 
 - **Context:** Beqa approved 6a (Mac-verified). Next UX surface is a live terminal feed with the Scope knight.
-- **Decision:** `scope watch` is a **read-only** Textual TUI (`scope-guard[watch]` optional extra; graceful install hint if missing; `textual` also listed under `dev` for tests). Lives under `src/scope/watch/` with knight art/state in `knight.py` (6c sprites swap frames only). Shared JSONL follow in `activity/follow.py` handles missing/truncate/rotate. Filters: adapter cycle, min severity, rule substring, text search. Header: severity counts + doctor protection (incl Codex INACTIVE). Knight: idle / shield-raise on deny / severe flash / inactive. Keys: `q f s r / p enter c ?`. Target **80×24**. No config or log writes from the UI.
+- **Decision:** `scope watch` is a **read-only** Textual TUI (`getscope[watch]` optional extra; graceful install hint if missing; `textual` also listed under `dev` for tests). Lives under `src/scope/watch/` with knight art/state in `knight.py` (6c sprites swap frames only). Shared JSONL follow in `activity/follow.py` handles missing/truncate/rotate. Filters: adapter cycle, min severity, rule substring, text search. Header: severity counts + doctor protection (incl Codex INACTIVE). Knight: idle / shield-raise on deny / severe flash / inactive. Keys: `q f s r / p enter c ?`. Target **80×24**. No config or log writes from the UI.
 - **Date:** 2026-12-02
 
 ## D043 — Phase 6d macOS menu bar (SwiftPM ScopeBar)
@@ -248,7 +248,7 @@ Format: short ADR-style entries. Append-only.
 ## D044 — Installed CLI hooks use tool venv (no stale ~/.scope/runtime copy)
 
 - **Context:** Mac `scope init` from uv/pipx `1.0.0rc1` reused a leftover `~/.scope/runtime` stamped/imported as `0.4.0` (no severity). Cause: without a source tree, reuse compared the stamp only to the **runtime’s own** `scope.__version__` (always matches itself).
-- **Decision:** Always compare against the **invoking CLI** version (`importlib.metadata` `scope-guard` / `scope.__version__`). When no source tree is found (installed dist), do **not** keep a separate package copy: stamp `mode=cli_venv` and point hook launchers at `sys.executable` of the tool venv (reject Cellar/ephemeral). Dev checkouts still build `~/.scope/runtime` from the tree. `scope init` / `scope doctor` print a loud WARNING (and doctor `runtime_source` **failed**) when stamp/runtime version ≠ CLI; fix with `scope setup --rebuild-runtime` / `scope init -y --rebuild-runtime`.
+- **Decision:** Always compare against the **invoking CLI** version (`importlib.metadata` `getscope` / `scope.__version__`). When no source tree is found (installed dist), do **not** keep a separate package copy: stamp `mode=cli_venv` and point hook launchers at `sys.executable` of the tool venv (reject Cellar/ephemeral). Dev checkouts still build `~/.scope/runtime` from the tree. `scope init` / `scope doctor` print a loud WARNING (and doctor `runtime_source` **failed**) when stamp/runtime version ≠ CLI; fix with `scope setup --rebuild-runtime` / `scope init -y --rebuild-runtime`.
 - **Date:** 2026-12-02
 
 ## D045 — Doctor/init hook probes must not write activity.jsonl

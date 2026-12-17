@@ -27,7 +27,7 @@
 │            credentials).                                                     │
 │ activity   Show activity history from redacted JSONL (skips corrupt lines).  │
 │ log        Alias for `scope activity`.                                       │
-│ watch      Live Textual TUI for activity (read-only). Requires scope-guard.  │
+│ watch      Live Textual TUI for activity (read-only). Requires getscope.     │
 │ doctor     Inspect Scope install integrity with honest coverage labels.      │
 │ report     Write Markdown + JSON report of last verify and activity summary. │
 ╰──────────────────────────────────────────────────────────────────────────────╯

@@ -2,7 +2,7 @@
 
 **Status:** plan approved (Beqa). D047–D049 shipping; Homebrew packaging lives in `packaging/homebrew/`; the public tap is `BeqaKs/homebrew-tap`.  
 **Goal:** non-technical users get a working CLI + ScopeBar with the fewest commands.  
-**Current baseline:** PyPI name `scope-guard`, CLI `scope`, packaging under `packaging/homebrew/`, notarized `ScopeBar` via `macos/release.sh`, PyPI Trusted Publishing on tag (`release.yml`), tap `BeqaKs/homebrew-tap` (public).
+**Current baseline:** PyPI name `getscope`, Homebrew formula `scope-guard`, CLI `scope`, packaging under `packaging/homebrew/`, notarized `ScopeBar` via `macos/release.sh`, PyPI Trusted Publishing on tag (`release.yml`), tap `BeqaKs/homebrew-tap` (public).
 
 ---
 
@@ -36,7 +36,7 @@ Homebrew formulae **cannot** `depends_on cask:` (no formula→cask edge in curre
 | **`brew install --cask beqaks/tap/scope-bar`** | Formula `scope-guard` (CLI + `[watch]` resources) **then** notarized `ScopeBar.app` |
 | `brew install beqaks/tap/scope-guard` | CLI only; caveats print the cask line |
 
-- **Formula `scope-guard`:** `Language::Python::Virtualenv` + locked `resource` blocks for `scope-guard[watch]` deps; `bin/scope` symlink.
+- **Formula `scope-guard`:** `Language::Python::Virtualenv` + locked `resource` blocks for `getscope[watch]` deps; `bin/scope` symlink.
 - **Cask `scope-bar`:** `depends_on formula: "scope-guard"`; zip from GitHub Releases (`ScopeBar-<version>.zip`).
 - Sources of truth in-repo: `packaging/homebrew/Formula/scope-guard.rb`, `packaging/homebrew/Casks/scope-bar.rb` (copy into `BeqaKs/homebrew-tap` at publish time).
 - Reject **C** for the default path. Keep `scope bar …` only as recovery/doctor helper.
@@ -154,7 +154,7 @@ Today: app probes `SCOPE_CLI`, `~/.local/bin/scope`, `~/.scope/runtime/bin/scope
 
 | Option | Notes |
 | --- | --- |
-| **Virtualenv formula + resources** | Current stub; after PyPI, generate resources (`homebrew-pypi-poet` / pip resource blocks); `pip install scope-guard[watch]` into `libexec` |
+| **Virtualenv formula + resources** | Current stub; after PyPI, generate resources (`homebrew-pypi-poet` / pip resource blocks); `pip install getscope[watch]` into `libexec` |
 | **Depend on uv / pipx** | Non-deterministic, fights `brew audit`, network at runtime |
 | **Bottle a standalone binary** | PyInstaller/etc. — heavy, separate Mac CI story |
 
@@ -164,7 +164,7 @@ Today: app probes `SCOPE_CLI`, `~/.local/bin/scope`, `~/.scope/runtime/bin/scope
 
 ### Q4 — Windows & Linux (PyPI)
 
-- **`pipx install scope-guard`** / **`uv tool install scope-guard`** (and `scripts/install.sh` fallback): **CLI only** (includes Textual watch).
+- **`pipx install getscope`** / **`uv tool install getscope`** (and `scripts/install.sh` fallback): **CLI only** (includes Textual watch).
 - No ScopeBar build.
 - **`scope init`:** same agent/hook/verify flow; on non-macOS print one clear line: menu bar is macOS-only — use **`scope watch`** for live protection view. Do not error.
 - Uninstall: hooks + backups only (no login item / app).
