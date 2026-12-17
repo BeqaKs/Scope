@@ -129,10 +129,25 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
             cwd = Path(cwd_raw).expanduser().resolve()
         except OSError:
             cwd = Path(cwd_raw)
+    file_paths: list[str] = []
     if file_path:
         from scope.core.policy import expand_agent_path
+        from scope.core.shell_paths import (
+            concrete_prefix_from_glob,
+            expand_shell_glob_token,
+            token_has_shell_glob,
+        )
 
-        file_path = str(expand_agent_path(file_path, home=home, base=cwd or workspace))
+        base = cwd or workspace or home
+        if token_has_shell_glob(file_path):
+            for hit in expand_shell_glob_token(file_path, base=base):
+                file_paths.append(str(hit))
+            prefix = concrete_prefix_from_glob(file_path)
+            if prefix:
+                file_paths.append(str(expand_agent_path(prefix, home=home, base=base)))
+        if not file_paths:
+            file_paths.append(str(expand_agent_path(file_path, home=home, base=base)))
+        file_path = file_paths[0]
     profile_label = (
         profile.name.value if hasattr(profile.name, "value") else str(profile.name)
     )
@@ -201,7 +216,7 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
                 result["_profile_name"] = profile_label
                 result["_workspace_source"] = _ws_source
                 return result
-    if probe_ws is not None and file_path and action_hint not in {
+    if probe_ws is not None and file_paths and action_hint not in {
         "write",
         "edit",
         "create",
@@ -209,22 +224,23 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
     }:
         from scope.core.policy import path_is_secret
 
-        if path_is_secret(file_path, home, profile, workspace=probe_ws):
-            action = Action(
-                kind=ActionKind.READ_FILE,
-                path=file_path,
-                workspace=probe_ws,
-                home=home,
-                extra={"cwd": str(cwd)} if cwd is not None else {},
-            )
-            decision = decide(action, profile)
-            if decision.effect == Effect.DENY:
-                result = decision.as_hook_response()
-                result["rule_id"] = decision.rule_id
-                result["reason"] = decision.reason
-                result["_profile_name"] = profile_label
-                result["_workspace_source"] = _ws_source
-                return result
+        for candidate in file_paths:
+            if path_is_secret(candidate, home, profile, workspace=probe_ws):
+                action = Action(
+                    kind=ActionKind.READ_FILE,
+                    path=candidate,
+                    workspace=probe_ws,
+                    home=home,
+                    extra={"cwd": str(cwd)} if cwd is not None else {},
+                )
+                decision = decide(action, profile)
+                if decision.effect == Effect.DENY:
+                    result = decision.as_hook_response()
+                    result["rule_id"] = decision.rule_id
+                    result["reason"] = decision.reason
+                    result["_profile_name"] = profile_label
+                    result["_workspace_source"] = _ws_source
+                    return result
 
     # D091: cwd / any workspace root inside a protect rule → deny shell and
     # file tools that touch that tree (bare `ls -la` with workspace=protect).
@@ -275,9 +291,9 @@ def evaluate_policy_payload(payload: dict[str, Any]) -> dict[str, Any]:
             result["_profile_name"] = profile_label
             result["_workspace_source"] = _ws_source
             return result
-        if file_path:
+        for candidate in file_paths or ([file_path] if file_path else []):
             path_hit = decision_for_protected_location(
-                file_path,
+                candidate,
                 home=home,
                 profile=profile,
                 rules=custom_rules,

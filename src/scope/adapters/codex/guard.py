@@ -37,9 +37,26 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
     file_path = str(
         tool_input.get("file_path")
         or tool_input.get("path")
+        or tool_input.get("notebook_path")
         or raw.get("file_path")
         or ""
     )
+    if not file_path:
+        from scope.core.shell_paths import concrete_prefix_from_glob
+
+        for key in ("pattern", "glob", "glob_pattern"):
+            val = tool_input.get(key)
+            if val:
+                file_path = concrete_prefix_from_glob(str(val)) or str(val)
+                break
+    read_tools = {"Read", "Glob", "Grep", "LS", "read", "glob", "grep", "ls"}
+    write_tools = {"Write", "Edit", "NotebookEdit", "MultiEdit", "write", "edit"}
+    action = ""
+    if file_path and not command:
+        if tool_name in write_tools:
+            action = "write"
+        elif tool_name in read_tools or tool_name:
+            action = "read"
     cwd = raw.get("cwd") or raw.get("CWD")
     roots = raw.get("workspace_roots") or raw.get("workspaceRoots")
     out: dict[str, Any] = {
@@ -47,7 +64,7 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
         "tool_name": tool_name or "Bash",
         "command": "" if is_apply_patch_tool(tool_name) else command,
         "file_path": file_path,
-        "action": "write" if file_path and not command else "",
+        "action": action if not is_apply_patch_tool(tool_name) else "write",
         "cwd": cwd,
         "patch_command": command if is_apply_patch_tool(tool_name) else "",
     }

@@ -25,10 +25,24 @@ _MAX_STDIN_BYTES = 1_000_000
 
 
 def _tool_path(tool_input: dict[str, Any]) -> str:
-    for key in ("file_path", "filePath", "path", "notebook_path"):
+    for key in ("file_path", "filePath", "path", "notebook_path", "target_directory"):
         val = tool_input.get(key)
         if val:
             return str(val)
+    return ""
+
+
+def _glob_pattern_path(tool_input: dict[str, Any]) -> str:
+    """Concrete prefix from Glob/Grep ``pattern`` so protect roots still match."""
+    from scope.core.shell_paths import concrete_prefix_from_glob
+
+    for key in ("pattern", "glob", "glob_pattern"):
+        val = tool_input.get(key)
+        if not val:
+            continue
+        prefix = concrete_prefix_from_glob(str(val))
+        if prefix:
+            return prefix
     return ""
 
 
@@ -48,8 +62,8 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
     elif tool_name in {"Write", "Edit", "NotebookEdit", "MultiEdit"}:
         file_path = _tool_path(tool_input)
         action = "write"
-    elif tool_name in {"Read"}:
-        file_path = _tool_path(tool_input)
+    elif tool_name in {"Read", "Glob", "Grep", "LS"}:
+        file_path = _tool_path(tool_input) or _glob_pattern_path(tool_input)
         action = "read"
     elif tool_name in {"WebFetch", "WebSearch"}:
         # Network tools — same default-deny as ActionKind.NETWORK (D079).
@@ -61,7 +75,7 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
             or ""
         )
     else:
-        file_path = _tool_path(tool_input)
+        file_path = _tool_path(tool_input) or _glob_pattern_path(tool_input)
         command = str(tool_input.get("command") or "")
 
     cwd = raw.get("cwd") or raw.get("CWD")

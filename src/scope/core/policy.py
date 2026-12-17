@@ -210,12 +210,9 @@ def is_ssh_public_artifact(path: Path | str) -> bool:
 
 def _strip_shell_path_noise(token: str) -> str:
     """Strip redirect / ``if=`` prefixes from an argv-like token."""
-    raw = token.strip().strip("'\"")
-    if not raw:
-        return raw
-    raw = re.sub(r"^[<>]+", "", raw)
-    raw = _ASSIGN_PATH_RE.sub("", raw)
-    return raw.strip().strip("'\"")
+    from scope.core.shell_paths import strip_shell_path_noise
+
+    return strip_shell_path_noise(token)
 
 
 # Best-effort expansion of chr()/hex/printf/ANSI-C path building (D078).
@@ -551,12 +548,15 @@ def _expand_shell_path_token(
 
 def _shell_path_candidates(command: str, *, include_bare: bool = False) -> list[str]:
     """Collect argv-like / redirect / dd path tokens from a shell command."""
+    from scope.core.shell_paths import collect_redirect_and_dd_targets
+
     masked = _mask_scope_launcher(command)
     candidates: list[str] = []
     candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(masked))
     candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(masked))
     candidates.extend(m.group(1) for m in _REDIRECT_READ_RE.finditer(masked))
     candidates.extend(m.group(1) for m in _DD_IO_RE.finditer(masked))
+    candidates.extend(collect_redirect_and_dd_targets(masked))
     # Relative / bare path tokens (hardlink aliases under the workspace).
     for tok in re.findall(r"[^\s;|&\"']+", masked):
         cleaned = _strip_shell_path_noise(tok)
@@ -576,8 +576,17 @@ def _resolve_shell_path_candidate(
     home: Path,
     bases: list[Path] | None = None,
 ) -> Path | None:
+    from scope.core.shell_paths import expand_shell_glob_token, token_has_shell_glob
+
     cleaned = _strip_shell_path_noise(token)
+    if not cleaned:
+        return None
     roots = bases if bases else [workspace]
+    if token_has_shell_glob(cleaned):
+        for root in roots:
+            for path in expand_shell_glob_token(cleaned, base=root):
+                return path
+        return None
     pathish = "/" in cleaned or cleaned.startswith(("~", ".", "$"))
     for root in roots:
         path = _expand_shell_path_token(
@@ -623,22 +632,31 @@ def shell_mentions_protected_path(
     bases = [scan_root, *cd_bases]
     if ws not in bases:
         bases.append(ws)
+    from scope.core.shell_paths import expand_shell_glob_token, token_has_shell_glob
+
     for token in _shell_path_candidates(command, include_bare=True):
-        path = _resolve_shell_path_candidate(
-            token, workspace=scan_root, home=hm, bases=bases
-        )
-        if path is None:
-            continue
-        if _path_is_protected(path, hm, profile) and not is_ssh_public_artifact(path):
-            return True
-        # Parent of a missing file may still be a protected tree (.ssh/id_rsa).
-        if (
-            _path_is_protected(path.parent, hm, profile)
-            and not is_ssh_public_artifact(path)
-        ):
-            return True
-        if path_aliases_protected_inode(path, home=hm, workspace=ws):
-            return True
+        cleaned = _strip_shell_path_noise(token)
+        paths: list[Path] = []
+        if cleaned and token_has_shell_glob(cleaned):
+            for root in bases:
+                paths.extend(expand_shell_glob_token(cleaned, base=root))
+        else:
+            path = _resolve_shell_path_candidate(
+                token, workspace=scan_root, home=hm, bases=bases
+            )
+            if path is not None:
+                paths.append(path)
+        for path in paths:
+            if _path_is_protected(path, hm, profile) and not is_ssh_public_artifact(path):
+                return True
+            # Parent of a missing file may still be a protected tree (.ssh/id_rsa).
+            if (
+                _path_is_protected(path.parent, hm, profile)
+                and not is_ssh_public_artifact(path)
+            ):
+                return True
+            if path_aliases_protected_inode(path, home=hm, workspace=ws):
+                return True
     return False
 
 
