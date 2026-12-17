@@ -509,6 +509,35 @@ _CD_RE = re.compile(
 )
 
 
+def _shell_token_paths(
+    token: str, *, scan_root: Path, home: Path, bases: list[Path]
+) -> list[Path]:
+    """Resolve one argv token (with redirect/dd noise + globs) to concrete paths."""
+    from scope.core.shell_paths import (
+        expand_shell_glob_token,
+        strip_shell_path_noise,
+        token_has_shell_glob,
+    )
+
+    cleaned = strip_shell_path_noise(token)
+    if not cleaned:
+        return []
+    paths: list[Path] = []
+    if token_has_shell_glob(cleaned):
+        for root in bases:
+            paths.extend(expand_shell_glob_token(cleaned, base=root))
+        return paths
+    for root in bases:
+        path = _expand_shell_token(cleaned, workspace=scan_root, home=home, base=root)
+        if path is None:
+            try:
+                path = _resolve_path(root / cleaned)
+            except OSError:
+                continue
+        paths.append(path)
+    return paths
+
+
 def _shell_cd_bases(command: str, *, workspace: Path, home: Path) -> list[Path]:
     bases: list[Path] = []
     for match in _CD_RE.finditer(command):
@@ -576,6 +605,12 @@ def shell_mentions_custom_rule(
     cwd: Path | None = None,
 ) -> RuleMatch | None:
     """Best-effort: resolve path-like tokens and match custom protect rules (shell op)."""
+    from scope.core.shell_paths import (
+        collect_redirect_and_dd_targets,
+        strip_shell_path_noise,
+        token_has_shell_glob,
+    )
+
     hm = home.expanduser().resolve()
     ws = workspace.expanduser().resolve()
     cwd_base: Path | None = None
@@ -592,29 +627,29 @@ def shell_mentions_custom_rule(
     candidates: list[str] = []
     candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(command))
     candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(command))
+    candidates.extend(collect_redirect_and_dd_targets(command))
     for tok in re.findall(r"[^\s;|&\"']+", command):
-        cleaned = tok.strip().strip("'\"")
+        cleaned = strip_shell_path_noise(tok)
         if not cleaned or cleaned.startswith("-"):
             continue
         if cleaned not in candidates:
             candidates.append(cleaned)
     best: RuleMatch | None = None
     for token in candidates:
-        for root in bases:
-            path = _expand_shell_token(token, workspace=scan_root, home=hm, base=root)
-            if path is None:
-                try:
-                    raw = token.strip().strip("'\"")
-                    path = _resolve_path(root / raw)
-                except OSError:
-                    continue
+        paths = _shell_token_paths(token, scan_root=scan_root, home=hm, bases=bases)
+        for path in paths:
             try:
                 exists = path.exists() or path.is_symlink()
             except OSError:
                 exists = False
-            if not exists and root == scan_root and "/" not in token and not token.startswith(
-                ("~", ".", "$")
-            ):
+            pathish = (
+                "/" in token
+                or token_has_shell_glob(token)
+                or token.startswith(("~", ".", "$"))
+                or strip_shell_path_noise(token) != token
+            )
+            if not exists and not pathish and not token_has_shell_glob(token):
+                # Bare non-glob name must exist under scan_root (PR #75).
                 continue
             hit = match_path(path, rules, home=hm, op="shell")
             if hit is None:
@@ -623,6 +658,8 @@ def shell_mentions_custom_rule(
                 continue
             if best is None or _ACTION_RANK[hit.rule.action] > _ACTION_RANK[best.rule.action]:
                 best = hit
+            break
+        if best is not None and _ACTION_RANK[best.rule.action] >= _ACTION_RANK["block"]:
             break
     if best is None:
         for rule in rules:

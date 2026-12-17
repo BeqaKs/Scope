@@ -46,6 +46,12 @@ _READ_TOOLS = frozenset(
         "fs_read",
         "notebook_read",
         "list_directory",
+        "glob",
+        "grep",
+        "search_files",
+        "find_by_name",
+        "list_dir",
+        "ls",
     }
 )
 _WRITE_TOOLS = frozenset(
@@ -81,6 +87,10 @@ _PATH_KEYS = (
     "file",
     "target_file",
     "dir_path",
+    "target_directory",
+    "pattern",
+    "glob",
+    "glob_pattern",
 )
 _PATH_LIST_KEYS = ("paths", "files", "file_paths", "operations")
 _COMMAND_KEYS = ("command", "CommandLine", "cmd", "commands", "script")
@@ -214,20 +224,55 @@ def _path_texts(value: Any) -> list[str]:
     return []
 
 
+_GLOB_PATH_KEYS = frozenset({"pattern", "glob", "glob_pattern"})
+
+
+def _normalize_path_candidate(raw: str, *, from_glob_key: bool) -> list[str]:
+    """Keep concrete paths; collapse glob patterns to a non-meta prefix + raw."""
+    text = raw.strip()
+    if not text:
+        return []
+    if from_glob_key or any(ch in text for ch in "*?[{"):
+        from scope.core.shell_paths import concrete_prefix_from_glob
+
+        prefix = concrete_prefix_from_glob(text)
+        out: list[str] = []
+        if prefix:
+            out.append(prefix)
+        if text not in out:
+            out.append(text)
+        return out
+    return [text]
+
+
 def collect_paths(tool_input: Any) -> list[str]:
     tool_input = _dejson(tool_input)
     if isinstance(tool_input, str):
-        return [tool_input] if tool_input.strip() else []
+        return _normalize_path_candidate(tool_input, from_glob_key=False)
     if not isinstance(tool_input, dict):
-        return _path_texts(tool_input)
-    out: list[str] = []
+        out: list[str] = []
+        for item in _path_texts(tool_input):
+            out.extend(_normalize_path_candidate(item, from_glob_key=False))
+        return out
+    out = []
     for key in _PATH_KEYS:
         if key in tool_input:
-            out.extend(_path_texts(tool_input[key]))
+            for item in _path_texts(tool_input[key]):
+                out.extend(
+                    _normalize_path_candidate(item, from_glob_key=key in _GLOB_PATH_KEYS)
+                )
     for key in _PATH_LIST_KEYS:
         if key in tool_input:
-            out.extend(_path_texts(tool_input[key]))
-    return out
+            for item in _path_texts(tool_input[key]):
+                out.extend(_normalize_path_candidate(item, from_glob_key=False))
+    # De-dupe while preserving order.
+    seen: set[str] = set()
+    unique: list[str] = []
+    for item in out:
+        if item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique
 
 
 def _patch_text(tool_input: Any) -> str:
