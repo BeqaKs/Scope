@@ -34,21 +34,37 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(tool_input, dict):
         tool_input = {}
     command = str(tool_input.get("command") or raw.get("command") or "")
-    file_path = str(
-        tool_input.get("file_path")
-        or tool_input.get("path")
-        or tool_input.get("notebook_path")
-        or raw.get("file_path")
-        or ""
-    )
-    if not file_path:
+    file_paths: list[str] = []
+    for key in ("file_path", "path", "notebook_path"):
+        val = tool_input.get(key) or (raw.get(key) if key == "file_path" else None)
+        if val:
+            file_paths.append(str(val))
+            break
+    edits = tool_input.get("edits")
+    if isinstance(edits, list):
+        for edit in edits:
+            if not isinstance(edit, dict):
+                continue
+            for key in ("file_path", "filePath", "path"):
+                val = edit.get(key)
+                if val:
+                    file_paths.append(str(val))
+                    break
+    if not file_paths:
         from scope.core.shell_paths import concrete_prefix_from_glob
 
         for key in ("pattern", "glob", "glob_pattern"):
             val = tool_input.get(key)
             if val:
-                file_path = concrete_prefix_from_glob(str(val)) or str(val)
+                file_paths.append(concrete_prefix_from_glob(str(val)) or str(val))
                 break
+    seen: set[str] = set()
+    unique_paths: list[str] = []
+    for item in file_paths:
+        if item not in seen:
+            seen.add(item)
+            unique_paths.append(item)
+    file_path = unique_paths[0] if unique_paths else ""
     read_tools = {"Read", "Glob", "Grep", "LS", "read", "glob", "grep", "ls"}
     write_tools = {"Write", "Edit", "NotebookEdit", "MultiEdit", "write", "edit"}
     action = ""
@@ -67,6 +83,7 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
         "action": action if not is_apply_patch_tool(tool_name) else "write",
         "cwd": cwd,
         "patch_command": command if is_apply_patch_tool(tool_name) else "",
+        "_file_paths": unique_paths,
     }
     if roots is not None:
         out["workspace_roots"] = roots
@@ -155,6 +172,9 @@ def evaluate(raw: dict[str, Any]) -> dict[str, Any]:
     from scope.adapters.policy_hook import evaluate_policy_payload
 
     payload = _normalize_payload(raw)
+    file_paths = payload.pop("_file_paths", None) or []
+    if not isinstance(file_paths, list):
+        file_paths = []
     tool_name = str(payload.get("tool_name") or "")
     if is_apply_patch_tool(tool_name):
         patch = str(payload.get("patch_command") or "")
@@ -164,7 +184,15 @@ def evaluate(raw: dict[str, Any]) -> dict[str, Any]:
         else:
             result = _evaluate_apply_patch(payload)
     else:
-        result = evaluate_policy_payload(payload)
+        trials = file_paths or ([str(payload["file_path"])] if payload.get("file_path") else [""])
+        result = None
+        for path in trials:
+            trial = dict(payload)
+            trial["file_path"] = path
+            result = evaluate_policy_payload(trial)
+            if result.get("permission") == "deny":
+                break
+        assert result is not None
     profile_name = str(result.pop("_profile_name", None) or "unknown")
     result.pop("_workspace_source", None)
     _log_decision(payload, result, profile_name=profile_name)
