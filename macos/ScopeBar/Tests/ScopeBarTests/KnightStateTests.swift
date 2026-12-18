@@ -138,6 +138,7 @@ final class KnightStateTests: XCTestCase {
     func testBaseMoodMapping() {
         XCTAssertEqual(KnightStateMapper.baseMood(doctor: DoctorSnapshot(), cliMissing: false), .idle)
         XCTAssertEqual(KnightStateMapper.baseMood(doctor: DoctorSnapshot(anyInactive: true), cliMissing: false), .inactive)
+        XCTAssertEqual(KnightStateMapper.baseMood(doctor: DoctorSnapshot(installUnhealthy: true), cliMissing: false), .inactive)
         XCTAssertEqual(KnightStateMapper.baseMood(doctor: .unknownState(), cliMissing: false), .unknown)
         XCTAssertEqual(KnightStateMapper.baseMood(doctor: DoctorSnapshot(), cliMissing: true), .unknown)
     }

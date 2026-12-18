@@ -161,6 +161,27 @@ public enum DoctorParser {
                 ])
             }
         }
-        return DoctorSnapshot(ok: ok, anyInactive: anyInactive, agents: agents, checks: checks)
+        // Optional keys from PR #77 — older CLIs omit them; default healthy.
+        let installUnhealthy = obj["install_unhealthy"] as? Bool ?? false
+        var installIssues: [InstallIssue] = []
+        if let list = obj["install_issues"] as? [[String: Any]] {
+            for item in list {
+                installIssues.append(
+                    InstallIssue(
+                        name: item["name"] as? String ?? "",
+                        label: item["label"] as? String ?? "",
+                        detail: item["detail"] as? String ?? ""
+                    )
+                )
+            }
+        }
+        return DoctorSnapshot(
+            ok: ok,
+            anyInactive: anyInactive,
+            agents: agents,
+            checks: checks,
+            installUnhealthy: installUnhealthy,
+            installIssues: installIssues
+        )
     }
 }

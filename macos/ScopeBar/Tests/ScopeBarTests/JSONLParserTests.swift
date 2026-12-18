@@ -78,5 +78,32 @@ final class JSONLParserTests: XCTestCase {
         XCTAssertNotNil(snap)
         XCTAssertEqual(snap?.anyInactive, true)
         XCTAssertEqual(snap?.agents.first?.status, "inactive")
+        // Older CLIs omit install_* keys — decode defaults stay healthy.
+        XCTAssertEqual(snap?.installUnhealthy, false)
+        XCTAssertEqual(snap?.installIssues, [])
+    }
+
+    func testDoctorParserInstallUnhealthyParity() {
+        let json = """
+        {"ok":false,"any_inactive":false,"install_unhealthy":true,"install_issues":[{"name":"launcher_not_noop","label":"failed","detail":"launcher is a no-op stub"}],"agents":[{"adapter":"cursor","status":"ok","detail":""},{"adapter":"codex","status":"ok","detail":""}],"checks":[]}
+        """
+        let snap = DoctorParser.parse(stdout: json)
+        XCTAssertNotNil(snap)
+        XCTAssertEqual(snap?.installUnhealthy, true)
+        XCTAssertEqual(snap?.installIssues.count, 1)
+        XCTAssertEqual(snap?.installIssues.first?.name, "launcher_not_noop")
+        XCTAssertEqual(snap?.installIssues.first?.detail, "launcher is a no-op stub")
+        XCTAssertEqual(snap?.installIssueFix, "Install unhealthy (launcher_not_noop). Run scope doctor")
+        XCTAssertFalse(snap?.anyInactive == true)
+        XCTAssertEqual(snap?.agents.map(\.status), ["ok", "ok"])
+    }
+
+    func testDoctorParserIgnoresMalformedInstallIssues() {
+        // install_issues present but wrong shape → empty list; install_unhealthy still honored.
+        let json = #"{"ok":false,"any_inactive":false,"install_unhealthy":true,"install_issues":"boom","agents":[]}"#
+        let snap = DoctorParser.parse(stdout: json)
+        XCTAssertEqual(snap?.installUnhealthy, true)
+        XCTAssertEqual(snap?.installIssues, [])
+        XCTAssertEqual(snap?.installIssueFix, "Install unhealthy. Run scope doctor")
     }
 }

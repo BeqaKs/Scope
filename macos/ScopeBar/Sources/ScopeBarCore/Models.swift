@@ -99,11 +99,29 @@ public struct AgentStatus: Equatable, Sendable {
     }
 }
 
+/// Critical install-health check from `scope status/doctor --json` (`install_issues`).
+public struct InstallIssue: Equatable, Sendable {
+    public var name: String
+    public var label: String
+    public var detail: String
+
+    public init(name: String, label: String = "", detail: String = "") {
+        self.name = name
+        self.label = label
+        self.detail = detail
+    }
+}
+
 public struct DoctorSnapshot: Equatable, Sendable {
     public var ok: Bool
     public var anyInactive: Bool
     public var agents: [AgentStatus]
     public var checks: [[String: String]]
+    /// True when critical install-health checks fail (`tamper_integrity`, `launcher_not_noop`, …).
+    /// Optional for older CLIs that omit the key — defaults to false.
+    public var installUnhealthy: Bool
+    /// Concise install-health failures when `installUnhealthy` is true (optional / empty on older CLIs).
+    public var installIssues: [InstallIssue]
     /// True when the doctor result could not be obtained/parsed (CLI missing, too old, timeout).
     /// This is *not* the same as inactive protection.
     public var unknown: Bool
@@ -116,6 +134,8 @@ public struct DoctorSnapshot: Equatable, Sendable {
         anyInactive: Bool = false,
         agents: [AgentStatus] = [],
         checks: [[String: String]] = [],
+        installUnhealthy: Bool = false,
+        installIssues: [InstallIssue] = [],
         unknown: Bool = false,
         hint: String? = nil
     ) {
@@ -123,12 +143,24 @@ public struct DoctorSnapshot: Equatable, Sendable {
         self.anyInactive = anyInactive
         self.agents = agents
         self.checks = checks
+        self.installUnhealthy = installUnhealthy
+        self.installIssues = installIssues
         self.unknown = unknown
         self.hint = hint
     }
 
     public static func unknownState(hint: String = DoctorSnapshot.cliTooOldHint) -> DoctorSnapshot {
         DoctorSnapshot(ok: false, anyInactive: false, unknown: true, hint: hint)
+    }
+
+    /// One-line fix for install-health failures (matches CLI `render_status` speech).
+    public var installIssueFix: String? {
+        guard installUnhealthy else { return nil }
+        let name = installIssues.first?.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let name, !name.isEmpty {
+            return "Install unhealthy (\(name)). Run scope doctor"
+        }
+        return "Install unhealthy. Run scope doctor"
     }
 }
 

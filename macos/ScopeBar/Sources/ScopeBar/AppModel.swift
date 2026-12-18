@@ -15,6 +15,8 @@ final class AppModel: ObservableObject {
     @Published var stampedCLIVersion: String?
     @Published var severityFilter: Set<Severity> = [.medium, .high, .severe]
     @Published var expandedID: String?
+    /// Agents summary bar starts collapsed so Watch Log keeps vertical room.
+    @Published var agentsExpanded = false
     @Published var followerLive = false
     @Published var now = Date()
     /// Last fresh high/severe event (drives the alert hero copy).
@@ -116,15 +118,25 @@ final class AppModel: ObservableObject {
         HeroStatus.agentRows(from: doctor)
     }
 
-    /// Fix notes under the pills: skip the one the hero already shows, and skip "unknown"
+    var agentsSummary: AgentsBarSummary {
+        AgentsBarSummary(rows: agentRows)
+    }
+
+    /// Fix notes under the expanded grid: skip the one the hero already shows, and skip "unknown"
     /// (the hero explains that once).
     var agentNotes: [AgentStatus] {
-        guard !doctor.unknown, !cliMissing else { return [] }
-        let bad = agentRows.filter { $0.status != "ok" }
+        guard agentsExpanded, !doctor.unknown, !cliMissing else { return [] }
+        let bad = agentsSummary.problemAgents
         if case .inactive = hero, let first = bad.first {
             return bad.filter { $0.adapter != first.adapter }
         }
         return bad
+    }
+
+    func toggleAgentsExpanded() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            agentsExpanded.toggle()
+        }
     }
 
     // MARK: actions

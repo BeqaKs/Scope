@@ -149,10 +149,12 @@ public struct KnightStateMachine: Sendable {
 }
 
 public enum KnightStateMapper {
-    /// Doctor says a protection gap exists.
+    /// Doctor/status says a protection gap or critical install-health failure exists.
     public static func shouldForceInactive(doctor: DoctorSnapshot) -> Bool {
         !doctor.unknown
-            && (doctor.anyInactive || doctor.agents.contains { $0.status == "inactive" || $0.status == "failed" })
+            && (doctor.installUnhealthy
+                || doctor.anyInactive
+                || doctor.agents.contains { $0.status == "inactive" || $0.status == "failed" })
     }
 
     /// Resting mood from doctor + CLI availability. Unknown (can't tell) beats inactive.
