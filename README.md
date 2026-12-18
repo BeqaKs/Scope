@@ -191,6 +191,7 @@ unrelated PyPI package named `scope` is not this project — ours is **`getscope
 - [FAQ and privacy](https://github.com/BeqaKs/Scope/blob/main/docs/FAQ.md): everyday use, uninstall, packaging status.
 - [Security / threat model](https://github.com/BeqaKs/Scope/blob/main/SECURITY.md) · [threat model notes](https://github.com/BeqaKs/Scope/blob/main/docs/security/THREAT_MODEL.md).
 - [Contributing](https://github.com/BeqaKs/Scope/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/BeqaKs/Scope/blob/main/CHANGELOG.md).
+- [Support Scope on Ko-fi](https://ko-fi.com/getscope).
 
 Report vulnerabilities through [SECURITY.md](https://github.com/BeqaKs/Scope/blob/main/SECURITY.md).
 
