@@ -16,32 +16,98 @@ _REDIRECT_PREFIX_RE = re.compile(r"^(?:(?:\d*)>&?|&>>?|>>?|<)+")
 _ASSIGN_PATH_RE = re.compile(r"(?i)^(?:if|of|in|out|file|filename|key|identity(?:file)?|i)=")
 _REDIRECT_TARGET_RE = re.compile(r"(?:(?:\d*)>&?|&>>?|>>?|<)\s*([^\s;|&]+)")
 _DD_IO_RE = re.compile(r"(?i)(?:^|[\s;|&])(?:if|of)=([^\s;|&]+)")
+# Shell ``VAR=value`` assignments (path often lives only on the RHS).
+_SHELL_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+# GNU-style ``--output=PATH`` / ``--file=PATH``.
+_LONG_OPT_EQ_RE = re.compile(r"^--[A-Za-z0-9][A-Za-z0-9_-]*=(.*)$")
+# Single-letter glued flags: ``-oPATH``, ``-fPATH``, ``-rPATH`` (not ``-la``).
+_GLUED_SHORT_OPT_RE = re.compile(r"^-([A-Za-z])(.+)$")
+_BARE_NAME_RE = re.compile(r"^[A-Za-z_][\w.-]*$")
 # Comma braces only — never ``${HOME}`` / ``${VAR}`` parameter expansion.
 _BRACE_EXPAND_RE = re.compile(r"(?<!\$)\{([^{}]+,[^{}]*)\}")
 _GLOB_META_RE = re.compile(r"[*?\[]")
 _PARAM_BRACE_RE = re.compile(r"\$\{[^{}]+\}")
+_ARGV_TOKEN_RE = re.compile(r"[^\s;|&\"']+")
 
 # Cap filesystem expansions so a hostile ``**/*`` cannot stall the hook.
 _GLOB_EXPAND_LIMIT = 64
 
 
+def _glued_flag_rest_usable(rest: str) -> bool:
+    """True when a single-letter flag's glued remainder looks like a path/name."""
+    if not rest or rest.startswith("-"):
+        return False
+    if "/" in rest or rest.startswith(("~", ".", "$")):
+        return True
+    if rest.lower().startswith("file:"):
+        return True
+    # ``ruby -rNAMS``, ``grep -fsecrets`` — not ``head -n2`` / ``gcc -O2``.
+    return bool(_BARE_NAME_RE.fullmatch(rest) and not rest.isdigit())
+
+
 def strip_shell_path_noise(token: str) -> str:
-    """Strip redirect / ``if=`` prefixes from an argv-like token."""
+    """Strip redirect / assignment / glued-flag / ``file://`` noise from a token."""
     raw = token.strip().strip("'\"")
     if not raw:
         return raw
+
+    assign = _SHELL_ASSIGN_RE.match(raw)
+    if assign and assign.group(2):
+        raw = assign.group(2).strip().strip("'\"")
+
+    long_opt = _LONG_OPT_EQ_RE.match(raw)
+    if long_opt:
+        raw = long_opt.group(1).strip().strip("'\"")
+
+    glued = _GLUED_SHORT_OPT_RE.match(raw)
+    if glued and _glued_flag_rest_usable(glued.group(2)):
+        raw = glued.group(2).strip().strip("'\"")
+
+    lower = raw.lower()
+    if lower.startswith("file://"):
+        raw = raw[7:]
+    elif lower.startswith("file:"):
+        raw = raw[5:]
+
+    # Git pathspecs (``:NAMS/ledger.txt``) — not ``:(literal)…`` magic.
+    if raw.startswith(":") and not raw.startswith(":("):
+        maybe = raw[1:]
+        if _glued_flag_rest_usable(maybe) or maybe.startswith(("/", "~", ".", "$")):
+            raw = maybe
+
     raw = _REDIRECT_PREFIX_RE.sub("", raw)
     raw = _ASSIGN_PATH_RE.sub("", raw)
     return raw.strip().strip("'\"")
 
 
-def _expand_home_refs(raw: str) -> str:
+def dequote_command_for_path_scan(command: str) -> str:
+    """Join quote-broken path spellings (``NA\"MS/x`` → ``NAMS/x``) for scanning."""
+    return command.replace("'", "").replace('"', "")
+
+
+def iter_shell_argv_tokens(command: str) -> list[str]:
+    """Argv-like tokens from ``command``, plus a dequoted pass when quotes differ."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for view in (command, dequote_command_for_path_scan(command)):
+        for tok in _ARGV_TOKEN_RE.findall(view):
+            if tok not in seen:
+                seen.add(tok)
+                out.append(tok)
+    return out
+
+
+def _expand_home_refs(raw: str, *, base: Path | None = None) -> str:
     home = str(Path.home())
     if raw == "~":
         return home
     if raw.startswith("~/"):
         return str(Path.home() / raw[2:])
-    return raw.replace("${HOME}", home).replace("$HOME", home)
+    expanded = raw.replace("${HOME}", home).replace("$HOME", home)
+    if base is not None:
+        root = str(base)
+        expanded = expanded.replace("${PWD}", root).replace("$PWD", root)
+    return expanded
 
 
 def brace_expand_token(token: str) -> list[str]:
@@ -95,7 +161,7 @@ def expand_shell_glob_token(
     for variant in brace_expand_token(cleaned):
         if len(hits) >= limit:
             break
-        expanded = _expand_home_refs(variant)
+        expanded = _expand_home_refs(variant, base=base)
         if not _GLOB_META_RE.search(expanded):
             if os.path.isabs(expanded):
                 _add(Path(expanded))

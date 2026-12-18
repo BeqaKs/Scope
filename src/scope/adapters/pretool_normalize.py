@@ -92,7 +92,8 @@ _PATH_KEYS = (
     "glob",
     "glob_pattern",
 )
-_PATH_LIST_KEYS = ("paths", "files", "file_paths", "operations")
+# ``edits``: Claude MultiEdit / nested patch ops that carry path per entry.
+_PATH_LIST_KEYS = ("paths", "files", "file_paths", "operations", "edits")
 _COMMAND_KEYS = ("command", "CommandLine", "cmd", "commands", "script")
 _PATCH_KEYS = ("input", "patch", "patch_text", "command", "diff", "content")
 _INPUT_KEYS = (

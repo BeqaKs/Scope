@@ -24,12 +24,36 @@ for candidate in (_HERE.parents[3], _HERE.parents[2], *_HERE.parents[:4]):
 _MAX_STDIN_BYTES = 1_000_000
 
 
-def _tool_path(tool_input: dict[str, Any]) -> str:
+def _tool_paths(tool_input: dict[str, Any]) -> list[str]:
+    """Top-level path keys plus nested MultiEdit ``edits[].path`` / ``file_path``."""
+    out: list[str] = []
     for key in ("file_path", "filePath", "path", "notebook_path", "target_directory"):
         val = tool_input.get(key)
         if val:
-            return str(val)
-    return ""
+            out.append(str(val))
+            break
+    edits = tool_input.get("edits")
+    if isinstance(edits, list):
+        for edit in edits:
+            if not isinstance(edit, dict):
+                continue
+            for key in ("file_path", "filePath", "path"):
+                val = edit.get(key)
+                if val:
+                    out.append(str(val))
+                    break
+    seen: set[str] = set()
+    unique: list[str] = []
+    for item in out:
+        if item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique
+
+
+def _tool_path(tool_input: dict[str, Any]) -> str:
+    paths = _tool_paths(tool_input)
+    return paths[0] if paths else ""
 
 
 def _glob_pattern_path(tool_input: dict[str, Any]) -> str:
@@ -54,16 +78,17 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
         tool_input = {}
 
     command = ""
-    file_path = ""
+    file_paths: list[str] = []
     action = ""
     url = ""
     if tool_name in {"Bash", "PowerShell", "Monitor"}:
         command = str(tool_input.get("command") or "")
     elif tool_name in {"Write", "Edit", "NotebookEdit", "MultiEdit"}:
-        file_path = _tool_path(tool_input)
+        file_paths = _tool_paths(tool_input)
         action = "write"
     elif tool_name in {"Read", "Glob", "Grep", "LS"}:
-        file_path = _tool_path(tool_input) or _glob_pattern_path(tool_input)
+        primary = _tool_path(tool_input) or _glob_pattern_path(tool_input)
+        file_paths = [primary] if primary else []
         action = "read"
     elif tool_name in {"WebFetch", "WebSearch"}:
         # Network tools — same default-deny as ActionKind.NETWORK (D079).
@@ -75,7 +100,8 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
             or ""
         )
     else:
-        file_path = _tool_path(tool_input) or _glob_pattern_path(tool_input)
+        primary = _tool_path(tool_input) or _glob_pattern_path(tool_input)
+        file_paths = [primary] if primary else []
         command = str(tool_input.get("command") or "")
 
     cwd = raw.get("cwd") or raw.get("CWD")
@@ -84,9 +110,10 @@ def _normalize_payload(raw: dict[str, Any]) -> dict[str, Any]:
         "hook_event_name": "PreToolUse",
         "tool_name": tool_name,
         "command": command,
-        "file_path": file_path,
+        "file_path": file_paths[0] if file_paths else "",
         "action": action,
         "cwd": cwd,
+        "_file_paths": file_paths,
     }
     if url:
         out["url"] = url
@@ -147,7 +174,20 @@ def evaluate(raw: dict[str, Any]) -> dict[str, Any]:
     from scope.adapters.policy_hook import evaluate_policy_payload
 
     payload = _normalize_payload(raw)
-    result = evaluate_policy_payload(payload)
+    paths = payload.pop("_file_paths", None) or []
+    if not isinstance(paths, list):
+        paths = []
+    if not paths and payload.get("file_path"):
+        paths = [str(payload["file_path"])]
+    trials = paths or [""]
+    result: dict[str, Any] | None = None
+    for path in trials:
+        trial = dict(payload)
+        trial["file_path"] = path
+        result = evaluate_policy_payload(trial)
+        if result.get("permission") == "deny":
+            break
+    assert result is not None
     profile_name = str(result.pop("_profile_name", None) or "unknown")
     ws_source = result.pop("_workspace_source", None)
     _log_decision(

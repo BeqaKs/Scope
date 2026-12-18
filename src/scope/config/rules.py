@@ -665,11 +665,12 @@ def _expand_shell_token(
         expanded = str(home)
     else:
         expanded = expanded.replace("${HOME}", str(home)).replace("$HOME", str(home))
+        expanded = expanded.replace("${PWD}", str(root)).replace("$PWD", str(root))
     try:
         target = Path(expanded).expanduser()
         if not target.is_absolute():
             if base is None and not (
-                raw.startswith(("~", "/", "$HOME", "${HOME}"))
+                raw.startswith(("~", "/", "$HOME", "${HOME}", "$PWD", "${PWD}"))
                 or raw.startswith("../")
                 or "/../" in raw
             ):
@@ -693,6 +694,7 @@ def shell_mentions_custom_rule(
     """Best-effort: resolve path-like tokens and match custom protect rules (shell op)."""
     from scope.core.shell_paths import (
         collect_redirect_and_dd_targets,
+        iter_shell_argv_tokens,
         strip_shell_path_noise,
         token_has_shell_glob,
     )
@@ -714,7 +716,7 @@ def shell_mentions_custom_rule(
     candidates.extend(m.group(1) for m in _ABS_PATH_TOKEN_RE.finditer(command))
     candidates.extend(m.group(1) for m in _C_FLAG_RE.finditer(command))
     candidates.extend(collect_redirect_and_dd_targets(command))
-    for tok in re.findall(r"[^\s;|&\"']+", command):
+    for tok in iter_shell_argv_tokens(command):
         cleaned = strip_shell_path_noise(tok)
         if not cleaned or cleaned.startswith("-"):
             continue

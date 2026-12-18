@@ -232,7 +232,10 @@ _ECHO_E_RE = re.compile(
     re.IGNORECASE,
 )
 _OBFUSCATION_HINT_RE = re.compile(
-    r"(?:\bchr\s*\(|\bbytes\s*\.\s*fromhex\b|\bprintf\b|\becho\b\s+-e\b|\$')",
+    r"(?:"
+    r"\bchr\s*\(|\bbytes\s*\.\s*fromhex\b|\bprintf\b|\becho\b\s+-e\b|\$'"
+    r"|'[^']*'\s*\+\s*'|\"[^\"]*\"\s*\+\s*\""
+    r")",
     re.IGNORECASE,
 )
 _PY_CONCAT_PIECE_RE = re.compile(
@@ -525,6 +528,7 @@ def _expand_shell_path_token(
         expanded = str(home)
     else:
         expanded = expanded.replace("${HOME}", str(home)).replace("$HOME", str(home))
+        expanded = expanded.replace("${PWD}", str(root)).replace("$PWD", str(root))
     try:
         try:
             target = Path(expanded).expanduser()
@@ -533,7 +537,7 @@ def _expand_shell_path_token(
             target = Path(expanded)
         if not target.is_absolute():
             if base is None and not (
-                raw.startswith(("~", "/", "$HOME", "${HOME}"))
+                raw.startswith(("~", "/", "$HOME", "${HOME}", "$PWD", "${PWD}"))
                 or raw.startswith("../")
                 or "/../" in raw
             ):
@@ -548,7 +552,7 @@ def _expand_shell_path_token(
 
 def _shell_path_candidates(command: str, *, include_bare: bool = False) -> list[str]:
     """Collect argv-like / redirect / dd path tokens from a shell command."""
-    from scope.core.shell_paths import collect_redirect_and_dd_targets
+    from scope.core.shell_paths import collect_redirect_and_dd_targets, iter_shell_argv_tokens
 
     masked = _mask_scope_launcher(command)
     candidates: list[str] = []
@@ -558,7 +562,9 @@ def _shell_path_candidates(command: str, *, include_bare: bool = False) -> list[
     candidates.extend(m.group(1) for m in _DD_IO_RE.finditer(masked))
     candidates.extend(collect_redirect_and_dd_targets(masked))
     # Relative / bare path tokens (hardlink aliases under the workspace).
-    for tok in re.findall(r"[^\s;|&\"']+", masked):
+    # ``iter_shell_argv_tokens`` also scans a quote-stripped view so
+    # ``NA"MS/x`` joins to ``NAMS/x``.
+    for tok in iter_shell_argv_tokens(masked):
         cleaned = _strip_shell_path_noise(tok)
         if not cleaned or cleaned.startswith("-"):
             continue
