@@ -14,11 +14,11 @@
 # Agents do not create tags/releases or push the tap.
 
 cask "scope-bar" do
-  version "1.0.0"
-  sha256 "1ca8a4d43d9c265ad27e88749a4e1d8efaacbd131d6833879bb2dcd06291601b"
+  version "1.0.1"
+  sha256 "1cbd85332d82cd1e531da3e8293ce0d7f7345c755fe6c655ae865dd37ba90744"
   # Public Release zip (browser download URL; no token).
-  # Asset: ScopeBar-1.0.0.zip on tag brew-v1.0.0.
-  url "https://github.com/BeqaKs/Scope/releases/download/brew-v1.0.0/ScopeBar-1.0.0.zip"
+  # Asset: ScopeBar-1.0.1.zip on tag brew-v1.0.1
+  url "https://github.com/BeqaKs/Scope/releases/download/brew-v1.0.1/ScopeBar-1.0.1.zip"
   name "Scope Guard"
   desc "Menu bar companion for Scope Guard (knight + activity)"
   homepage "https://github.com/BeqaKs/Scope"

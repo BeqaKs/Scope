@@ -14,7 +14,7 @@
 #
 # Before publishing the tap, replace url/sha256 with the GitHub tag tarball
 # (or PyPI sdist). sha256 stays all-zeros until the tag exists:
-#   bash scripts/homebrew_update_formula.sh brew-v1.0.0 packaging/homebrew/Formula/scope-guard.rb
+#   bash scripts/homebrew_update_formula.sh brew-v1.0.1 packaging/homebrew/Formula/scope-guard.rb
 # Or: bash scripts/release.sh --prepare (updates cask; formula sha after tag).
 # Agents do not push BeqaKs/homebrew-tap.
 
@@ -24,10 +24,10 @@ class ScopeGuard < Formula
   desc "Local security companion for AI coding agents"
   homepage "https://github.com/BeqaKs/Scope"
   # Public Release sdist (browser download URL; no token).
-  # Asset: scope_guard-1.0.0.tar.gz on tag brew-v1.0.0.
-  url "https://github.com/BeqaKs/Scope/releases/download/brew-v1.0.0/scope_guard-1.0.0.tar.gz"
-  version "1.0.0"
-  sha256 "e93f8f952d99c0498552e51c681e43d089892a4402962e86067980a3a96c187c"
+  # Asset: getscope-1.0.1.tar.gz on tag brew-v1.0.1
+  url "https://github.com/BeqaKs/Scope/releases/download/brew-v1.0.1/getscope-1.0.1.tar.gz"
+  version "1.0.1"
+  sha256 "f830a440b2fed58a04ae583d4be45adff2c9644ae7d4220ca12ed521da5609d1"
   license "Apache-2.0"
   head "https://github.com/BeqaKs/Scope.git", branch: "main"
 
