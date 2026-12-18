@@ -2,7 +2,7 @@
 # Dist name on PyPI: `scope` is taken; `scope-guard` was rejected as too
 # similar to existing `scopeguard`. Import package and CLI remain `scope`.
 name = "getscope"
-version = "1.0.0"
+version = "1.0.1"
 description = "Scope Guard — local security companion for AI coding agents (CLI: scope)"
 readme = "README.md"
 requires-python = ">=3.11"

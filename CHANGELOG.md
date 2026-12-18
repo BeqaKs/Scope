@@ -85,6 +85,30 @@
 - **Shell secret-read adapter table (D090):** `tests/test_shell_secret_read.py`
   across Cursor / Claude / Codex / Copilot payload shapes.
 
+## 1.0.1 — 2026-12-18
+
+### Security
+- **Protect path hardening (PRs #75, #76, #80):** closed bare-child/cwd/symlink,
+  redirect/glob/brace/`dd`, glued-flag/`--opt=`/`VAR=`/mid-path quote/`file://`/
+  `$PWD`/git `:path`/string-concat shell bypasses, and Claude/Codex MultiEdit
+  nested `edits[].path` / `file_path` scoring across adapters.
+
+### Fixed
+- **CLI & status reliability (PR #77):** `scope status` now fails closed
+  (`ok: false`, exit 1, `SHIELD DOWN`) on critical `scope doctor` install-health
+  failures and exposes `install_unhealthy` / `install_issues` in `--json`;
+  `scope protect`/`unprotect` canonicalizes trailing-slash and relative aliases;
+  `scope activity --since` rejects invalid values.
+
+### Changed
+- **ScopeBar macOS app (PR #79):** collapsible 1-row Agents bar freeing ~80px for
+  Watch Log, plus `install_unhealthy`/`install_issues` parity in hero card and
+  menu bar icon.
+- **Packaging & PyPI (PR #78 + this release):** published on PyPI as `getscope`
+  (`pip install getscope` / `uv tool install getscope`); `scope update` points
+  pip/pipx/uv upgrades at PyPI `getscope`; README image/doc links use absolute
+  URLs so they render on https://pypi.org/project/getscope/.
+
 ## 1.0.0rc4 — 2026-12-11
 
 Private Homebrew beta (`brew-v1.0.0rc4` on `BeqaKs/Scope`, tap `beqaks/tap`).

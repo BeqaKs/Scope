@@ -276,9 +276,30 @@ def test_pipx_prints_hint(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> N
     result = run_update(paths, assume_yes=True, confirm=lambda _p: True)
     assert result.ok
     assert result.origin.method == "pipx"
-    assert result.origin.hint is not None
-    assert "pipx" in result.origin.hint
+    assert result.origin.hint == "pipx upgrade getscope"
     assert "brew upgrade" not in (result.origin.hint or "")
+    assert "git+https://" not in (result.origin.hint or "")
+
+
+def test_uv_prints_hint(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _env(fake_home, monkeypatch)
+    paths = scope_paths()
+    paths.ensure()
+    write_stamp(
+        paths,
+        method="uv",
+        cli=str(fake_home / ".local/share/uv/tools/getscope/bin/scope"),
+    )
+    monkeypatch.setattr(
+        "scope.update.detect._editable_checkout_root",
+        lambda: None,
+    )
+
+    result = run_update(paths, assume_yes=True, confirm=lambda _p: True)
+    assert result.ok
+    assert result.origin.method == "uv"
+    assert result.origin.hint == "uv tool upgrade getscope"
+    assert "git+https://" not in (result.origin.hint or "")
 
 
 def test_pip_venv_prints_hint(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -294,8 +315,8 @@ def test_pip_venv_prints_hint(fake_home: Path, monkeypatch: pytest.MonkeyPatch) 
     result = run_update(paths, assume_yes=True)
     assert result.ok
     assert result.origin.method == "pip"
-    assert result.origin.hint is not None
-    assert result.origin.hint.startswith("pip install")
+    assert result.origin.hint == "pip install -U getscope"
+    assert "git+https://" not in (result.origin.hint or "")
 
 
 def test_editable_prints_git_pull(fake_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -388,3 +409,16 @@ def test_resolve_origin_brew_from_stamp(fake_home: Path, monkeypatch: pytest.Mon
     origin = resolve_origin(paths, installed_version="1.0.0rc4")
     assert origin.method == "brew"
     assert origin.hint is None
+
+
+def test_resolve_origin_unknown_points_at_pypi(
+    fake_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _env(fake_home, monkeypatch)
+    paths = scope_paths()
+    paths.ensure()
+    write_stamp(paths, method="unknown", cli=str(fake_home / "bin/scope"))
+    monkeypatch.setattr("scope.update.detect._editable_checkout_root", lambda: None)
+    origin = resolve_origin(paths, installed_version="1.0.0")
+    assert origin.method == "unknown"
+    assert origin.hint == "pip install -U getscope"
