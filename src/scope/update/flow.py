@@ -222,7 +222,7 @@ def _run_manual_path(
             cli_path=origin.cli_path,
             installed_version=origin.installed_version,
             checkout_root=origin.checkout_root,
-            hint='pip install -U "git+https://github.com/BeqaKs/Scope.git"',
+            hint="pip install -U getscope",
         )
 
     if check_only:

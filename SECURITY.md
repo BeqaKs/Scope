@@ -34,7 +34,6 @@ Complementary docs:
 - Launch failure matrix: [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md)
 - Bypass history / known limits: [`docs/security/REDTEAM.md`](docs/security/REDTEAM.md)
 - Phase A scorecard: [`docs/redteam-scorecard.md`](docs/redteam-scorecard.md)
-- Private beta: [`docs/BETA.md`](docs/BETA.md)
 
 ## What is covered today
 

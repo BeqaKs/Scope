@@ -15,11 +15,11 @@ UpdateMethod = Literal["brew", "pipx", "uv", "pip", "editable", "unknown"]
 
 # One-line upgrade hints — Scope never runs these for non-brew installs.
 _HINTS: dict[UpdateMethod, str] = {
-    "pipx": 'pipx upgrade getscope || pipx reinstall "git+https://github.com/BeqaKs/Scope.git"',
-    "uv": 'uv tool upgrade getscope || uv tool install --force "git+https://github.com/BeqaKs/Scope.git"',
-    "pip": 'pip install -U "git+https://github.com/BeqaKs/Scope.git"',
+    "pipx": "pipx upgrade getscope",
+    "uv": "uv tool upgrade getscope",
+    "pip": "pip install -U getscope",
     "editable": 'git pull && pip install -e ".[dev]"',
-    "unknown": 'pip install -U "git+https://github.com/BeqaKs/Scope.git"',
+    "unknown": "pip install -U getscope",
 }
 
 
