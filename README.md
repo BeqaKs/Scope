@@ -60,9 +60,6 @@ restart each hooked agent so hooks reload.
 
 <sub><p align="center">The install wizard detects agents, picks a policy preset, and reviews before writing.</p></sub>
 
-Friends beta notes: [`docs/BETA.md`](https://github.com/BeqaKs/Scope/blob/main/docs/BETA.md). Full install paths
-(pipx, uv, editable checkout, Codex trust): [`docs/INSTALL.md`](https://github.com/BeqaKs/Scope/blob/main/docs/INSTALL.md).
-
 <details>
 <summary>Other install paths</summary>
 
