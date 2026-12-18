@@ -30,6 +30,16 @@ final class DoctorAndNotifierTests: XCTestCase {
         let json = #"{"ok":true,"any_inactive":false,"agents":[{"adapter":"codex","status":"ok","detail":""}],"checks":[]}"#
         let snap = ScopeCLI.snapshot(exitCode: 0, stdout: json)
         XCTAssertEqual(KnightStateMapper.baseMood(doctor: snap, cliMissing: false), .idle)
+        XCTAssertFalse(snap.installUnhealthy)
+    }
+
+    func testInstallUnhealthyForcesInactiveEvenWhenAgentsOk() {
+        let json = #"{"ok":false,"any_inactive":false,"install_unhealthy":true,"install_issues":[{"name":"tamper_integrity","label":"failed","detail":"stamp mismatch"}],"agents":[{"adapter":"codex","status":"ok","detail":""}],"checks":[]}"#
+        let snap = ScopeCLI.snapshot(exitCode: 1, stdout: json)
+        XCTAssertFalse(snap.unknown)
+        XCTAssertTrue(snap.installUnhealthy)
+        XCTAssertTrue(KnightStateMapper.shouldForceInactive(doctor: snap))
+        XCTAssertEqual(KnightStateMapper.baseMood(doctor: snap, cliMissing: false), .inactive)
     }
 
     // MARK: notifier coalescing / fallback

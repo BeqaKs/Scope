@@ -147,6 +147,61 @@ final class HumanizerTests: XCTestCase {
         XCTAssertEqual(HeroStatus.compute(presentation: medium, baseMood: .idle, doctor: ok, cliMissing: false),
                        .protected(ok: 3, total: 3))
     }
+
+    func testHeroStatusInstallUnhealthyTakesPriority() {
+        let snap = DoctorSnapshot(
+            ok: false,
+            agents: [
+                AgentStatus(adapter: "cursor", status: "ok"),
+                AgentStatus(adapter: "claude", status: "missing"),
+                AgentStatus(adapter: "codex", status: "ok"),
+            ],
+            installUnhealthy: true,
+            installIssues: [InstallIssue(name: "custom_rules", label: "failed", detail: "rules.toml invalid")]
+        )
+        let idle = KnightPresentation()
+        if case let .inactive(fix, okCount, total) = HeroStatus.compute(
+            presentation: idle, baseMood: .inactive, doctor: snap, cliMissing: false
+        ) {
+            XCTAssertEqual(fix, "Install unhealthy (custom_rules). Run scope doctor")
+            XCTAssertEqual(okCount, 2)
+            XCTAssertEqual(total, 3)
+        } else {
+            XCTFail("expected inactive for install_unhealthy")
+        }
+    }
+
+    func testAgentsBarSummaryCollapsedAndExpandedOrdering() {
+        let rows = [
+            AgentStatus(adapter: "cursor", status: "ok"),
+            AgentStatus(adapter: "claude", status: "ok"),
+            AgentStatus(adapter: "codex", status: "inactive", detail: "INACTIVE: untrusted"),
+            AgentStatus(adapter: "devin", status: "ok"),
+            AgentStatus(adapter: "cline", status: "failed", detail: "hook missing"),
+            AgentStatus(adapter: "gemini_cli", status: "ok"),
+            AgentStatus(adapter: "antigravity", status: "ok"),
+            AgentStatus(adapter: "copilot", status: "ok"),
+            AgentStatus(adapter: "kiro", status: "missing"),
+        ]
+        let summary = AgentsBarSummary(rows: rows)
+        XCTAssertFalse(summary.allProtected)
+        XCTAssertEqual(summary.protectedCount, 6)
+        XCTAssertEqual(summary.totalCount, 9)
+        XCTAssertEqual(summary.problemAgents.map(\.adapter), ["codex", "cline", "kiro"])
+        XCTAssertEqual(summary.inlineProblems.map(\.adapter), ["codex", "cline"])
+        XCTAssertEqual(summary.moreProblemCount, 1)
+        XCTAssertEqual(summary.protectedRemainderCaption, "+6 protected")
+        XCTAssertEqual(summary.expandedRows.map(\.adapter), [
+            "codex", "cline", "kiro",
+            "cursor", "claude", "devin", "gemini_cli", "antigravity", "copilot",
+        ])
+
+        let healthy = AgentsBarSummary(rows: rows.map { AgentStatus(adapter: $0.adapter, status: "ok") })
+        XCTAssertTrue(healthy.allProtected)
+        XCTAssertEqual(healthy.healthyCaption, "Agents · 9/9 protected")
+        XCTAssertNil(healthy.protectedRemainderCaption)
+        XCTAssertEqual(healthy.moreProblemCount, 0)
+    }
 }
 
 final class EventCollapserTests: XCTestCase {

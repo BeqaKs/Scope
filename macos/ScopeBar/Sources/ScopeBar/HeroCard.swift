@@ -96,7 +96,11 @@ struct HeroCard: View {
     private var capsuleText: String {
         switch status {
         case let .protected(ok, total): return "Protected · \(ok) of \(total) agents"
-        case let .inactive(_, ok, total): return "Exposed · \(ok) of \(total) agents"
+        case let .inactive(_, ok, total):
+            if model.doctor.installUnhealthy {
+                return "Install unhealthy · \(ok) of \(total) agents"
+            }
+            return "Exposed · \(ok) of \(total) agents"
         case .unknown: return "Status unknown"
         case .alert(let sev): return "\(Theme.severityName(sev)) · blocked just now"
         }

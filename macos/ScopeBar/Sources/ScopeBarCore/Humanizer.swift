@@ -299,6 +299,11 @@ public enum HeroStatus: Equatable, Sendable {
         let agents = agentRows(from: doctor)
         let total = agents.count
         let ok = agents.filter { $0.status == "ok" }.count
+        // Install-health failures take priority over agent gaps (matches CLI render_status).
+        if doctor.installUnhealthy {
+            let fix = doctor.installIssueFix ?? "Install unhealthy. Run scope doctor"
+            return .inactive(fix: fix, ok: ok, total: total)
+        }
         if baseMood == .inactive || ok < agents.count {
             let firstBad = agents.first { $0.status != "ok" }
             let fix = firstBad.flatMap(EventHumanizer.fixNote(for:)) ?? "Protection gap found. Run scope doctor"

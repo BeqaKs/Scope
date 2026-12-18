@@ -76,43 +76,143 @@ struct SeverityTile: View {
 
 // MARK: agents
 
+/// Collapsible 1-row agents summary (default collapsed) that expands into a 2-column grid.
 struct AgentPills: View {
     @ObservedObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 8, alignment: .leading)]
+    private let expandedColumns = [
+        GridItem(.flexible(minimum: 120), spacing: 8, alignment: .leading),
+        GridItem(.flexible(minimum: 120), spacing: 8, alignment: .leading),
+    ]
+
+    private var summary: AgentsBarSummary { model.agentsSummary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
-                ForEach(model.agentRows, id: \.adapter) { agent in
-                    HStack(spacing: 6) {
-                        Rectangle().fill(color(agent.status)).frame(width: 6, height: 6)
-                        Text(EventHumanizer.agentName(agent.adapter))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Theme.textPrimary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
-                    .background(Capsule().fill(Color.white.opacity(0.05)))
-                    .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
-                    .help(agent.detail.isEmpty ? agent.status : agent.detail)
-                }
+            Button {
+                model.toggleAgentsExpanded()
+            } label: {
+                collapsedRow
+                    .contentShape(Rectangle())
             }
-            ForEach(model.agentNotes, id: \.adapter) { agent in
-                if let note = EventHumanizer.fixNote(for: agent) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Rectangle().fill(color(agent.status)).frame(width: 4, height: 4)
-                            .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + 3 }
-                        CommandText.make(note, size: 11)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+            .buttonStyle(.plain)
+            .help(model.agentsExpanded ? "Collapse agents" : "Expand agents")
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityHint("Shows or hides the full agent list")
+
+            if model.agentsExpanded {
+                LazyVGrid(columns: expandedColumns, alignment: .leading, spacing: 8) {
+                    ForEach(summary.expandedRows, id: \.adapter) { agent in
+                        HStack(spacing: 6) {
+                            Rectangle().fill(color(agent.status)).frame(width: 6, height: 6)
+                            Text(EventHumanizer.agentName(agent.adapter))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.textPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                        .background(Capsule().fill(Color.white.opacity(0.05)))
+                        .overlay(Capsule().stroke(Theme.cardStroke, lineWidth: 1))
+                        .help(agent.detail.isEmpty ? agent.status : agent.detail)
                     }
-                    .help(agent.detail)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+
+                ForEach(model.agentNotes, id: \.adapter) { agent in
+                    if let note = EventHumanizer.fixNote(for: agent) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Rectangle().fill(color(agent.status)).frame(width: 4, height: 4)
+                                .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + 3 }
+                            CommandText.make(note, size: 11)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .help(agent.detail)
+                    }
                 }
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.agentsExpanded)
+    }
+
+    private var collapsedRow: some View {
+        HStack(spacing: 8) {
+            if summary.allProtected {
+                Rectangle().fill(Theme.ok).frame(width: 6, height: 6)
+                Text(summary.healthyCaption)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            } else if summary.problemAgents.isEmpty {
+                Rectangle().fill(Theme.neutral).frame(width: 6, height: 6)
+                Text("Agents · \(summary.ratioCaption)")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            } else {
+                HStack(spacing: 6) {
+                    ForEach(summary.inlineProblems, id: \.adapter) { agent in
+                        problemPill(agent)
+                    }
+                    if summary.moreProblemCount > 0 {
+                        Text("+\(summary.moreProblemCount) more")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                if let remainder = summary.protectedRemainderCaption {
+                    Text(remainder)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Theme.textTertiary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            Image(systemName: model.agentsExpanded ? "chevron.up" : "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.textTertiary)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 34, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.white.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Theme.cardStroke, lineWidth: 1)
+        )
+    }
+
+    private func problemPill(_ agent: AgentStatus) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color(agent.status)).frame(width: 6, height: 6)
+            Text(EventHumanizer.agentName(agent.adapter))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 22)
+        .background(Capsule().fill(color(agent.status).opacity(0.16)))
+        .overlay(Capsule().stroke(color(agent.status).opacity(0.35), lineWidth: 1))
+        .help(agent.detail.isEmpty ? agent.status : agent.detail)
+    }
+
+    private var accessibilityLabel: String {
+        if summary.allProtected {
+            return summary.healthyCaption
+        }
+        let names = summary.problemAgents.map { EventHumanizer.agentName($0.adapter) }.joined(separator: ", ")
+        return "Agents exposed: \(names). \(summary.protectedCount) of \(summary.totalCount) protected"
     }
 
     private func color(_ status: String) -> Color {
